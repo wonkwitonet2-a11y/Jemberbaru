@@ -1,7 +1,6 @@
 import React, { useState, useEffect, useMemo, useCallback } from "react";
 import { Bell, Cake, AlertTriangle, CheckCircle2, Trash2, X, ChevronDown, ChevronUp, RotateCcw, Sparkles } from "lucide-react";
 import { safeFetchJson } from "../lib/safeFetch";
-import { saveToSupabase, loadFromSupabase } from "../lib/supabaseClient";
 
 export interface NotificationItem {
   id: string;
@@ -141,27 +140,31 @@ export function NotificationBell({
     }
   }, [storageKey]);
 
-  // Supabase Sync on Mount / Scope Change
+  // Sync dismissed notifications cleanly via lightweight server endpoint (no client Supabase bundle in BK)
   useEffect(() => {
+    if (typeof navigator !== "undefined" && navigator.onLine === false) return;
     let isMounted = true;
-    loadFromSupabase<string[]>(storageKey).then((remoteData) => {
-      if (!isMounted || !remoteData || !Array.isArray(remoteData)) return;
-      setDismissedIds((prev) => {
-        const merged = Array.from(new Set([...prev, ...remoteData]));
-        try {
-          localStorage.setItem(storageKey, JSON.stringify(merged));
-        } catch (e) {}
-        return merged;
-      });
-    }).catch(() => {});
+    safeFetchJson<{ ids?: string[] }>(`/api/getDismissedNotifications?key=${encodeURIComponent(storageKey)}`)
+      .then((res) => {
+        const remoteData = res?.ids;
+        if (!isMounted || !remoteData || !Array.isArray(remoteData)) return;
+        setDismissedIds((prev) => {
+          const merged = Array.from(new Set([...prev, ...remoteData]));
+          try {
+            localStorage.setItem(storageKey, JSON.stringify(merged));
+          } catch (e) {}
+          return merged;
+        });
+      })
+      .catch(() => {});
     return () => {
       isMounted = false;
     };
   }, [storageKey]);
 
-  // Fallback fetch ylList for YL birthday if ylList and currentYlBirthDate are empty
+  // Fallback fetch ylList for YL birthday if ylList and currentYlBirthDate are empty (BK App handles its own fetch)
   useEffect(() => {
-    if (role !== "yl" || currentYlBirthDate || (Array.isArray(ylList) && ylList.length > 0)) return;
+    if (role !== "yl" || isBk || currentYlBirthDate || (Array.isArray(ylList) && ylList.length > 0)) return;
     let alive = true;
     safeFetchJson<{ ylList?: any[] }>("/api/getYlList")
       .then((res) => {
@@ -173,7 +176,7 @@ export function NotificationBell({
     return () => {
       alive = false;
     };
-  }, [role, currentYlBirthDate, ylList]);
+  }, [role, isBk, currentYlBirthDate, ylList]);
 
   const activeMonth = useMemo(() => {
     if (globalMonth && /^\d{4}-\d{2}$/.test(globalMonth)) return globalMonth;
@@ -408,16 +411,21 @@ export function NotificationBell({
     return source.filter((n) => n.category === activeFilter);
   }, [showHistory, dismissedNotifications, activeNotifications, activeFilter]);
 
-  // Save dismissed changes to LocalStorage and Supabase
+  // Save dismissed changes to LocalStorage and lightweight server store
   const persistDismissed = useCallback(async (newIds: string[]) => {
     setDismissedIds(newIds);
     try {
       localStorage.setItem(storageKey, JSON.stringify(newIds));
     } catch (e) {}
+    if (typeof navigator !== "undefined" && navigator.onLine === false) return;
     try {
-      await saveToSupabase(storageKey, newIds);
+      await fetch("/api/saveDismissedNotifications", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ key: storageKey, ids: newIds }),
+      });
     } catch (e) {
-      console.warn("Failed saving dismissed notifications to Supabase:", e);
+      console.warn("Failed saving dismissed notifications:", e);
     }
   }, [storageKey]);
 
@@ -493,7 +501,7 @@ export function NotificationBell({
       {isOpen && (
         <div
           onClick={() => setIsOpen(false)}
-          className="fixed inset-0 z-[9999] flex items-start justify-center sm:justify-end sm:pr-6 sm:pt-16 p-3 bg-neutral-950/70 backdrop-blur-xs animate-in fade-in duration-150"
+          className="fixed inset-0 z-[9999] flex items-start justify-center sm:justify-end sm:pr-6 sm:pt-16 p-3 bg-neutral-950/75 animate-in fade-in duration-150"
         >
           <div
             className={`w-full max-w-lg rounded-2xl shadow-2xl overflow-hidden flex flex-col max-h-[85vh] animate-in zoom-in-95 duration-200 border ${
@@ -659,7 +667,7 @@ export function NotificationBell({
                   </h4>
                   <p className={`text-xs mt-1 max-w-xs mx-auto ${isBk ? "text-slate-500" : "text-neutral-500 dark:text-neutral-400"}`}>
                     {showHistory
-                      ? "Notifikasi yang Anda hapus akan tercatat di sini dan tersimpan aman di Supabase."
+                      ? "Notifikasi yang Anda hapus akan tercatat di sini dan tersimpan aman di Cloud."
                       : role === "yl"
                       ? "Tidak ada ulang tahun hari ini, dan seluruh tanggal BD / Realisasi sudah ada transaksinya di BK."
                       : "Tidak ada ulang tahun dalam 7 hari ke depan, dan seluruh tanggal BD / Realisasi sudah terisi transaksinya di BK."}
@@ -821,7 +829,7 @@ export function NotificationBell({
             {/* Modal Footer */}
             <div className={`p-3 border-t flex items-center justify-between text-xs ${isBk ? "bg-slate-50 border-slate-200 text-slate-500" : "bg-neutral-50 dark:bg-neutral-800/80 border-neutral-200 dark:border-neutral-700 text-neutral-500 dark:text-neutral-400"}`}>
               <span className="text-[10px]">
-                ☁️ Riwayat hapus tersinkron ke Supabase Cloud
+                ☁️ Riwayat hapus tersinkron ke Cloud
               </span>
               {showHistory && dismissedIds.length > 0 && (
                 <button

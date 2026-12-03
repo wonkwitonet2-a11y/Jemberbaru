@@ -42,7 +42,7 @@ export const SpreadsheetInputBar: React.FC<SpreadsheetInputBarProps> = ({
   return (
     <div
       data-spreadsheet-bar="true"
-      className="fixed bottom-0 left-0 right-0 z-50 bg-white/95 dark:bg-neutral-900/95 backdrop-blur-md border-t border-neutral-300 dark:border-neutral-700 shadow-[0_-8px_30px_rgba(0,0,0,0.12)] p-2 sm:px-4 flex flex-col gap-1.5 animate-in slide-in-from-bottom duration-150 select-none"
+      className="fixed bottom-0 left-0 right-0 z-50 bg-white dark:bg-neutral-900 border-t border-neutral-300 dark:border-neutral-700 shadow-[0_-8px_30px_rgba(0,0,0,0.12)] p-2 sm:px-4 flex flex-col gap-1.5 animate-in slide-in-from-bottom duration-150 select-none"
     >
       <div className="max-w-4xl mx-auto w-full flex items-center justify-between gap-2">
         {/* Cell Identifier Badge */}

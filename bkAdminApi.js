@@ -1769,6 +1769,10 @@ export function createMemoryBkAdminRepo(seed = {}) {
               created_at: k.created_at,
             }));
         },
+        async getMasterRev(yl) {
+          const m = masterMap.get(yl);
+          return m ? Number(m.rev || 0) : null;
+        },
         async getMaster(yl) {
           const m = masterMap.get(yl);
           return m ? { rev: Number(m.rev || 0), data: m.data } : null;

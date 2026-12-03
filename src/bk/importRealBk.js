@@ -303,18 +303,7 @@ export async function parseRealPdfBuffer(buffer,onProgress){
    pdfjs.GlobalWorkerOptions.workerSrc=w.default;
   }catch(_e){}
  }
- try{
-  return await extractFromPdfJs(pdfjs,buffer,onProgress);
- }catch(err){
-  if(typeof window!=="undefined"&&!globalThis.pdfjsWorker){
-   try{
-    const wm=await import("pdfjs-dist/legacy/build/pdf.worker.min.mjs");
-    globalThis.pdfjsWorker=wm;
-    return await extractFromPdfJs(pdfjs,buffer,onProgress);
-   }catch(_e2){}
-  }
-  throw err;
- }
+ return await extractFromPdfJs(pdfjs,buffer,onProgress);
 }
 
 export async function extractFromPdfJs(pdfjs,buffer,onProgress){

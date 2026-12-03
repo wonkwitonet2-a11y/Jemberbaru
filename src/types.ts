@@ -95,6 +95,8 @@ export interface MotivasiConfig {
   terpilih: string[];
   intervalDetik: number;
   enabled: boolean;
+  /** Saklar banner motivasi di apk BK (terpisah dari Running Text YL). Bawaan: tampil. */
+  bkEnabled?: boolean;
   chatbotName?: string;
   tkuName?: string;
 }

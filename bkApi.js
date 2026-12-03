@@ -2,7 +2,7 @@
 //
 // BK tetap offline-first. Saat ada sinyal dan koneksi ke Joss dinyalakan, BK memanggil:
 //   POST /api/bk/bootstrap -> muat ulang state penuh + master + seragam (saat masuk di HP baru)
-//   POST /api/bk/pull      -> ambil koreksi dari Joss, data master (profil/target/dll) dan jadwal seragam
+//   POST /api/bk/pull      -> ambil koreksi dari Joss, data master (profil/target/dll), jadwal seragam, PK dan kalimat motivasi (hanya bila berubah)
 //   POST /api/bk/push      -> kirim salinan data BK + ringkasan Rekap
 //   POST /api/bk/sesi      -> ambil perintah Mulai/Berhenti + jadwal kunjungan dari admin (ringan, dipanggil berkala)
 //   POST /api/bk/jejak     -> kirim titik jejak GPS (juga mengembalikan perintah sesi)
@@ -11,6 +11,7 @@ import { createSesiService, memorySesiStore, supabaseSesiMethods } from './bkSes
 import { createJadwalService, memoryJadwalStore, supabaseJadwalMethods } from './bkJadwal.js';
 import { createPkService, jossPkMethods } from './bkPk.js';
 import { validFotoDataUrl } from './bkFoto.js';
+import { currentBkMotivasi } from './bkMotivasi.js';
 
 const ID_RE = /^[A-Za-z0-9_-]{3,40}$/;
 const YM_RE = /^\d{4}-\d{2}$/;
@@ -27,7 +28,7 @@ const int0 = (v) => Number.isInteger(v) && v >= 0;
 const num = (v) => { const n = Number(v); return Number.isFinite(n) && n >= 0 ? Math.round(n) : 0; };
 
 /** Logika sinkron. `repo` = akses data (lihat supabaseRepo / memoryRepo). */
-export function createBkService(repo, { now = () => new Date(), verifySessionToken = null, onPushed = null, onFoto = null } = {}) {
+export function createBkService(repo, { now = () => new Date(), verifySessionToken = null, onPushed = null, onFoto = null, getMotivasi = null } = {}) {
   const hasSesi = typeof repo.getSesi === 'function';
   const sesiSvc = hasSesi ? createSesiService(repo, { now: () => now().getTime() }) : null;
   const sesiOf = async (yl, b) => {
@@ -56,6 +57,16 @@ export function createBkService(repo, { now = () => new Date(), verifySessionTok
       return await pkSvc.forHp();
     } catch (e) {
       console.error('[bk] pk:', e && e.message); // PK dibaca dari data Joss; kalau gagal, sinkron lain tetap jalan
+      return null;
+    }
+  };
+  // Motivasi dibaca dari konfigurasi Joss yang sudah ada di memori server (tanpa query Supabase tambahan).
+  const motOf = () => {
+    if (typeof getMotivasi !== 'function') return null;
+    try {
+      return currentBkMotivasi(getMotivasi());
+    } catch (e) {
+      console.error('[bk] motivasi:', e && e.message); // gagal di sini tidak boleh menggagalkan sinkron lain
       return null;
     }
   };
@@ -88,8 +99,17 @@ export function createBkService(repo, { now = () => new Date(), verifySessionTok
     if (a.err) return a.err;
     const since = int0(b.since_op) ? b.since_op : 0;
     const sv = int0(b.seragam_v) ? b.seragam_v : 0;
+    // Hemat egress: data master besar hanya diunduh bila revisinya beda dari yang sudah ada di HP.
+    const mr = int0(b.master_rev) ? b.master_rev : 0;
+    const getMasterIfNew = async () => {
+      if (mr > 0 && typeof repo.getMasterRev === 'function') {
+        const cur = await repo.getMasterRev(b.yl);
+        if (cur !== null && cur !== undefined && Number(cur) === mr) return null; // sama: tidak perlu dikirim ulang
+      }
+      return repo.getMaster(b.yl);
+    };
     const [st, ops, master, sg] = await Promise.all([
-      repo.getStateMeta(b.yl), repo.getOps(b.yl, since, MAX_OPS), repo.getMaster(b.yl), repo.getSeragam(),
+      repo.getStateMeta(b.yl), repo.getOps(b.yl, since, MAX_OPS), getMasterIfNew(), repo.getSeragam(),
     ]);
     const body = {
       ok: true,
@@ -104,6 +124,8 @@ export function createBkService(repo, { now = () => new Date(), verifySessionTok
     body.jadwal = await jadwalOf(b.yl);
     const pk = await pkOf();
     if (pk && pk.v !== (int0(b.pk_v) ? b.pk_v : 0)) body.pk = pk;
+    const mot = motOf();
+    if (mot && mot.v !== (int0(b.mot_v) ? b.mot_v : 0)) body.mot = mot;
     return { status: 200, body };
   }
 
@@ -151,6 +173,7 @@ export function createBkService(repo, { now = () => new Date(), verifySessionTok
         sesi: await sesiOf(b.yl, b),
         jadwal: await jadwalOf(b.yl),
         pk: await pkOf(),
+        mot: motOf(),
       },
     };
   }
@@ -249,6 +272,10 @@ export function supabaseRepo(client) {
     async getMaster(yl) {
       return must(await sb.from('bk_master').select('rev,data').eq('yl_id', yl).maybeSingle());
     },
+    async getMasterRev(yl) {
+      const r = must(await sb.from('bk_master').select('rev').eq('yl_id', yl).maybeSingle());
+      return r ? Number(r.rev) : null;
+    },
     async getSeragam() {
       return must(await sb.from('bk_seragam').select('v,items').eq('id', 1).maybeSingle());
     },
@@ -278,6 +305,7 @@ export function memoryRepo({ yl = [], master = {}, seragam = { v: 0, items: {} }
     async maxOpId(id) { return ops.filter((o) => o.yl_id === id).reduce((m, o) => Math.max(m, o.id), 0); },
     async getOps(id, since, limit) { return ops.filter((o) => o.yl_id === id && o.id > since).slice(0, limit); },
     async getMaster(id) { return master[id] || null; },
+    async getMasterRev(id) { return master[id] ? Number(master[id].rev) : null; },
     async getSeragam() { return seragam; },
     async upsertRekap(rows) { rows.forEach((r) => rekap.set(r.yl_id + '|' + r.ym, r)); },
   };
@@ -306,11 +334,11 @@ function rateGuard(now = () => Date.now()) {
   };
 }
 
-export function mountBkApi(app, express, { repo, getClient, verifySessionToken, onPushed, onFoto } = {}) {
+export function mountBkApi(app, express, { repo, getClient, verifySessionToken, onPushed, onFoto, getMotivasi } = {}) {
   let service = null;
   try {
     const r = repo || (typeof getClient === 'function' ? supabaseRepo(getClient) : null);
-    if (r) service = createBkService(r, { verifySessionToken, onPushed, onFoto });
+    if (r) service = createBkService(r, { verifySessionToken, onPushed, onFoto, getMotivasi });
   } catch (e) {
     console.error('[bk] gagal menyiapkan penyimpanan:', e && e.message);
   }

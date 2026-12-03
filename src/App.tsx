@@ -339,19 +339,12 @@ export default function App() {
       localStorage.setItem("lastActiveTimestamp", Date.now().toString());
     }
 
-    const pingInterval = setInterval(() => {
-      if (document.visibilityState === "visible") {
-        localStorage.setItem("lastActiveTimestamp", Date.now().toString());
-      }
-    }, 5000);
-
     if (typeof navigator !== "undefined" && navigator.onLine === false) {
       setLoading(false);
       return () => {
         document.removeEventListener("visibilitychange", handleVisibilityChange);
         window.removeEventListener("beforeunload", handleBeforeUnload);
         window.removeEventListener("pagehide", handleBeforeUnload);
-        clearInterval(pingInterval);
       };
     }
 
@@ -406,9 +399,18 @@ export default function App() {
       document.removeEventListener("visibilitychange", handleVisibilityChange);
       window.removeEventListener("beforeunload", handleBeforeUnload);
       window.removeEventListener("pagehide", handleBeforeUnload);
-      clearInterval(pingInterval);
     };
   }, []);
+
+  useEffect(() => {
+    if (!session || session.role !== "manager") return;
+    const pingInterval = setInterval(() => {
+      if (document.visibilityState === "visible") {
+        localStorage.setItem("lastActiveTimestamp", Date.now().toString());
+      }
+    }, 15000);
+    return () => clearInterval(pingInterval);
+  }, [session?.role]);
 
   useEffect(() => {
     if (!session || session.role !== "manager") return;
@@ -420,7 +422,7 @@ export default function App() {
       if (interval) return;
       interval = setInterval(() => {
         refreshAllData(true);
-      }, 20000);
+      }, 30000);
     };
 
     const stopPolling = () => {

@@ -88,8 +88,8 @@ const SesiKerjaView = React.lazy(() => import("./SesiKerjaView").then(m => ({ de
 const JadwalKunjunganPanel = React.lazy(() => import("./JadwalKunjunganPanel").then(m => ({ default: m.JadwalKunjunganPanel })));
 const ManagerLadyTab = React.lazy(() => import("./ManagerLadyTab").then(m => ({ default: m.ManagerLadyTab })));
 const ManagerSeragamView = React.lazy(() => import("./ManagerSeragamView"));
+const SeragamDashCard = React.lazy(() => import("./SeragamDashCard"));
 const ProductKnowledgeView = React.lazy(() => import("./ProductKnowledgeView"));
-const OfficialLinksViewer = React.lazy(() => import("./OfficialLinksViewer").then(m => ({ default: m.OfficialLinksViewer })));
 const ArchiveEditor = React.lazy(() => import("./archive/ArchiveEditor").then(m => ({ default: m.ArchiveEditor })));
 const TargetArsipTahunanModal = React.lazy(() => import("./archive/TargetArsipTahunanModal").then(m => ({ default: m.TargetArsipTahunanModal })));
 
@@ -3093,6 +3093,7 @@ export function ManagerView({
   const [localMotivasiTerpilih, setLocalMotivasiTerpilih] = useState<string[]>(motivasiConfig?.terpilih || []);
   const [localMotivasiInterval, setLocalMotivasiInterval] = useState<number | string>(motivasiConfig?.intervalDetik || 30);
   const [localMotivasiEnabled, setLocalMotivasiEnabled] = useState<boolean>(motivasiConfig?.enabled ?? true);
+  const [localMotivasiBkEnabled, setLocalMotivasiBkEnabled] = useState<boolean>(motivasiConfig?.bkEnabled ?? true);
   const [newMotivasiInput, setNewMotivasiInput] = useState<string>("");
   const [motivasiSavedMsg, setMotivasiSavedMsg] = useState<string>("");
 
@@ -3108,6 +3109,7 @@ export function ManagerView({
       if (Array.isArray(motivasiConfig.terpilih)) setLocalMotivasiTerpilih(motivasiConfig.terpilih);
       if (motivasiConfig.intervalDetik !== undefined) setLocalMotivasiInterval(motivasiConfig.intervalDetik);
       if (motivasiConfig.enabled !== undefined) setLocalMotivasiEnabled(motivasiConfig.enabled);
+      if (motivasiConfig.bkEnabled !== undefined) setLocalMotivasiBkEnabled(motivasiConfig.bkEnabled !== false);
     }
   }, [motivasiConfig]);
 
@@ -3167,6 +3169,7 @@ export function ManagerView({
       terpilih: localMotivasiTerpilih,
       intervalDetik: Number(localMotivasiInterval) || 30,
       enabled: localMotivasiEnabled,
+      bkEnabled: localMotivasiBkEnabled,
       chatbotName: chatbotNameInput.trim() || "AI Jember 1 Pro",
       tkuName: tkuNameInput.trim() || "DP Jember 1"
     };
@@ -3784,6 +3787,11 @@ export function ManagerView({
         {/* Tab Dashboard: Menampilkan Seluruh Grafik & Tren Penjualan Lengkap */}
         {(activeTab === "dashboard" || activeTab === "grafik") && (
           <React.Suspense fallback={<TabLoadingFallback />}>
+            {activeTab === "dashboard" && (
+              <div className="mb-4">
+                <SeragamDashCard />
+              </div>
+            )}
             <ManagerDashboardTab
               dashboardData={activeDashboardData}
               targetTKU={activeTargetTKU}
@@ -4629,13 +4637,6 @@ export function ManagerView({
           </div>
         )}
 
-        {/* Tautan Yakult */}
-        {activeTab === "tautan" && (
-          <React.Suspense fallback={<TabLoadingFallback />}>
-            <OfficialLinksViewer isAdmin={true} onBack={() => setActiveTab("dashboard")} />
-          </React.Suspense>
-        )}
-
         {/* Tab Pengaturan & Cloud Supabase */}
         {/* Tab Arsip */}
         {activeTab === "archive" && (
@@ -5022,6 +5023,15 @@ WITH CHECK (true);`}
                       className="accent-amber-600 rounded cursor-pointer w-4 h-4"
                     />
                     Aktifkan Running Text
+                  </label>
+                  <label className="flex items-center gap-2 text-xs font-bold text-neutral-700 dark:text-neutral-300 cursor-pointer" title="Banner kecil sebaris di bawah header apk BK. Tetap tampil tanpa internet setelah BK pernah sinkron.">
+                    <input
+                      type="checkbox"
+                      checked={localMotivasiBkEnabled}
+                      onChange={(e) => setLocalMotivasiBkEnabled(e.target.checked)}
+                      className="accent-red-600 rounded cursor-pointer w-4 h-4"
+                    />
+                    Tampilkan di BK
                   </label>
                   <div className="flex items-center gap-1.5">
                     <span className="text-[10px] font-bold text-neutral-500 dark:text-neutral-400 uppercase">Interval:</span>

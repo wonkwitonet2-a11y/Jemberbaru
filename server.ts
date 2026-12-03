@@ -160,9 +160,9 @@ app.use("/api", async (req, res, next) => {
       const t = setTimeout(safeRelease, 60000);
       (t as any).unref?.();
       await refreshFromSupabaseIfStale(0);
-    } else if (req.method === "GET" && supabase && remoteLoadOk && Date.now() - lastRemoteCheck >= 10000) {
+    } else if (req.method === "GET" && supabase && remoteLoadOk && Date.now() - lastRemoteCheck >= 30000) {
       const r = await acquireDbLock();
-      try { await refreshFromSupabaseIfStale(10000); } finally { r(); }
+      try { await refreshFromSupabaseIfStale(30000); } finally { r(); }
     }
     next();
   } catch (e) {
@@ -2814,6 +2814,14 @@ async function persistMotivasiToMedia(motivasiData: any) {
   }
 }
 
+// Konfigurasi motivasi yang dibaca apk BK (lewat /api/bk/pull). Diambil dari memori server,
+// tanpa query Supabase tambahan. Saklar BK = motivasi.bkEnabled (bawaan: tampil).
+function getMotivasiForBk() {
+  const m: any = loadData().motivasi;
+  if (m && typeof m === "object") return m;
+  return { terpilih: [...DEFAULT_MOTIVASI], intervalDetik: 30, bkEnabled: true };
+}
+
 // 3. Floating Banner Motivasi
 app.get("/api/getMotivasi", async (req, res) => {
   const db = loadData();
@@ -2828,7 +2836,7 @@ app.get("/api/getMotivasi", async (req, res) => {
 
 app.post("/api/saveMotivasi", async (req, res) => {
   try {
-    const { list, terpilih, chatbotName, tkuName, intervalDetik, enabled } = req.body || {};
+    const { list, terpilih, chatbotName, tkuName, intervalDetik, enabled, bkEnabled } = req.body || {};
     const db = loadData();
     if (!db.motivasi) {
       db.motivasi = { list: [...DEFAULT_MOTIVASI], terpilih: [...DEFAULT_MOTIVASI], intervalDetik: 5, enabled: true, chatbotName: "Zuzu", tkuName: "DP Jember 1" };
@@ -2839,6 +2847,7 @@ app.post("/api/saveMotivasi", async (req, res) => {
     if (tkuName !== undefined) db.motivasi.tkuName = tkuName;
     if (intervalDetik !== undefined) db.motivasi.intervalDetik = intervalDetik;
     if (enabled !== undefined) db.motivasi.enabled = enabled;
+    if (bkEnabled !== undefined) db.motivasi.bkEnabled = bkEnabled !== false;
     await saveData(db);
     persistMotivasiToMedia(db.motivasi).catch(() => {});
 
@@ -2992,6 +3001,13 @@ app.get("/api/getSeragam", async (req, res) => {
   // kalau memang belum ada data seragam di mana pun (hemat egress).
   seragamRemoteLoaded = true;
   res.setHeader("Cache-Control", "private, max-age=30");
+  // ?lite=1 → hanya jadwal (tanpa gambar). Dipakai menu admin & dashboard supaya tidak mengunduh gambar seragam.
+  if (String(req.query?.lite || "") === "1") {
+    return res.json({
+      schedules: db.seragam.schedules || {},
+      schedulesKaryawan: db.seragam.schedulesKaryawan || {},
+    });
+  }
   res.json(db.seragam);
 });
 
@@ -6310,44 +6326,71 @@ app.post("/api/resetDataTargeted", async (req, res) => {
 });
 
 
-// Official Links API
-app.get("/api/getOfficialLinks", async (req, res) => {
+// Dismissed Notifications API (menggantikan akses Supabase langsung dari klien)
+app.get("/api/getDismissedNotifications", async (req, res) => {
+  const key = typeof req.query.key === "string" ? req.query.key.trim() : "";
+  if (!key || !/^[a-zA-Z0-9_:-]{3,120}$/.test(key)) {
+    return res.status(400).json({ ok: false, ids: [] });
+  }
   const db = loadData();
-  res.json({ links: db.officialLinks || [] });
+  const ids = Array.isArray(db.dismissedNotifications?.[key]) ? db.dismissedNotifications[key] : [];
+  res.json({ ok: true, ids });
 });
 
-app.post("/api/saveOfficialLinks", async (req, res) => {
+app.post("/api/saveDismissedNotifications", async (req, res) => {
   try {
-    const { links } = req.body;
+    const key = typeof req.body?.key === "string" ? req.body.key.trim() : "";
+    const rawIds = req.body?.ids;
+    if (!key || !/^[a-zA-Z0-9_:-]{3,120}$/.test(key) || !Array.isArray(rawIds)) {
+      return res.status(400).json({ ok: false, error: "Parameter tidak valid." });
+    }
+    const cleanIds = Array.from(
+      new Set(rawIds.filter((x: any): x is string => typeof x === "string" && x.length > 0 && x.length <= 200))
+    ).slice(-500);
     const db = loadData();
-    db.officialLinks = links;
+    if (!db.dismissedNotifications || typeof db.dismissedNotifications !== "object") {
+      db.dismissedNotifications = {};
+    }
+    db.dismissedNotifications[key] = cleanIds;
     await saveData(db);
-    res.json({ ok: true, message: "Tautan berhasil disimpan." });
+    res.json({ ok: true });
   } catch (e: any) {
-    res.status(500).json({ error: e.message });
+    res.status(500).json({ ok: false, error: e?.message || "Gagal menyimpan riwayat notifikasi." });
   }
 });
 
 // Rencana breakdown yang diisi YL di BK masuk ke data Joss bila waktu simpannya lebih baru dari admin (terakhir menang)
 async function onBkPushed(info: { yl: string; row: any; state: any }) {
   await ensureDbReady();
-  const db = loadData();
-  const r = foldBkPlanIntoJossDb(db, resolveYlAreaFromJossDb(db, info.row), info.state);
-  if (!r.changed) return;
-  await saveData(db);
-  r.months.forEach((m: string) => triggerBkMasterSync(db, { bulan: m, oleh: "auto_bk_breakdown" }));
+  const release = await acquireDbLock();
+  try {
+    await refreshFromSupabaseIfStale(0);
+    const db = loadData();
+    const r = foldBkPlanIntoJossDb(db, resolveYlAreaFromJossDb(db, info.row), info.state);
+    if (!r.changed) return;
+    await saveData(db);
+    r.months.forEach((m: string) => triggerBkMasterSync(db, { bulan: m, oleh: "auto_bk_breakdown" }));
+  } finally {
+    release();
+  }
 }
 
 // YL mengganti foto profil di BK -> disimpan sebagai foto YL di Joss, lalu master dikirim ulang ke HP
 async function onBkFoto(info: { yl: string; row: any; foto: string }) {
   await ensureDbReady();
-  const db = loadData();
-  const nama = resolveYlNameFromJossDb(db, info.row);
-  if (!nama) throw new Error("Nama YL tidak ditemukan di Joss");
-  await persistYlFoto(db, nama, info.foto);
-  await saveData(db);
-  const area = resolveYlAreaFromJossDb(db, info.row);
-  triggerBkMasterSync(db, { areas: area ? [area] : undefined, oleh: "auto_bk_foto" });
+  const release = await acquireDbLock();
+  try {
+    await refreshFromSupabaseIfStale(0);
+    const db = loadData();
+    const nama = resolveYlNameFromJossDb(db, info.row);
+    if (!nama) throw new Error("Nama YL tidak ditemukan di Joss");
+    await persistYlFoto(db, nama, info.foto);
+    await saveData(db);
+    const area = resolveYlAreaFromJossDb(db, info.row);
+    triggerBkMasterSync(db, { areas: area ? [area] : undefined, oleh: "auto_bk_foto" });
+  } finally {
+    release();
+  }
 }
 
 // VITE MIDDLEWARE FOR DEVELOPMENT / STATIC SERVING FOR PRODUCTION
@@ -6372,13 +6415,14 @@ async function startServer() {
       process.env.SUPABASE_SERVICE_ROLE_KEY || process.env.SUPABASE_SERVICE_KEY || ""
     ).trim();
     if (isValidHttpUrlServer(sbUrl) && sbServiceKey && bkAdminHandle?.repo?.mode !== "memory") {
-      await mountBkApi(app, express, { getClient: () => supabase, verifySessionToken: verifyBkSessionToken, onPushed: onBkPushed, onFoto: onBkFoto });
+      await mountBkApi(app, express, { getClient: () => supabase, verifySessionToken: verifyBkSessionToken, onPushed: onBkPushed, onFoto: onBkFoto, getMotivasi: getMotivasiForBk });
     } else if (bkAdminHandle?.bkApiRepo) {
       await mountBkApi(app, express, {
         repo: bkAdminHandle.bkApiRepo,
         verifySessionToken: verifyBkSessionToken,
         onPushed: onBkPushed,
         onFoto: onBkFoto,
+        getMotivasi: getMotivasiForBk,
       });
       console.log("[bkApi] Berjalan dalam mode memori bersama dengan bkAdminApi (tabel BK Supabase belum siap / pratinjau).");
     }

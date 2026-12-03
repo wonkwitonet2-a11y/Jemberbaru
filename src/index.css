@@ -1,7 +1,9 @@
 @import "tailwindcss";
 
 /* Mode gelap ditentukan class "dark" di <html> (tombol terang/gelap + skrip anti-kedip di index.html). */
-@custom-variant dark (&:where(.dark, .dark *));
+/* Slide presentasi bertema TERANG punya warna sendiri: varian dark: tidak boleh ikut berlaku di dalamnya
+   (kalau tidak, teks jadi putih/pudar di atas latar pink/putih saat aplikasi mode gelap). */
+@custom-variant dark (&:where(.dark, .dark *):not(:where(.slide-theme-light, .slide-theme-light *)));
 
 /* ==========================================================================
    TOKEN TEMA — disamakan dengan JOC (lihat THEME-TOKENS.md)

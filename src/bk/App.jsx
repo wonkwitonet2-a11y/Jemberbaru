@@ -1,5 +1,5 @@
 // @ts-nocheck
-import React,{useState,useEffect,useRef,useMemo} from "react";
+import React,{useState,useEffect,useRef,useMemo,useDeferredValue} from "react";
 import {parseRealPdfBuffer,parseRealExcelBuffer} from "./importRealBk";
 import {applyRealRows,findImpCust} from "./realImportCore";
 import {parseYlmPaste} from "./ylmPaste";
@@ -7,6 +7,7 @@ import {DEFAULT_COMP_CONFIG} from "../lib/compensation";
 import {checkIdentity,planImport,pruneRetention,monthsWithData,inWindow,retWindow,shiftYm,expiringNextMonth,RET_MAX} from "./bkRetention";
 import {JKEY,JDEF,loadJ,jossUrl,jossCall,createJossSync,jKeyFor,prodDaySum,jossMasterOf,effKp as effKpJoss,jejakEnqueue,jossDirty} from "./jossSync";
 import {BkDashboardBento} from "./BkDashboardBento";
+import {MotivasiBar} from "./MotivasiBar";
 import {NotificationBell} from "../components/NotificationBell";
 import {snapRoute} from "../lib/snapRoute";
 const loadPdfLib=async()=>{if(window.jspdf)return window.jspdf;const[{jsPDF},{applyPlugin}]=await Promise.all([import("jspdf"),import("jspdf-autotable")]);applyPlugin(jsPDF);window.jspdf={jsPDF};return window.jspdf};
@@ -852,7 +853,7 @@ function MiniMap({lat,lng,acc,info,onPick}){
   rtRw=(info&&(info.rt||info.rw))?" RT "+(info.rt||"-")+"/RW "+(info.rw||"-"):"",
   jln=[info&&info.street,info&&info.no?"No."+info.no:"",rtRw.trim()].filter(Boolean).join(" "),
   wil=[info&&info.desa,info&&info.kecamatan?"Kec. "+info.kecamatan:"",info&&info.kota].filter(Boolean).join(", "),
-  boxCls="bg-slate-950/70 backdrop-blur-[1.5px] text-white rounded-md px-2 py-1 text-[9.5px] leading-tight shadow-sm",
+  boxCls="bg-slate-950/85 text-white rounded-md px-2 py-1 text-[9.5px] leading-tight shadow-sm",
   wmL=<div className={boxCls+" text-left min-w-0 max-w-[56%] space-y-0.5"}>
    <div className="font-semibold text-white truncate">{jln||"Jalan belum diisi"}</div>
    {wil&&<div className="text-white/85 truncate">{wil}</div>}
@@ -1076,7 +1077,7 @@ function App({viewerState=null,readOnly=false,embedMode=false,initialPage="Beran
  const[S,setS]=useState(()=>{if(noLocal)return applyViewerKoreksi(normalizeViewerState(viewerState),koreksiList);try{const j=localStorage.getItem(bkKey);if(j){const o=JSON.parse(j);if(!o.noDummyV1){const ref=new Set();Object.values(o.days||{}).forEach(d=>{Object.keys(d.tx||{}).forEach(k=>ref.add(k.split("|")[1]));Object.values(d.sv||{}).forEach(v=>Object.keys((v&&v.data&&v.data.tx)||{}).forEach(k=>ref.add(k)))});o.customers=(o.customers||[]).filter(c=>!(/^(c[1-8]|d\d+)$/.test(c.id)&&!ref.has(c.id)));Object.entries(o.pdms||{}).forEach(([k,r])=>{const q=r.pdm||{},b=r.bb||{};if(q.YO===100&&q.OM===60&&q.OS===40&&q.YT===30&&b.YO===30&&b.OM===10&&b.OS===5&&b.YT===5&&r.fromSesi==="Sore"&&r.toSesi==="Pagi"&&!Object.keys(o.days||{}).some(d=>d>=r.fromDate&&d<=r.toDate&&Object.keys((o.days[d]||{}).sv||{}).length))delete o.pdms[k]});o.noDummyV1=1}if(!o.radV2){if(!o.radius||o.radius<=3)o.radius=15;o.radV2=1}if(!o.capV1){const U=v=>typeof v==="string"?v.toUpperCase():v;(o.customers||[]).forEach(c=>{c.name=U(c.name);c.grp=U(c.grp);c.street=U(c.street)});o.capV1=1}if(!o.noInstIbV1)stripInstIb(o);return o}}catch(e){}const base=seedFull();if(ylId){base.kp={...KPDEF,nama:(ylAccount&&ylAccount.name)||KPDEF.nama,kode:ylId,area:(ylAccount&&ylAccount.area)||KPDEF.area}}return base});
  const[cloudRev,setCloudRev]=useState(initialRev||0);
  const[savedSnap,setSavedSnap]=useState(()=>embedMode?JSON.stringify(normalizeViewerState(viewerState)):"");
- const cloudDirty=embedMode&&JSON.stringify(S)!==savedSnap;
+ const cloudDirty=useMemo(()=>embedMode&&JSON.stringify(S)!==savedSnap,[embedMode,S,savedSnap]);
  /* Simpan otomatis ke Cloud (Supabase) setelah impor Excel/PDF atau paste.
     Ada internet -> langsung terkirim. Tidak ada internet / gagal kirim -> antre, dicoba lagi otomatis saat internet kembali. */
  const[autoSaveTick,setAutoSaveTick]=useState(0);
@@ -1097,6 +1098,7 @@ function App({viewerState=null,readOnly=false,embedMode=false,initialPage="Beran
  const initActDate=(st)=>{const ym=st&&st.activeYm,TD0=today();if(ym&&ym!==TD0.slice(0,7)){const[yy,mm]=ym.split("-").map(Number);return ym+"-"+String(new Date(yy,mm,0).getDate()).padStart(2,"0")}return TD0};
  const[pg,setPg]=useState(initialPage||"Beranda"),[lapTab,setLapTab]=useState("Lap"),[date,setDate]=useState(()=>(initialDate&&/^\d{4}-\d{2}-\d{2}$/.test(initialDate))?initialDate:initActDate(S)),[slot,setSlot]=useState(()=>HARI[new Date().getDay()]+" "+sesiNow());
  const[toast,setToast]=useState(null),[ask,setAsk]=useState(null),[askTxt,setAskTxt]=useState(""),[askChk,setAskChk]=useState(false),[form,setForm]=useState(null),[pbModal,setPbModal]=useState(null),[geoBusy,setGeoBusy]=useState(false),[geoStat,setGeoStat]=useState(""),[wilRes,setWilRes]=useState([]),[desaOpen,setDesaOpen]=useState(false),[kecPick,setKecPick]=useState(false),[q,setQ]=useState(""),[cat,setCat]=useState(""),[showOff,setShowOff]=useState(false);
+ const qDef=useDeferredValue(q);
  const geoRef=React.useRef({w:null,t:null,best:null,seq:0,n:0,t0:0});
  const[gps,setGps]=useState({s:embedMode?"Mode Admin (Cloud)":"Belum aktif",acc:null}),[np,setNp]=useState({fromDate:today(),fromSesi:"Sore",toDate:addDays(today(),1),toSesi:"Pagi",...z()}),[editPdm,setEditPdm]=useState(null);
  const kpTouch=React.useRef({d:0,z:1}).current;
@@ -1142,9 +1144,12 @@ function App({viewerState=null,readOnly=false,embedMode=false,initialPage="Beran
  useEffect(()=>{if(!noLocal)return;const nx=applyViewerKoreksi(normalizeViewerState(viewerState),koreksiList);setS(nx);},[noLocal,viewerState,koreksiList]);
  const koreksiLookup=useMemo(()=>{const mp=new Map();(koreksiList||[]).forEach(k=>{if(!k||!k.tgl||!k.sesi||!k.cust_id)return;const key=`${k.tgl}|${k.sesi}|${k.cust_id}`;let rec=mp.get(key);if(!rec){rec={pending:[],applied:[],fields:{}};mp.set(key,rec)}if(k.status==="menunggu"){rec.pending.push(k);rec.fields[k.field]="menunggu"}else if(k.status==="diterapkan"){rec.applied.push(k);if(rec.fields[k.field]!=="menunggu")rec.fields[k.field]="diterapkan"}});return mp},[koreksiList]);
  const say=(m,ok=true)=>{setToast({m,ok});setTimeout(()=>setToast(null),3000)};
- const upd=fn=>{if(readOnly)return;setS(s=>{const n=JSON.parse(JSON.stringify(s));fn(n);return n})};
+ const cloneBkState=s=>{if(!s||typeof s!=="object")return s;const{master,pk,mot,...rest}=s;const n=typeof structuredClone==="function"?structuredClone(rest):JSON.parse(JSON.stringify(rest));if(master!==undefined)n.master=master;if(pk!==undefined)n.pk=pk;if(mot!==undefined)n.mot=mot;return n};
+ const shallowRecEq=(a,b)=>{if(a===b)return true;if(!a||!b)return false;const ka=Object.keys(a),kb=Object.keys(b);if(ka.length!==kb.length)return false;for(let i=0;i<ka.length;i++){const k=ka[i];if(a[k]!==b[k])return false}return true};
+ const sameSlotData=(a,b)=>{if(a===b)return true;const A=a||{tx:{},ib:[]},B=b||{tx:{},ib:[]};const ibA=A.ib||[],ibB=B.ib||[];if(ibA.length!==ibB.length)return false;for(let i=0;i<ibA.length;i++){if(!shallowRecEq(ibA[i],ibB[i]))return false}const txA=A.tx||{},txB=B.tx||{},kA=Object.keys(txA),kB=Object.keys(txB);if(kA.length!==kB.length)return false;for(let i=0;i<kA.length;i++){const k=kA[i];if(!shallowRecEq(txA[k],txB[k]))return false}const jmA=A.jm||{},jmB=B.jm||{},jA=Object.keys(jmA),jB=Object.keys(jmB);if(jA.length!==jB.length)return false;for(let i=0;i<jA.length;i++){const k=jA[i];if(!shallowRecEq(jmA[k],jmB[k]))return false}return true};
+ const upd=fn=>{if(readOnly)return;setS(s=>{const n=cloneBkState(s);fn(n);sRef.current=n;return n})};
  const TD=today(),actYm=S.activeYm||TD.slice(0,7),D=getD(S,date),run=!!(S.days[TD]&&S.days[TD].session&&S.days[TD].session.on),blk=slot,sesi=slot.split(" ")[1],allPdms=manualPdmList(S),cy=cyc(S,sk(date,sesi)),CS=cycSales(S,cy,true),SV=cycSales(S,cy),pdmInfo=lhppPdmOf(S,cy,date,actYm,jossOn),pdmAcuan=pdmInfo.pdm,pdmFromLhpp=pdmInfo.src==="lhpp_sebelum"||pdmInfo.src==="lhpp_hari_ini",RC={reg:SV.reg,ib:SV.ib,pdm:pdmAcuan,bb:cy?cy.rec.bb:z()},RL={...RC,reg:CS.reg,ib:CS.ib},
-  sd=slotData(D,sesi),sv=(D.sv||{})[sesi],cySl=cy?cycSlots(cy,TD>date?TD:date):[{d:date,se:sesi}],svOf=x=>((getD(S,x.d).sv||{})[x.se]),dirtyN=cySl.filter(x=>JSON.stringify(slotData(getD(S,x.d),x.se))!==JSON.stringify(svOf(x)?svOf(x).data:{tx:{},ib:[]})).length,dirty=dirtyN>0,svAt=Math.max(0,...cySl.map(x=>(svOf(x)||{}).at||0));
+  sd=slotData(D,sesi),sv=(D.sv||{})[sesi],cySl=cy?cycSlots(cy,TD>date?TD:date):[{d:date,se:sesi}],svOf=x=>((getD(S,x.d).sv||{})[x.se]),dirtyN=cySl.filter(x=>!sameSlotData(slotData(getD(S,x.d),x.se),svOf(x)?svOf(x).data:{tx:{},ib:[]})).length,dirty=dirtyN>0,svAt=Math.max(0,...cySl.map(x=>(svOf(x)||{}).at||0));
  const jmIssues=[];{const seen=new Set();cySl.concat({d:date,se:sesi}).forEach(x=>{const skey=x.d+"|"+x.se;if(seen.has(skey))return;seen.add(skey);const dx=getD(S,x.d);Object.entries(dx.jm||{}).forEach(([k,v])=>{const[se0,cc0]=k.split("|");if(se0!==x.se||cc0==="Toko"||cc0==="IB")return;const er=jmErr(se0,v);if(er)jmIssues.push({d:x.d,se:se0,cc:cc0,msg:er.msg})})})}
  const stockMode=P.some(p=>(pdmAcuan[p]||0)>0),sisaNeg=stockMode?summary(RL).filter(x=>x.Sisa<0):[];
  const jumpPdm=c=>{const sl=cycSlots(c,TD>c.fromDate?TD:c.fromDate),sn=sesiNow(),hit=sl.find(x=>x.d===TD&&x.se===sn)||sl.find(x=>x.d===TD)||sl[0]||{d:c.fromDate,se:c.fromSesi,h:HARI[new Date(c.fromDate+"T00:00:00").getDay()]};setDate(hit.d);setSlot(hit.h+" "+hit.se);setBkSel(false);setPg("BK")};
@@ -1202,7 +1207,7 @@ function App({viewerState=null,readOnly=false,embedMode=false,initialPage="Beran
     else if(e&&!e.out&&dsC>s.radius+hyst)detOps.push({dk,e,act:"out"});
    });
    if(!addTr&&!detOps.length)return s;
-   const n=JSON.parse(JSON.stringify(s)),d=dayOf(n,TD);
+   const n=cloneBkState(s),d=dayOf(n,TD);
    if(addTr)d.track.push({t,lat,lng,acc,sim:!!sim});
    let ord=Object.keys(d.det).filter(k=>k.startsWith(se+"|")||(!k.includes("|")&&isPagiAt(d.det[k].in)===(se==="Pagi"))).length;
    detOps.forEach(op=>{
@@ -1210,6 +1215,7 @@ function App({viewerState=null,readOnly=false,embedMode=false,initialPage="Beran
     else if(op.act==="re"){const ref=d.det[op.dk]||d.det[op.dk.split("|")[1]]||{...op.e};ref.out=null;d.det[op.dk]=ref}
     else if(op.act==="out"){const ref=d.det[op.dk]||d.det[op.dk.split("|")[1]]||{...op.e};ref.out=t;d.det[op.dk]=ref}
    });
+   sRef.current=n;
    return n;
   })};
  useEffect(()=>{
@@ -1464,10 +1470,9 @@ function App({viewerState=null,readOnly=false,embedMode=false,initialPage="Beran
   }).catch(()=>{});
   return()=>{alive=false};
  },[noLocal,embedMode,curTglLahir,online,ylId,jossOn]);
- if(!jsync.current)jsync.current=createJossSync({getJ,patchJ,getS:()=>sRef.current,updS:upd,replaceS:nx=>{setS(nx);setDate(initActDate(nx))},rekapRows:bkRekapRows,onAuthFail:()=>{if(reauthRef.current)reauthRef.current()}});
+ if(!jsync.current)jsync.current=createJossSync({getJ,patchJ,getS:()=>sRef.current,updS:upd,replaceS:nx=>{sRef.current=nx;setS(nx);setDate(initActDate(nx))},rekapRows:bkRekapRows,onAuthFail:()=>{if(reauthRef.current)reauthRef.current()}});
  useEffect(()=>{if(!ylId||noLocal)return;const origin=(typeof window!=="undefined"&&window.location&&window.location.origin)||"";const tok=(ylAccount&&ylAccount.sessionToken)||"";const cur=getJ();if(cur.yl!==ylId||(tok&&cur.sessionToken!==tok)||!cur.on||!cur.url){patchJ({on:true,yl:ylId,url:jossUrl(origin)||cur.url||origin,sessionToken:tok||cur.sessionToken||""})}},[ylId,noLocal,ylAccount&&ylAccount.sessionToken]);
  const jossSync=async m=>{const c=getJ();if(ylId&&c.rev===0&&isEmptyBkState(sRef.current)){const ok=await jsync.current.bootstrap();if(ok)return}return jsync.current.sync(m)};
- useEffect(()=>{if(noLocal||!jc.on)return;const t=setTimeout(()=>jossSync(false),20000);return()=>clearTimeout(t)},[noLocal,S,jc.on]);
  /* Penanda "belum masuk Cloud": dihitung sebentar setelah data / status sinkron berubah. */
  useEffect(()=>{if(noLocal||embedMode||!jc.on)return;const t=setTimeout(()=>setJDirty(jossDirty(sRef.current,getJ())),700);return()=>clearTimeout(t)},[noLocal,embedMode,S,jc.on,jc.rev,jc.lastHash,jc.lastSync]);
  useEffect(()=>{if(jDirty){jDirtyPrev.current=true;setJOk(false);return}if(jDirtyPrev.current){jDirtyPrev.current=false;setJOk(true);const t=setTimeout(()=>setJOk(false),6000);return()=>clearTimeout(t)}},[jDirty]);
@@ -1600,7 +1605,7 @@ const BKPick=()=><div className="flex-1 min-h-0 overflow-y-auto space-y-2.5 w-fu
   </div>
   {allPdms.length?[...allPdms].reverse().map(c=><button key={c.key} type="button" onClick={()=>jumpPdm(c)} className={cardCls+" !p-3 w-full text-left active:scale-[0.99] "+(cy&&cy.key===c.key?"!border-red-300 !bg-red-50":"")}><div className="text-sm font-bold text-slate-900">{pdmLabel(c)}</div><div className="text-[11px] text-slate-600 mt-0.5">{cycSlots(c).length} sesi · {fmt(sum(c.rec.pdm))} botol</div></button>)
    :<div className={cardCls+" !p-3 space-y-2"}><div className="text-xs text-slate-700">Belum ada PDM.</div><button type="button" onClick={()=>setPg("PDM")} className={btn+"w-full bg-red-700 hover:bg-red-800 text-white"}>Buka Input PDM</button></div>}</div>;
- const BK=()=>{const matchQ=c=>(c.name+" "+c.street+" "+(c.desa||"")+" "+(c.kecamatan||"")+" "+(c.kota||"")+" "+(c.grp||"")+" "+(c.jabatan||"")).toLowerCase().includes(q.toLowerCase()),
+ const BK=()=>{const qLow=qDef.trim().toLowerCase(),matchQ=c=>!qLow||(c.name+" "+c.street+" "+(c.desa||"")+" "+(c.kecamatan||"")+" "+(c.kota||"")+" "+(c.grp||"")+" "+(c.jabatan||"")).toLowerCase().includes(qLow),
   list=bkCurCat==="IB"?[]:S.customers.filter(c=>c.block===blk&&(showOff||isCustActiveOn(c,date))&&(!bkCurCat||c.cats.includes(bkCurCat))&&matchQ(c)).sort(custSort),
   secs=[];
   list.forEach(c=>{const cc=c.cats[0];let s=secs[secs.length-1];if(!s||s.cc!==cc){s={cc,items:[]};secs.push(s)}s.items.push(c)});
@@ -1630,7 +1635,7 @@ const BKPick=()=><div className="flex-1 min-h-0 overflow-y-auto space-y-2.5 w-fu
        <input value={t.m||""} placeholder="..." onChange={e=>setTx(c.id,{m:e.target.value})} className="w-full min-w-0 h-9 border border-slate-300 rounded-lg px-1.5 text-sm bg-white text-slate-900"/>
        <button onClick={()=>openForm(c)} title={c.lat==null?"Edit pelanggan & tandai GPS":"Edit pelanggan (titik GPS tersimpan)"} className={"h-9 rounded-lg flex items-center justify-center border "+(c.lat==null?"bg-slate-50 border-slate-200 text-slate-700":"bg-emerald-50 border-emerald-200 text-emerald-700")}><Icon n="edit" s={16}/></button></div>}</React.Fragment>})}
     </div>})}
-   {((!bkCurCat||bkCurCat==="IB")&&!q)&&<div key="sec-ib-extra" style={secWrap}><div style={HW_CAT} className="px-2.5 py-1 text-xs font-bold text-sky-900 bg-sky-50 border-y border-sky-200">IB · Keramaian atau Ketemu di Jalan</div>{IBG.map(src=>ibRow(src))}{legIbs.map(src=>ibRow(src))}</div>}</div>};
+   {((!bkCurCat||bkCurCat==="IB")&&!qLow)&&<div key="sec-ib-extra" style={secWrap}><div style={HW_CAT} className="px-2.5 py-1 text-xs font-bold text-sky-900 bg-sky-50 border-y border-sky-200">IB · Keramaian atau Ketemu di Jalan</div>{IBG.map(src=>ibRow(src))}{legIbs.map(src=>ibRow(src))}</div>}</div>};
 
  const SaveBar=()=>{const blocked=jmIssues.length>0,hasWarn=!blocked&&sisaNeg.length>0;return<div className={"rounded-xl border shadow-[0_1px_2px_rgba(15,23,42,0.04)] shrink-0 flex items-center justify-between gap-2 px-3 py-2 "+(blocked?"bg-red-50 border-red-300":hasWarn?"bg-amber-50 border-amber-300":"bg-white border-slate-200")}>
   <div className="text-xs leading-tight min-w-0">{jmIssues.length?<><b className="text-red-800">Tidak bisa disimpan · {jmIssues[0].cc} ({jmIssues[0].se})</b><div className="text-red-700">{jmIssues[0].msg}</div></>:dirty?<><b className="text-amber-800">Belum disimpan{cySl.length>1?" · "+dirtyN+" sesi berubah":""}</b><div className={hasWarn?"text-amber-900 font-medium":"text-slate-600"}>{hasWarn?`Kontrol: selisih BB minus (${sisaNeg.map(x=>`${x.Produk} ${fmt(x.Sisa)}`).join(", ")}) melebihi PDM`:(jossOn||embedMode)?"Simpan BK untuk perbarui data kunjungan":"Catatan tetap ada, belum tersimpan"}</div></>:svAt?<><b className="text-emerald-800">Tersimpan pukul {jam(svAt)}</b><div className={hasWarn?"text-amber-900 font-medium":"text-slate-600"}>{hasWarn?`Kontrol: selisih BB minus (${sisaNeg.map(x=>`${x.Produk} ${fmt(x.Sisa)}`).join(", ")})`:"BK periode ini sudah tersimpan"}</div></>:<span className="text-slate-600">Belum ada transaksi</span>}</div>
@@ -2689,15 +2694,16 @@ const BKPick=()=><div className="flex-1 min-h-0 overflow-y-auto space-y-2.5 w-fu
  const bellId=(masterProfil&&masterProfil.kode_yl)||bellKc.kode||ylId||"";
  const innerShell=<div style={{fontFamily:"'Plus Jakarta Sans',system-ui,sans-serif"}} className={"w-full "+(embedMode?"flex-1 min-h-0":"h-[100dvh]")+" flex bg-[#F4F5F7] text-slate-900 "+(wide?"flex-row":"flex-col")}>
   {tab&&sideOpen&&<aside className="w-60 xl:w-64 shrink-0 bg-white border-r border-slate-200 flex flex-col overflow-y-auto" style={{paddingBottom:"env(safe-area-inset-bottom,0px)"}}>
-   <div className="shrink-0 bg-red-700 text-white border-b border-red-800/40" style={{paddingTop:embedMode?"0px":"env(safe-area-inset-top,0px)"}}><div className="h-14 px-4 flex items-center justify-between gap-2"><b className="text-base tracking-tight">Menu</b><button type="button" onClick={()=>setSideOpen(false)} className="text-xs font-semibold bg-red-800 hover:bg-red-900 px-2.5 py-1.5 rounded-lg cursor-pointer">Tutup</button></div></div>
+   <div className="shrink-0 bg-red-700 text-white border-b border-red-800/40" style={{paddingTop:embedMode?"0px":"env(safe-area-inset-top,0px)"}}><div className="h-10 px-4 flex items-center justify-between gap-2"><b className="text-base tracking-tight">Menu</b><button type="button" onClick={()=>setSideOpen(false)} className="text-xs font-semibold bg-red-800 hover:bg-red-900 px-2.5 py-1.5 rounded-lg cursor-pointer">Tutup</button></div></div>
    {GRPV.map(([gl,g0,g1])=><div key={gl}><div className="px-4 pt-3 pb-1 text-[11px] font-bold uppercase tracking-wide text-slate-400">{gl}</div>{NAV.slice(g0,g1).filter(x=>!HID.includes(x[0])).map(([k,i,t])=><button key={k} type="button" onClick={()=>{if(k==="BK")setBkSel(true);setPg(k)}} className={"w-full flex items-center gap-3 px-4 py-3 text-sm text-left cursor-pointer "+(pg===k?"bg-red-50 text-red-700 font-bold":"text-slate-700 font-medium hover:bg-slate-50")}><Icon n={i} s={19}/>{t}</button>)}</div>)}</aside>}
   <div className="flex-1 min-w-0 min-h-0 flex flex-col">
   <header className="shrink-0 bg-red-700 text-white border-b border-red-800/40" style={{paddingTop:embedMode?"0px":"env(safe-area-inset-top,0px)"}}>
-   <div className="h-14 px-3.5 sm:px-5 flex items-center justify-between gap-2">
-    <div className="flex items-center gap-2 min-w-0">{tab&&<button type="button" onClick={()=>setSideOpen(o=>!o)} aria-label={sideOpen?"Tutup menu":"Buka menu"} className="shrink-0 -ml-1 p-2 rounded-lg hover:bg-red-800 active:bg-red-800 cursor-pointer"><Icon n="menu" s={22}/></button>}{pg==="BK"&&!bkSel&&<button type="button" onClick={()=>setPg("RB")} className="shrink-0 rounded-lg bg-white/15 hover:bg-white/25 active:bg-white/30 border border-white/25 text-white font-semibold text-xs px-2.5 py-1 whitespace-nowrap">‹ Kembali</button>}<div className="font-bold text-base tracking-tight truncate">{!wide&&pg==="Real"?"BD&Real":!wide&&pg==="Lapor"&&lapTab==="RRK"?"Rencana & Realisasi":cur[2]}</div></div>
+   <div className="h-10 px-3.5 sm:px-5 flex items-center justify-between gap-2">
+    <div className="flex items-center gap-2 min-w-0">{tab&&<button type="button" onClick={()=>setSideOpen(o=>!o)} aria-label={sideOpen?"Tutup menu":"Buka menu"} className="shrink-0 -ml-1 p-1.5 rounded-lg hover:bg-red-800 active:bg-red-800 cursor-pointer"><Icon n="menu" s={22}/></button>}{pg==="BK"&&!bkSel&&<button type="button" onClick={()=>setPg("RB")} className="shrink-0 rounded-lg bg-white/15 hover:bg-white/25 active:bg-white/30 border border-white/25 text-white font-semibold text-xs px-2.5 py-1 whitespace-nowrap">‹ Kembali</button>}<div className="font-bold text-base tracking-tight truncate">{!wide&&pg==="Real"?"BD&Real":!wide&&pg==="Lapor"&&lapTab==="RRK"?"Rencana & Realisasi":cur[2]}</div></div>
     <div className="flex items-center gap-1.5 shrink-0">{!readOnly&&(ylId||embedMode||jossOn)&&<NotificationBell role="yl" variant="bk" currentYlName={bellName} currentYlArea={bellArea} currentYlId={bellId} currentYlBirthDate={curTglLahir} globalMonth={actYm} bkDays={S.days} />}{readOnly?<span className="bg-amber-400/20 border border-amber-200/50 text-amber-100 font-bold rounded-lg px-2 py-1 text-[11px] whitespace-nowrap">Lihat Saja</span>:embedMode?<span className="bg-white/15 border border-white/25 text-white font-bold rounded-lg px-2 py-1 text-[11px] whitespace-nowrap">Admin Edit</span>:<PWAInstallButton compact/>}<span className="bg-white/15 border border-white/25 text-white font-bold rounded-lg px-2.5 py-1 text-xs whitespace-nowrap">{BLS[+actYm.slice(5)-1]} {actYm.slice(0,4)}</span>{!readOnly&&!embedMode&&onYlLogout&&<button type="button" onClick={()=>setAsk({t:"Keluar dari akun BK "+((effKp(S,jossOn).nama)||ylId||"")+"? Data offline di perangkat ini tetap aman.",okLabel:"Keluar",ok:onYlLogout})} className="shrink-0 rounded-lg bg-white/15 hover:bg-white/25 border border-white/25 text-white font-semibold text-xs px-2 py-1 whitespace-nowrap cursor-pointer">Keluar</button>}</div>
    </div>
   </header>
+  {!readOnly&&!embedMode&&<MotivasiBar mot={S.mot}/>}
   {!online&&<div className="shrink-0 bg-amber-500 text-white text-[11px] font-semibold px-3 py-1 text-center">Mode Offline (Tanpa Sinyal) — BK, Realisasi, Laporan, Pengaturan &amp; GPS satelit tetap berjalan normal</div>}
 
   {!readOnly&&!embedMode&&!noLocal&&jc.on&&(jDirty&&(!online||jc.lastErr)?<div className="shrink-0 bg-amber-100 border-b border-amber-300 text-amber-900 text-[11px] font-semibold px-3 py-1.5 flex items-center justify-between gap-2"><span className="leading-snug">⚠ Data belum masuk Cloud — {!online?"internet mati. Akan terkirim otomatis saat internet hidup.":jc.lastErr+". Mencoba lagi otomatis."}</span>{online&&<button type="button" onClick={()=>jossSync(true)} className="shrink-0 h-7 px-2.5 rounded-lg bg-amber-700 text-white text-[11px] font-bold active:scale-95">Kirim sekarang</button>}</div>:jOk&&<div className="shrink-0 bg-emerald-600 text-white text-[11px] font-semibold px-3 py-1 text-center">✓ Data sudah masuk Cloud</div>)}

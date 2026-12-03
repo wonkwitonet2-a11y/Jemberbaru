@@ -57,10 +57,32 @@ export default defineConfig(() => {
         },
         workbox: {
           globPatterns: ['**/*.{js,mjs,css,html,ico,png,svg,woff,woff2}'],
+          // Fitur berat jarang dipakai / khusus admin tetap tersedia offline setelah dibuka (lewat runtimeCaching),
+          // tanpa memaksa HP level entri mengunduh ~4 MB di awal instalasi PWA.
+          globIgnores: [
+            '**/pdf.worker*',
+            '**/pdf-*.js',
+            '**/vendor-xlsx*',
+            '**/jspdf*',
+            '**/vendor-html2canvas*',
+            '**/purify.es*',
+            '**/index.es*',
+            '**/PresentasiView*',
+            '**/ArchiveEditor*',
+          ],
           maximumFileSizeToCacheInBytes: 10 * 1024 * 1024,
           navigateFallback: 'index.html',
           navigateFallbackDenylist: [/^\/api\//, /^\/joss-api\//, /^\/bk-viewer\.html/],
           runtimeCaching: [
+            {
+              urlPattern: /^\/assets\/.*\.(?:js|mjs|css)$/i,
+              handler: 'CacheFirst',
+              options: {
+                cacheName: 'app-lazy-assets-cache',
+                expiration: {maxEntries: 80, maxAgeSeconds: 60 * 60 * 24 * 30},
+                cacheableResponse: {statuses: [0, 200]},
+              },
+            },
             {
               urlPattern: /^https:\/\/fonts\.googleapis\.com\/.*/i,
               handler: 'CacheFirst',
@@ -107,7 +129,7 @@ export default defineConfig(() => {
     ],
     resolve: {
       alias: {
-        '@': path.resolve(__dirname, '.'),
+        '@': path.resolve(import.meta.dirname, '.'),
       },
     },
     server: {
@@ -120,8 +142,8 @@ export default defineConfig(() => {
       chunkSizeWarningLimit: 600,
       rollupOptions: {
         input: {
-          main: path.resolve(__dirname, 'index.html'),
-          bkViewer: path.resolve(__dirname, 'bk-viewer.html'),
+          main: path.resolve(import.meta.dirname, 'index.html'),
+          bkViewer: path.resolve(import.meta.dirname, 'bk-viewer.html'),
         },
         output: {
           manualChunks(id) {

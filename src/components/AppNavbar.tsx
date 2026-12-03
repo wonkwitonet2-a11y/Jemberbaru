@@ -64,7 +64,7 @@ export const AppNavbar: React.FC<AppNavbarProps> = ({
     'p-2 rounded-xl text-neutral-600 hover:text-neutral-900 hover:bg-neutral-100 dark:text-neutral-400 dark:hover:text-neutral-100 dark:hover:bg-neutral-800 transition-colors cursor-pointer border border-neutral-200/80 dark:border-neutral-800 active:scale-95';
 
   return (
-    <header className="sticky top-0 z-40 bg-white/95 dark:bg-neutral-900/95 backdrop-blur-md border-b border-neutral-200 dark:border-neutral-800 text-neutral-900 dark:text-neutral-100 transition-colors">
+    <header className="sticky top-0 z-40 bg-white dark:bg-neutral-900 border-b border-neutral-200 dark:border-neutral-800 text-neutral-900 dark:text-neutral-100 transition-colors">
       <div className="flex items-center justify-between h-14 px-3 sm:px-5 gap-2 max-w-[1700px] mx-auto">
         {/* Left: Brand Logo + Title */}
         <div className="flex items-center gap-2 sm:gap-3 min-w-0">

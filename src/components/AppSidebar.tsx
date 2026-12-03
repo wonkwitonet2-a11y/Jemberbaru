@@ -1,5 +1,5 @@
 import React from 'react';
-import { BarChart3, CalendarCheck, TrendingUp, Target, Users, Archive, Settings, GitCompare, LayoutGrid, FileSpreadsheet, Award, Shirt, BookOpen, Globe, Monitor, Bot, X, ChevronRight, MapPin } from 'lucide-react';
+import { BarChart3, CalendarCheck, TrendingUp, Target, Users, Archive, Settings, GitCompare, LayoutGrid, FileSpreadsheet, Award, Shirt, BookOpen, Monitor, Bot, X, ChevronRight, MapPin } from 'lucide-react';
 
 export interface AppMenuItem {
   id: string;
@@ -23,7 +23,6 @@ export const MANAGER_MENUS: AppMenuItem[] = [
   { id: 'sesi_kerja', label: 'Sesi Kerja & Jejak', short: 'Sesi', icon: MapPin, group: 'Kelola' },
   { id: 'target_kompensasi', label: 'Target & Kompensasi', short: 'Target', icon: Target, group: 'Kelola' },
   { id: 'lady', label: 'Profil & Status YL', short: 'Profil YL', icon: Users, group: 'Kelola' },
-  { id: 'tautan', label: 'Tautan Dokumen', short: 'Tautan', icon: Globe, group: 'Kelola' },
   { id: 'archive', label: 'Arsip Bulanan', short: 'Arsip', icon: Archive, group: 'Kelola' },
   { id: 'setting', label: 'Pengaturan', short: 'Setting', icon: Settings, group: 'Kelola' },
 
@@ -44,7 +43,6 @@ export const YL_MENUS: AppMenuItem[] = [
   { id: 'potensi_tembus', label: 'Potensi Tembus', short: 'Tembus', icon: TrendingUp, group: 'Kelola & Edukasi' },
   { id: 'seragam', label: 'Seragam & Logistik', short: 'Seragam', icon: Shirt, group: 'Kelola & Edukasi' },
   { id: 'product_knowledge', label: 'Product Knowledge', short: 'Knowledge', icon: BookOpen, group: 'Kelola & Edukasi' },
-  { id: 'tautan', label: 'Link Dokumen', short: 'Link', icon: Globe, group: 'Kelola & Edukasi' },
   { id: 'ai_chat', label: 'Tanya AI', short: 'Tanya AI', icon: Bot, group: 'Kelola & Edukasi' },
 ];
 
@@ -255,7 +253,7 @@ export const AppSidebar: React.FC<AppSidebarProps> = ({
         <div
           onClick={onCloseDrawer}
           aria-hidden="true"
-          className={`md:hidden fixed inset-0 bg-black/50 backdrop-blur-xs z-40 transition-opacity duration-200 ${
+          className={`md:hidden fixed inset-0 bg-black/60 z-40 transition-opacity duration-200 ${
             isDrawerOpen ? 'opacity-100 pointer-events-auto' : 'opacity-0 pointer-events-none'
           }`}
         />

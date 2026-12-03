@@ -6296,13 +6296,13 @@ function SlideShow({
         >
           <div className="relative z-10 shrink-0 text-center mb-1 sm:mb-2 landscape:mb-0.5">
             <p className={`${
-              bgTheme.isLight ? "text-orange-600 drop-shadow-none" : "text-orange-400 drop-shadow-lg"
+              bgTheme.isLight ? "text-[#c2410c] drop-shadow-none" : "text-[#fb923c] drop-shadow-lg"
             } text-[9.5px] sm:text-xs landscape:text-[9px] font-black tracking-[0.25em] uppercase`}>
               {cur.eyebrow}
             </p>
             {cur.title && (
               <h3 className={`text-xs sm:text-base md:text-lg landscape:text-xs sm:landscape:text-sm font-black ${
-                bgTheme.isLight ? "text-slate-900 drop-shadow-none" : "text-white drop-shadow-lg"
+                bgTheme.isLight ? "text-[#0f172a] drop-shadow-none" : "text-[#ffffff] drop-shadow-lg"
               } mt-0.5 truncate`}>
                 {cur.title}
               </h3>
@@ -6329,12 +6329,12 @@ function SlideShow({
           </div>
 
           <div className={`relative z-10 shrink-0 flex items-center justify-between text-[8.5px] sm:text-[10px] landscape:text-[8px] ${
-            bgTheme.isLight ? "text-slate-600 border-slate-300/80" : "text-slate-500 border-slate-800/40"
+            bgTheme.isLight ? "text-[#334155] border-[#cbd5e1]" : "text-[#94a3b8] border-[#334155]/50"
           } pt-1 sm:pt-1.5 landscape:pt-0.5 border-t`}>
-            <span className={`font-mono text-[8px] sm:text-[10px] landscape:text-[7.5px] ${bgTheme.isLight ? "text-slate-600" : "text-slate-500"}`}>
+            <span className={`font-mono text-[8px] sm:text-[10px] landscape:text-[7.5px] ${bgTheme.isLight ? "text-[#334155]" : "text-[#94a3b8]"}`}>
               Yakult Presentation Deck &middot; Mode Layar Penuh
             </span>
-            <span className={`font-mono font-bold ${bgTheme.isLight ? "text-slate-800" : "text-slate-400"} text-[8px] sm:text-[10px] landscape:text-[8px]`}>
+            <span className={`font-mono font-bold ${bgTheme.isLight ? "text-[#0f172a]" : "text-[#cbd5e1]"} text-[8px] sm:text-[10px] landscape:text-[8px]`}>
               Slide {idx + 1} dari {slides.length}
             </span>
           </div>
