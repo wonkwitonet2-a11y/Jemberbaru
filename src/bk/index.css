@@ -1,0 +1,33 @@
+@import "tailwindcss";
+
+@layer base {
+  *, ::before, ::after {
+    border-color: #e2e8f0;
+  }
+  html, body, #root {
+    font-family: 'Plus Jakarta Sans', system-ui, -apple-system, BlinkMacSystemFont, sans-serif;
+    background-color: #F4F5F7;
+    color: #0F172A;
+    -webkit-font-smoothing: antialiased;
+    height: 100%;
+    margin: 0;
+  }
+}
+
+.nosb::-webkit-scrollbar {
+  display: none;
+}
+
+@keyframes bkInR {
+  from { transform: perspective(2200px) rotateY(24deg); transform-origin: right center; opacity: .5; }
+  to   { transform: perspective(2200px) rotateY(0deg);  transform-origin: right center; opacity: 1; }
+}
+
+@keyframes bkInL {
+  from { transform: perspective(2200px) rotateY(-24deg); transform-origin: left center; opacity: .5; }
+  to   { transform: perspective(2200px) rotateY(0deg);   transform-origin: left center; opacity: 1; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  [style*="bkIn"] { animation: none !important; }
+}
