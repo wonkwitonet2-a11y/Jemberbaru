@@ -5,6 +5,8 @@ interface JadwalKunjunganPanelProps {
   managerPin?: string;
   /** Bulan awal kalender, format YYYY-MM (biasanya bulan aktif Joss). */
   bulan?: string;
+  /** Dipanggil setelah jadwal berhasil disimpan agar grid Breakdown admin ikut segar. */
+  onSaved?: () => void;
 }
 
 type Mode = "ganjil" | "genap" | "center" | "manual";
@@ -41,9 +43,9 @@ const effDays = (cfg: Cfg): number[] => (Array.isArray(cfg.days) ? cfg.days : PR
 const dowOf = (d: string) => new Date(d + "T00:00:00").getDay();
 const isDropDow = (cfg: Cfg, dow: number) => (cfg.mode === "manual" ? false : effDays(cfg).includes(dow));
 const isSchedDate = (cfg: Cfg, skip: Record<string, boolean>, add: Record<string, boolean>, d: string) => {
-  if (cfg.mode === "manual") return false;
   if (add[d]) return true;
   if (skip[d]) return false;
+  if (cfg.mode === "manual") return false;
   return isDropDow(cfg, dowOf(d));
 };
 
@@ -59,7 +61,7 @@ const bulanIni = () => {
 };
 const sama = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b);
 
-export function JadwalKunjunganPanel({ managerPin, bulan }: JadwalKunjunganPanelProps) {
+export function JadwalKunjunganPanel({ managerPin, bulan, onSaved }: JadwalKunjunganPanelProps) {
   const [yls, setYls] = useState<YlItem[]>([]);
   const [ylId, setYlId] = useState("");
   const [loadingYl, setLoadingYl] = useState(true);
@@ -219,6 +221,7 @@ export function JadwalKunjunganPanel({ managerPin, bulan }: JadwalKunjunganPanel
       if (!semua) {
         terapkan(await simpanSatu(ylId));
         setInfo("Jadwal disimpan. HP YL menerimanya otomatis saat online.");
+        onSaved?.();
         return;
       }
       const gagal: string[] = [];
@@ -233,6 +236,7 @@ export function JadwalKunjunganPanel({ managerPin, bulan }: JadwalKunjunganPanel
       if (terakhir) terapkan(terakhir);
       if (gagal.length) setErr("Gagal disimpan untuk: " + gagal.join(", "));
       else setInfo(`Jadwal disimpan untuk ${yls.length} YL. HP YL menerimanya otomatis saat online.`);
+      onSaved?.();
     } catch (e: any) {
       setErr(e?.message || "Tidak bisa menghubungi server.");
     } finally {

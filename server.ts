@@ -10,6 +10,7 @@ import { normArea, areaPrefix, areaFromName, sameArea, pickByArea, getTargetYL }
 import { buildAiDataContext, buildPeriodContext, monthKeysForPeriod, resolveActiveMonth } from "./aiDataContext.ts";
 import { findFaqAnswer, isWorkRelatedQuery } from "./src/lib/yakultFaq.ts";
 import { DEFAULT_COMP_CONFIG, normalizeCompConfig, calcCompensation } from "./src/lib/compensation.ts";
+import { kontesNormalisasi, kontesRentang } from "./src/lib/kontes.ts";
 import { mountBkAdminApi, resolveYlAreaFromJossDb, resolveYlNameFromJossDb, hashToken, generateYlToken, constantTimePinEqual, createFailRateLimiter, getClientIp } from "./bkAdminApi.js";
 import { foldBkPlanIntoJossDb } from "./bkBreakdown.js";
 import { pathToFileURL } from "node:url";
@@ -602,10 +603,7 @@ const INITIAL_DATA = {
     chatbotName: "Zuzu",
     tkuName: "DP Jember 1"
   },
-  seragam: { images: {}, schedules: {} }, kontes: {
-    enabled: false,
-    rows: []
-  },
+  seragam: { images: {}, schedules: {} },
   ca25: 0,
   bl38: 0,
   targetTKU: {
@@ -640,8 +638,10 @@ let bkAdminHandle: {
   bkApiRepo?: any;
   syncYlsFromDb?: (db: any, opts?: { deactivateMissing?: boolean }) => Promise<any>;
   syncMastersForDb?: (db: any, opts?: { bulan?: string; areas?: string[]; oleh?: string }) => Promise<any>;
+  computeTeamEval?: (ym: string) => Promise<any>;
   computeMetricsForMonth?: (ym: string, opts?: { targetDateStr?: string | null; targetDatesByArea?: Record<string, string> | null }) => Promise<any>;
   computeDailyEvalForYl?: (ym: string, opts?: { area?: string; name?: string }) => Promise<any>;
+  computeDailyEvalAll?: (ym: string) => Promise<Record<string, { nama: string; days: Record<string, { pbPagi?: number; pbSore?: number; sampah?: number }> }>>;
 } | null = null;
 
 const BK_SESSION_SECRET = String(process.env.SESSION_SECRET || "").trim() || crypto.randomBytes(32).toString("hex");
@@ -941,9 +941,8 @@ function normalizeDb(db: any) {
       if (secYt > 0 && (!t.tot_yt || t.tot_yt === 0)) t.tot_yt = secYt;
     });
   }
-  if (!db.kontes || db.kontes.enabled !== false) {
-    db.kontes = { enabled: false, rows: [] };
-  }
+  // Kontes lama (Papan Kontes manual) sudah diganti menu Kontes baru: buang sisa datanya.
+  if ("kontes" in db) delete db.kontes;
   if (!db.targetYL || typeof db.targetYL !== "object") {
     db.targetYL = {};
   }
@@ -3078,10 +3077,190 @@ app.post("/api/saveSeragam", async (req, res) => {
   res.json({ success: true, seragam: cachedDb.seragam });
 });
 
-app.get("/api/getKontes", async (req, res) => {
+// ---------------------------------------------------------------------------
+// KONTES YL (menu baru, menggantikan Papan Kontes lama)
+// - Pengaturan (aturan + isian per YL) disimpan di db.kontesKonfig.
+// - Data penjualan ditarik dari BD & Realisasi admin (db.breakdownRealisasi per bulan),
+//   PB & sampah botol dari BK (bulan >= BK_CUTOFF_MONTH) atau dari transaksi Joss (bulan lama),
+//   hanya untuk tanggal di dalam periode kontes.
+// ---------------------------------------------------------------------------
+app.get("/api/getKontesConfig", async (_req, res) => {
   const db = loadData();
-  res.json(db.kontes);
+  res.json({ ok: true, config: kontesNormalisasi(db.kontesKonfig), tkuJadwal: await kontesTkuDariJadwal() });
 });
+
+app.post("/api/saveKontesConfig", async (req, res) => {
+  const { config } = req.body || {};
+  if (!config || typeof config !== "object" || Array.isArray(config)) {
+    return res.status(400).json({ ok: false, error: "Config kontes tidak valid." });
+  }
+  let bytes = 0;
+  try { bytes = Buffer.byteLength(JSON.stringify(config), "utf8"); } catch { bytes = Infinity; }
+  if (!(bytes < 300 * 1024)) return res.status(413).json({ ok: false, error: "Pengaturan kontes terlalu besar." });
+  const db = loadData();
+  db.kontesKonfig = kontesNormalisasi(config);
+  await saveData(db);
+  res.json({ ok: true, config: db.kontesKonfig });
+});
+
+async function kontesTarikData(db: any, cfg: any, qMulai?: any, qSelesai?: any): Promise<
+  | { ok: true; mulai: string; selesai: string; hariBuka: Record<string, boolean>; yl: Record<string, { nama: string; area: string; sales: Record<string, number>; pb: Record<string, number>; botol: Record<string, number> }> }
+  | { ok: false; error: string }
+> {
+  const rules = Object.values(cfg.rules) as any[];
+  const ok = (v: any) => /^\d{4}-\d{2}-\d{2}$/.test(String(v || ""));
+  const mulai = ok(qMulai) ? String(qMulai) : rules.map((r) => r.mulai).filter(ok).sort()[0];
+  const selesai = ok(qSelesai) ? String(qSelesai) : rules.map((r) => r.selesai).filter(ok).sort().reverse()[0];
+  if (!mulai || !selesai || mulai > selesai) return { ok: false, error: "Periode kontes tidak valid." };
+  const tanggal = kontesRentang(mulai, selesai);
+  if (!tanggal.length) return { ok: false, error: "Periode kontes tidak valid." };
+  const bulan = Array.from(new Set(tanggal.map((t) => t.slice(0, 7))));
+
+  const ylList: any[] = (Array.isArray(db.ylList) ? db.ylList : INITIAL_YL_LIST).filter((y: any) => {
+    const st = String(y?.status || "").toLowerCase();
+    return st !== "nonaktif" && st !== "resign";
+  });
+  const out: Record<string, { nama: string; area: string; sales: Record<string, number>; pb: Record<string, number>; botol: Record<string, number> }> = {};
+  ylList.forEach((y: any) => {
+    const a = normArea(y.area || areaPrefix(y.nama));
+    if (!a) return;
+    out[a] = { nama: y.nama, area: a, sales: {}, pb: {}, botol: {} };
+  });
+
+  const hariBuka: Record<string, boolean> = {};
+  const tglAda = new Set(tanggal);
+  for (const ym of bulan) {
+    // 1) Penjualan = Realisasi admin (BD & Realisasi) bulan tsb
+    const realMonth = (db.breakdownRealisasi && db.breakdownRealisasi[ym]) || {};
+    Object.keys(realMonth).forEach((k) => {
+      const a = normArea(k);
+      const days = realMonth[k]?.days || {};
+      Object.keys(days).forEach((dn) => {
+        const tgl = `${ym}-${String(Number(dn)).padStart(2, "0")}`;
+        if (!tglAda.has(tgl)) return;
+        const d = days[dn] || {};
+        const v = (Number(d.yo) || 0) + (Number(d.om) || 0) + (Number(d.os) || 0) + (Number(d.yt) || 0);
+        if (v > 0) hariBuka[tgl] = true;
+        if (out[a]) out[a].sales[tgl] = v;
+      });
+    });
+    // 2) PB & sampah botol
+    if (ym >= BK_CUTOFF_MONTH && bkAdminHandle && typeof bkAdminHandle.computeDailyEvalAll === "function") {
+      const all = await bkAdminHandle.computeDailyEvalAll(ym);
+      Object.keys(all || {}).forEach((a) => {
+        if (!out[a]) return;
+        Object.entries(all[a].days || {}).forEach(([tgl, e]: [string, any]) => {
+          if (!tglAda.has(tgl)) return;
+          const pb = (Number(e.pbPagi) || 0) + (Number(e.pbSore) || 0);
+          if (pb) out[a].pb[tgl] = pb;
+          if (Number(e.sampah)) out[a].botol[tgl] = Number(e.sampah);
+        });
+      });
+    } else {
+      (db.transactions || []).forEach((t: any) => {
+        const tgl = String(t?.tanggal || "");
+        if (!tglAda.has(tgl) || tgl.slice(0, 7) !== ym) return;
+        const y = ylList.find((yy: any) => yy.nama === t.nama);
+        const a = y ? normArea(y.area || areaPrefix(y.nama)) : areaFromName(t.nama);
+        if (!out[a]) return;
+        const pb = (Number(t.pb_p) || 0) + (Number(t.pb_s) || 0);
+        if (pb) out[a].pb[tgl] = pb;
+        if (Number(t.apk_botol)) out[a].botol[tgl] = Number(t.apk_botol);
+      });
+    }
+  }
+  return { ok: true, mulai, selesai, hariBuka, yl: out };
+}
+
+app.get("/api/getKontesData", async (req, res) => {
+  try {
+    const db = loadData();
+    const cfg = kontesNormalisasi(db.kontesKonfig);
+    const r = await kontesTarikData(db, cfg, req.query.mulai, req.query.selesai);
+    if (!r.ok) return res.status(400).json(r);
+    res.json(r);
+  } catch (err: any) {
+    console.warn("[kontes] gagal menarik data:", err?.message || err);
+    res.status(500).json({ ok: false, error: "Gagal menarik data kontes." });
+  }
+});
+
+// Kelompok TKU tiap YL (Center / Dropping Ganjil / Dropping Genap) diambil dari Jadwal Kunjungan
+// yang sudah diatur admin di menu Target & Kompensasi (bk_jadwal.cfg.mode). Pola "manual" atau belum diatur
+// tidak dihitung di sini, jadi kelompoknya memakai isian manual di Pengaturan Kontes. Di-cache 60 detik.
+let kontesTkuCache: { at: number; data: Record<string, "center" | "ganjil" | "genap"> } = { at: 0, data: {} };
+async function kontesTkuDariJadwal(): Promise<Record<string, "center" | "ganjil" | "genap">> {
+  if (Date.now() - kontesTkuCache.at < 60_000) return kontesTkuCache.data;
+  const out: Record<string, "center" | "ganjil" | "genap"> = {};
+  const repo: any = bkAdminHandle?.repo;
+  if (repo && typeof repo.listYl === "function" && typeof repo.getJadwal === "function") {
+    try {
+      const yls: any[] = (await repo.listYl({ aktif: true })) || [];
+      await Promise.all(yls.map(async (y: any) => {
+        const a = normArea(y?.area || y?.yl_id);
+        if (!a) return;
+        const j = await repo.getJadwal(y.yl_id);
+        const m = j?.cfg?.mode;
+        if (m === "center" || m === "ganjil" || m === "genap") out[a] = m;
+      }));
+    } catch (e: any) {
+      console.warn("[kontes] gagal membaca jadwal kunjungan:", e?.message || e);
+    }
+  }
+  kontesTkuCache = { at: Date.now(), data: out };
+  return out;
+}
+
+// Data kontes satu YL berdasarkan kode area (dipakai BK yang dibuka admin dari Joss, mode "Kembali ke Admin").
+app.get("/api/getKontesYl", async (req, res) => {
+  try {
+    const area = String(req.query.area || "").trim();
+    if (!normArea(area)) return res.status(400).json({ ok: false, error: "Kode area tidak valid." });
+    res.json({ ok: true, kontes: await getKontesForBk({ area }) });
+  } catch (err: any) {
+    console.warn("[kontes] getKontesYl gagal:", err?.message || err);
+    res.status(500).json({ ok: false, error: "Gagal memuat data kontes YL." });
+  }
+});
+
+// Data kontes untuk apk BK (dikirim lewat /api/bk/pull & /api/bk/bootstrap). Hanya milik YL yang meminta.
+// Tarikan data tim di-cache 60 detik supaya banyak YL yang sinkron bersamaan tidak membaca ulang seluruh data BK.
+let kontesBkCache: { key: string; at: number; data: any } = { key: "", at: 0, data: null };
+async function getKontesForBk(ylRow: any): Promise<any | null> {
+  const db = loadData();
+  const cfg = kontesNormalisasi(db.kontesKonfig);
+  const area = normArea(resolveYlAreaFromJossDb(db, ylRow));
+  const withV = (p: any) => {
+    const h = crypto.createHash("sha1").update(JSON.stringify(p)).digest("hex").slice(0, 6);
+    return { v: parseInt(h, 16) || 1, ...p };
+  };
+  if (!cfg.enabled) return withV({ on: false });
+  const s0 = area ? cfg.yl[area] : undefined;
+  if (!s0) return withV({ on: true, judul: cfg.judul, belumDiatur: true });
+  // Kelompok TKU ikut Jadwal Kunjungan (menu Target) bila ada; kalau tidak, pakai isian manual.
+  const tkuJadwal = await kontesTkuDariJadwal();
+  const s = { ...s0, tku: (area && tkuJadwal[area]) || s0.tku };
+  const key = JSON.stringify(Object.values(cfg.rules).map((r: any) => [r.mulai, r.selesai]));
+  if (!kontesBkCache.data || kontesBkCache.key !== key || Date.now() - kontesBkCache.at > 60_000) {
+    const r = await kontesTarikData(db, cfg);
+    if (!r.ok) return null;
+    kontesBkCache = { key, at: Date.now(), data: r };
+  }
+  const all = kontesBkCache.data;
+  const mine = all.yl[area] || { sales: {}, pb: {}, botol: {} };
+  const rule = cfg.rules[s.tku];
+  const hariBuka: Record<string, boolean> = {};
+  Object.keys(all.hariBuka || {}).forEach((t) => { if (t >= rule.mulai && t <= rule.selesai) hariBuka[t] = true; });
+  return withV({
+    on: true,
+    judul: cfg.judul,
+    nama: mine.nama || "",
+    setting: s,
+    rule,
+    data: { sales: mine.sales || {}, pb: mine.pb || {}, botol: mine.botol || {} },
+    hariBuka,
+  });
+}
 
 // 5. General Data Loading & Transactions
 app.get("/api/getAll", async (req, res) => {
@@ -3527,20 +3706,31 @@ app.post("/api/saveBreakdownPlan", async (req, res) => {
       }
     }
 
-    // Catat kapan tiap tanggal rencana berubah (untuk aturan BK: yang terakhir disimpan menang)
+    // Catat kapan tiap tanggal & area rencana berubah (untuk aturan BK: yang terakhir disimpan menang)
     {
       const planAfter = (db.breakdownPlan && db.breakdownPlan[month]) || {};
       const stampNow = Date.now();
       const areaKeys = new Set([...Object.keys(planBefore), ...Object.keys(planAfter)]);
+      if (!db.breakdownPlanAt) db.breakdownPlanAt = {};
+      if (!db.breakdownPlanAt[month]) db.breakdownPlanAt[month] = {};
+      if (!db.breakdownPlanAtArea) db.breakdownPlanAtArea = {};
+      if (!db.breakdownPlanAtArea[month]) db.breakdownPlanAtArea[month] = {};
+      // Wariskan cap waktu lama ke tiap area yang belum punya breakdownPlanAtArea agar tidak tertimpa saat satu area lain diedit
+      areaKeys.forEach((ak) => {
+        if (!db.breakdownPlanAtArea[month][ak] || typeof db.breakdownPlanAtArea[month][ak] !== "object") {
+          db.breakdownPlanAtArea[month][ak] = { ...db.breakdownPlanAt[month] };
+        }
+      });
       for (let d = 1; d <= 31; d++) {
         const dStr = String(d);
-        let changed = false;
+        let anyChanged = false;
         areaKeys.forEach((ak) => {
-          if (JSON.stringify(planBefore[ak]?.days?.[dStr] ?? null) !== JSON.stringify(planAfter[ak]?.days?.[dStr] ?? null)) changed = true;
+          if (JSON.stringify(planBefore[ak]?.days?.[dStr] ?? null) !== JSON.stringify(planAfter[ak]?.days?.[dStr] ?? null)) {
+            db.breakdownPlanAtArea[month][ak][dStr] = stampNow;
+            anyChanged = true;
+          }
         });
-        if (changed) {
-          if (!db.breakdownPlanAt) db.breakdownPlanAt = {};
-          if (!db.breakdownPlanAt[month]) db.breakdownPlanAt[month] = {};
+        if (anyChanged) {
           db.breakdownPlanAt[month][dStr] = stampNow;
         }
       }
@@ -3981,7 +4171,7 @@ app.post("/api/importBackup", async (req, res) => {
     if (serverDb.targetYL) db.targetYL = serverDb.targetYL;
     if (serverDb.targetYLByMonth) db.targetYLByMonth = serverDb.targetYLByMonth;
     if (serverDb.motivasiConfig) db.motivasiConfig = serverDb.motivasiConfig;
-    if (serverDb.kontesConfig) db.kontesConfig = serverDb.kontesConfig;
+    if (serverDb.kontesKonfig) db.kontesKonfig = serverDb.kontesKonfig;
     if (serverDb.plgPjlManual) db.plgPjlManual = serverDb.plgPjlManual;
     if (serverDb.potensiTembus) db.potensiTembus = serverDb.potensiTembus;
     if (serverDb.managerPin) db.managerPin = serverDb.managerPin;
@@ -4981,6 +5171,27 @@ app.get("/api/getBkEvalDaily", async (req, res) => {
   } catch (err: any) {
     console.warn("[bkEvalDaily] gagal:", err?.message || err);
     res.json({ ok: true, found: false, days: {} });
+  }
+});
+
+// Rangkuman Evaluasi BK semua YL (harian & mingguan) untuk admin. Hasil berupa angka ringkas.
+// Cache 60 detik per bulan di memori server: membuka/menyegarkan berulang tidak membaca ulang seluruh data BK dari Supabase.
+const bkTeamEvalCache = new Map<string, { at: number; data: any }>();
+app.get("/api/getBkTeamEval", async (req, res) => {
+  try {
+    const month = String(req.query.month || "").trim();
+    if (!/^\d{4}-\d{2}$/.test(month) || month < BK_CUTOFF_MONTH || !bkAdminHandle || typeof bkAdminHandle.computeTeamEval !== "function") {
+      return res.json({ ok: true, found: false, yls: [], days: {}, weeks: [] });
+    }
+    const hit = bkTeamEvalCache.get(month);
+    if (hit && Date.now() - hit.at < 60_000) return res.json({ ok: true, ...hit.data });
+    const out = await bkAdminHandle.computeTeamEval(month);
+    if (bkTeamEvalCache.size > 6) bkTeamEvalCache.clear();
+    bkTeamEvalCache.set(month, { at: Date.now(), data: out });
+    res.json({ ok: true, ...out });
+  } catch (err: any) {
+    console.warn("[bkTeamEval] gagal:", err?.message || err);
+    res.json({ ok: true, found: false, yls: [], days: {}, weeks: [] });
   }
 });
 
@@ -6326,26 +6537,31 @@ app.post("/api/resetDataTargeted", async (req, res) => {
 });
 
 
-// Dismissed Notifications API (menggantikan akses Supabase langsung dari klien)
+// Dismissed Notifications API (lightweight endpoint so BK mobile doesn't need client Supabase SDK)
 app.get("/api/getDismissedNotifications", async (req, res) => {
-  const key = typeof req.query.key === "string" ? req.query.key.trim() : "";
-  if (!key || !/^[a-zA-Z0-9_:-]{3,120}$/.test(key)) {
-    return res.status(400).json({ ok: false, ids: [] });
+  try {
+    const key = String(req.query.key || "").trim().slice(0, 120);
+    if (!key || !/^[a-zA-Z0-9_:-]+$/.test(key)) {
+      return res.json({ ok: true, ids: [] });
+    }
+    const db = loadData();
+    const map = db.dismissedNotifications && typeof db.dismissedNotifications === "object" ? db.dismissedNotifications : {};
+    const ids = Array.isArray(map[key]) ? map[key] : [];
+    res.json({ ok: true, ids });
+  } catch (e: any) {
+    res.status(500).json({ ok: false, error: e?.message || "Gagal memuat status notifikasi." });
   }
-  const db = loadData();
-  const ids = Array.isArray(db.dismissedNotifications?.[key]) ? db.dismissedNotifications[key] : [];
-  res.json({ ok: true, ids });
 });
 
 app.post("/api/saveDismissedNotifications", async (req, res) => {
   try {
-    const key = typeof req.body?.key === "string" ? req.body.key.trim() : "";
-    const rawIds = req.body?.ids;
-    if (!key || !/^[a-zA-Z0-9_:-]{3,120}$/.test(key) || !Array.isArray(rawIds)) {
-      return res.status(400).json({ ok: false, error: "Parameter tidak valid." });
+    const key = String(req.body?.key || "").trim().slice(0, 120);
+    if (!key || !/^[a-zA-Z0-9_:-]+$/.test(key)) {
+      return res.status(400).json({ ok: false, error: "Key notifikasi tidak valid." });
     }
+    const rawIds = Array.isArray(req.body?.ids) ? req.body.ids : [];
     const cleanIds = Array.from(
-      new Set(rawIds.filter((x: any): x is string => typeof x === "string" && x.length > 0 && x.length <= 200))
+      new Set(rawIds.map((x: any) => String(x || "").trim().slice(0, 160)).filter(Boolean))
     ).slice(-500);
     const db = loadData();
     if (!db.dismissedNotifications || typeof db.dismissedNotifications !== "object") {
@@ -6353,9 +6569,9 @@ app.post("/api/saveDismissedNotifications", async (req, res) => {
     }
     db.dismissedNotifications[key] = cleanIds;
     await saveData(db);
-    res.json({ ok: true });
+    res.json({ ok: true, ids: cleanIds });
   } catch (e: any) {
-    res.status(500).json({ ok: false, error: e?.message || "Gagal menyimpan riwayat notifikasi." });
+    res.status(500).json({ ok: false, error: e?.message || "Gagal menyimpan status notifikasi." });
   }
 });
 
@@ -6405,6 +6621,9 @@ async function startServer() {
       await ensureDbReady();
       return loadData();
     },
+    onYlStateSaved: async (info: { yl: string; row: any; state: any }) => {
+      await onBkPushed(info);
+    },
   });
 
   const bkApiPath = path.join(process.cwd(), "bkApi.js");
@@ -6415,7 +6634,7 @@ async function startServer() {
       process.env.SUPABASE_SERVICE_ROLE_KEY || process.env.SUPABASE_SERVICE_KEY || ""
     ).trim();
     if (isValidHttpUrlServer(sbUrl) && sbServiceKey && bkAdminHandle?.repo?.mode !== "memory") {
-      await mountBkApi(app, express, { getClient: () => supabase, verifySessionToken: verifyBkSessionToken, onPushed: onBkPushed, onFoto: onBkFoto, getMotivasi: getMotivasiForBk });
+      await mountBkApi(app, express, { getClient: () => supabase, verifySessionToken: verifyBkSessionToken, onPushed: onBkPushed, onFoto: onBkFoto, getMotivasi: getMotivasiForBk, getKontes: getKontesForBk });
     } else if (bkAdminHandle?.bkApiRepo) {
       await mountBkApi(app, express, {
         repo: bkAdminHandle.bkApiRepo,
@@ -6423,6 +6642,7 @@ async function startServer() {
         onPushed: onBkPushed,
         onFoto: onBkFoto,
         getMotivasi: getMotivasiForBk,
+        getKontes: getKontesForBk,
       });
       console.log("[bkApi] Berjalan dalam mode memori bersama dengan bkAdminApi (tabel BK Supabase belum siap / pratinjau).");
     }

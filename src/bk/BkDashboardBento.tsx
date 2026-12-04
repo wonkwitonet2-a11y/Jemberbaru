@@ -193,11 +193,11 @@ function BkGaugeRow({
                 {has ? `${Math.round(safe)}%` : "–"}
               </text>
             </svg>
-            <span className="text-[11px] font-bold leading-none mt-1 whitespace-nowrap" style={{ color: it.color }}>
+            <span className="text-[13px] font-bold leading-tight mt-1 text-center break-words px-0.5" style={{ color: it.color }}>
               {it.label}
             </span>
             {it.sub && (
-              <span className="text-[10px] tabular-nums text-[#64748b] mt-1 whitespace-nowrap">{it.sub}</span>
+              <span className="text-[13px] tabular-nums text-[#64748b] mt-1 text-center leading-tight break-words">{it.sub}</span>
             )}
           </div>
         );
@@ -318,17 +318,23 @@ export function BkDashboardBento(props: BkDashboardBentoProps) {
     [catRows]
   );
 
-  const radarData = useMemo(
-    () =>
-      catRows
-        .filter((c) => c.name !== "Lainnya")
-        .map((c) => ({
-          subject: c.name,
-          value: c.value,
-          pct: Math.round(c.pct),
-        })),
-    [catRows]
-  );
+  const { radarData, radarCeiling } = useMemo(() => {
+    const base = catRows.filter((c) => c.name !== "Lainnya");
+    const targetPeak =
+      tgD > 0
+        ? Math.max(Math.round(tgD * 25 * 0.55), 300)
+        : Math.max(Math.round(maxCatVal * 2.2), 1500);
+    const ceiling = Math.max(maxCatVal * 1.08, targetPeak, 300);
+    return {
+      radarCeiling: ceiling,
+      radarData: base.map((c) => ({
+        subject: c.name,
+        value: c.value,
+        radarValue: c.value > 0 ? Math.sqrt(c.value) : 0,
+        pct: Math.round(c.pct),
+      })),
+    };
+  }, [catRows, maxCatVal, tgD]);
 
   const pillCls =
     sessionStatus.tone === "active"
@@ -376,10 +382,10 @@ export function BkDashboardBento(props: BkDashboardBentoProps) {
         >
           <span className="text-2xl leading-none shrink-0">🎂</span>
           <div className="min-w-0">
-            <div className="text-xs sm:text-sm font-extrabold tracking-tight">
+            <div className="text-[13px] sm:text-[15px] font-extrabold tracking-tight">
               Selamat Ulang Tahun, {birthdayToday.nama}! 🎉
             </div>
-            <p className="text-[11px] sm:text-xs text-rose-50 mt-0.5 leading-snug">
+            <p className="text-[13px] text-rose-50 mt-0.5 leading-snug">
               Semoga selalu diberikan kesehatan, kebahagiaan, dan makin sukses bersama Yakult.
             </p>
           </div>
@@ -387,49 +393,52 @@ export function BkDashboardBento(props: BkDashboardBentoProps) {
       )}
 
       {!readOnly && storageWarn && (
-        <div className="text-xs font-semibold bg-[#fef2f2] border border-[#fca5a5] text-[#7f1d1d] rounded-xl px-3.5 py-2.5">
+        <div className="text-[13px] font-semibold bg-[#fef2f2] border border-[#fca5a5] text-[#7f1d1d] rounded-xl px-3.5 py-2.5">
           Penyimpanan browser penuh! Sinkronkan data ke Joss lalu hubungi admin untuk merapikan data lama.
         </div>
       )}
 
       {dirty && (
-        <div className="text-xs font-medium bg-[#fffbeb] border border-[#fde68a] text-[#78350f] rounded-xl px-3.5 py-2.5">
+        <div className="text-[13px] font-medium bg-[#fffbeb] border border-[#fde68a] text-[#78350f] rounded-xl px-3.5 py-2.5">
           Catatan BK siklus ini belum disimpan ({dirtyN} sesi berubah). Data tetap ada, tetapi belum masuk realisasi.
         </div>
       )}
 
       {/* BARIS PROFIL & KONDISI KERJA HARI INI */}
-      <div className="grid grid-cols-1 md:grid-cols-12 gap-4 items-stretch">
-        <div className="md:col-span-5 xl:col-span-4 flex flex-col gap-3">
+      <div className="@container w-full min-w-0">
+      <div className="grid grid-cols-1 @2xl:grid-cols-12 gap-4 items-stretch">
+        <div className="@2xl:col-span-12 @4xl:col-span-5 @6xl:col-span-4 flex flex-col gap-3">
           <div className="flex-1 flex flex-col [&>*]:flex-1">{bioNode}</div>
           {bioEditNode}
         </div>
 
-        <div className="md:col-span-7 xl:col-span-8 flex flex-col gap-3">
+        <div className="@2xl:col-span-12 @4xl:col-span-7 @6xl:col-span-8 flex flex-col gap-3">
           {seragamNode}
         </div>
       </div>
+      </div>
 
       {/* BENTO GRID ANALITIK UTAMA (TEMA BK CRIMSON + NETRAL) */}
-      <div className="grid grid-cols-1 md:grid-cols-12 gap-4 items-stretch">
+      <div className="@container w-full min-w-0">
+      <div className="grid grid-cols-1 @2xl:grid-cols-12 gap-4 items-stretch">
         {/* ZONA KIRI: HERO RINGKASAN CRIMSON + PERKIRAAN PENDAPATAN */}
-        <div className="md:col-span-5 xl:col-span-3 xl:row-span-2 flex flex-col gap-4">
+        <div className="contents @6xl:flex @6xl:flex-col @6xl:gap-4 @6xl:col-span-3 @6xl:row-span-2 @6xl:min-w-0">
           {/* Kartu 1: Hero Crimson BK */}
           <div
-            className="w-full rounded-2xl p-4 sm:p-5 text-white flex flex-col gap-4 border border-[#7f1d1d]/50 shadow-sm"
+            className="w-full min-w-0 rounded-2xl p-4 sm:p-5 text-white flex flex-col gap-4 border border-[#7f1d1d]/50 shadow-sm @2xl:col-span-12 @4xl:col-span-6 @2xl:order-1 @6xl:col-span-1 @6xl:order-none"
             style={{
               background: "linear-gradient(145deg, #991B1B 0%, #B91C1C 62%, #7F1D1D 100%)",
             }}
           >
             <div className="flex items-start justify-between gap-2">
               <div className="min-w-0">
-                <h2 className="text-sm font-bold tracking-tight text-white">Ringkasan Bulan Ini</h2>
-                <p className="text-[11px] text-[#fecaca] mt-0.5 font-medium">
+                <h2 className="text-[15px] font-bold tracking-tight text-white">Ringkasan Bulan Ini</h2>
+                <p className="text-[13px] text-[#fecaca] mt-0.5 font-medium">
                   {monthLabel} {yearNum} · {dD} hari berjalan
                 </p>
               </div>
               {hasReal && (
-                <span className="text-[10.5px] font-bold text-[#fef08a] whitespace-nowrap shrink-0">
+                <span className="text-[13px] font-bold text-[#fef08a] whitespace-nowrap shrink-0">
                   Realisasi LHP
                 </span>
               )}
@@ -437,16 +446,16 @@ export function BkDashboardBento(props: BkDashboardBentoProps) {
 
             {/* Angka Utama */}
             <div>
-              <span className="text-[11px] font-medium text-white/80 block">
+              <span className="text-[13px] font-medium text-white/80 block">
                 {hasReal ? "Realisasi (Admin)" : "Terjual (Catatan BK)"}
               </span>
               <div className="flex items-baseline gap-1.5 mt-0.5">
                 <span className="text-3xl font-extrabold tabular-nums tracking-tight text-white">
                   {hasReal ? fmt(realTot) : fmt(akm)}
                 </span>
-                <span className="text-xs font-semibold text-white/80">btl</span>
+                <span className="text-[13px] font-semibold text-white/80">btl</span>
               </div>
-              <p className="text-xs font-medium text-[#fee2e2] mt-1 tabular-nums">
+              <p className="text-[13px] font-medium text-[#fee2e2] mt-1 tabular-nums">
                 {hasReal
                   ? `Catatan BK ${fmt(akm)} btl · ${realDiv} hari realisasi`
                   : `Tertinggi ${fmt(mxRaw)} btl · menunggu LHP admin`}
@@ -456,20 +465,20 @@ export function BkDashboardBento(props: BkDashboardBentoProps) {
             {/* Sub-metrik Utama */}
             <div className="grid grid-cols-2 gap-3 pt-3 border-t border-white/15">
               <div>
-                <span className="text-[11px] text-white/75 block">
+                <span className="text-[13px] text-white/80 block">
                   {hasReal ? "Rata2 Realisasi/Hr" : "Rata2 BK/Hr"}
                 </span>
                 <span className="text-base sm:text-lg font-bold tabular-nums text-white mt-0.5 block whitespace-nowrap">
                   {activeAvg > 0 ? f1(activeAvg) : "–"}
-                  {activeAvg > 0 && <span className="text-[11px] font-medium text-white/75 ml-1">btl</span>}
+                  {activeAvg > 0 && <span className="text-[13px] font-medium text-white/80 ml-1">btl</span>}
                 </span>
               </div>
               <div>
-                <span className="text-[11px] text-white/75 block">BB (Kembali)</span>
+                <span className="text-[13px] text-white/80 block">BB (Kembali)</span>
                 <span className="text-base sm:text-lg font-bold tabular-nums text-white mt-0.5 block whitespace-nowrap">
                   {hasReal ? fmt(bbTot) : "–"}
                   {hasReal && (
-                    <span className="text-[11px] font-semibold text-[#fde68a] ml-1.5">
+                    <span className="text-[13px] font-semibold text-[#fde68a] ml-1.5">
                       {f1(bbp)}%
                     </span>
                   )}
@@ -480,27 +489,27 @@ export function BkDashboardBento(props: BkDashboardBentoProps) {
             {/* Strip Data Joss / Operasional */}
             <div className="grid grid-cols-3 gap-2 pt-3 border-t border-white/15 text-left">
               <div>
-                <span className="text-[10px] text-white/70 block">Catatan BK</span>
-                <span className="text-sm font-bold tabular-nums text-white block mt-0.5">
+                <span className="text-[13px] text-white/75 block">Catatan BK</span>
+                <span className="text-[15px] font-bold tabular-nums text-white block mt-0.5">
                   {fmt(akm)}
                 </span>
-                <span className="text-[10px] tabular-nums text-white/75 block">btl</span>
+                <span className="text-[13px] tabular-nums text-white/80 block">btl</span>
               </div>
               {jossBanner?.show ? (
                 <>
                   <div>
-                    <span className="text-[10px] text-white/70 block">Joss BD</span>
-                    <span className="text-sm font-bold tabular-nums text-white block mt-0.5">
+                    <span className="text-[13px] text-white/75 block">Joss BD</span>
+                    <span className="text-[15px] font-bold tabular-nums text-white block mt-0.5">
                       {fmt(jossBanner.bd)}
                     </span>
-                    <span className="text-[10px] tabular-nums text-[#fde68a] block">btl</span>
+                    <span className="text-[13px] tabular-nums text-[#fde68a] block">btl</span>
                   </div>
                   <div>
-                    <span className="text-[10px] text-white/70 block">Joss Real</span>
-                    <span className="text-sm font-bold tabular-nums text-white block mt-0.5">
+                    <span className="text-[13px] text-white/75 block">Joss Real</span>
+                    <span className="text-[15px] font-bold tabular-nums text-white block mt-0.5">
                       {fmt(jossBanner.real)}
                     </span>
-                    <span className="text-[10px] tabular-nums text-[#a7f3d0] block">
+                    <span className="text-[13px] tabular-nums text-[#a7f3d0] block">
                       BB {fmt(jossBanner.bb)}
                     </span>
                   </div>
@@ -508,20 +517,20 @@ export function BkDashboardBento(props: BkDashboardBentoProps) {
               ) : (
                 <>
                   <div>
-                    <span className="text-[10px] text-white/70 block">Target/Hr</span>
-                    <span className="text-sm font-bold tabular-nums text-white block mt-0.5">
+                    <span className="text-[13px] text-white/75 block">Target/Hr</span>
+                    <span className="text-[15px] font-bold tabular-nums text-white block mt-0.5">
                       {tgD > 0 ? fmt(tgD) : "–"}
                     </span>
-                    <span className="text-[10px] tabular-nums text-[#fde68a] block">
+                    <span className="text-[13px] tabular-nums text-[#fde68a] block">
                       {hasTargetRatio ? `${Math.round(targetPct)}%` : "btl/hr"}
                     </span>
                   </div>
                   <div>
-                    <span className="text-[10px] text-white/70 block">Puncak</span>
-                    <span className="text-sm font-bold tabular-nums text-white block mt-0.5">
+                    <span className="text-[13px] text-white/75 block">Puncak</span>
+                    <span className="text-[15px] font-bold tabular-nums text-white block mt-0.5">
                       {fmt(mxRaw)}
                     </span>
-                    <span className="text-[10px] tabular-nums text-white/75 block">btl/hr</span>
+                    <span className="text-[13px] tabular-nums text-white/80 block">btl/hr</span>
                   </div>
                 </>
               )}
@@ -529,10 +538,10 @@ export function BkDashboardBento(props: BkDashboardBentoProps) {
           </div>
 
           {/* Kartu: vs Target, vs Bulan Lalu, vs Tahun Lalu (tepat di bawah Ringkasan Bulan Ini) */}
-          <div className={`${bkCardCls} w-full flex flex-col gap-3 p-4 sm:p-5`}>
+          <div className={`${bkCardCls} w-full min-w-0 flex flex-col gap-3 p-4 sm:p-5 @2xl:col-span-12 @4xl:col-span-6 @2xl:order-2 @6xl:col-span-1 @6xl:order-none`}>
             <div className="flex items-center justify-between gap-2 pb-2 border-b border-[#f1f5f9]">
-              <h3 className="text-sm font-bold text-[#0f172a]">Capaian &amp; Target</h3>
-              <span className="text-[11px] font-semibold text-[#b91c1c] whitespace-nowrap">
+              <h3 className="text-[15px] font-bold text-[#0f172a]">Capaian &amp; Target</h3>
+              <span className="text-[13px] font-semibold text-[#b91c1c] whitespace-nowrap">
                 {tgD > 0 ? `Tgt ${fmt(tgD)}/hr` : "Belum ada target"}
               </span>
             </div>
@@ -559,7 +568,7 @@ export function BkDashboardBento(props: BkDashboardBentoProps) {
                 },
               ]}
             />
-            <p className="text-[11px] font-medium text-[#64748b] text-center -mt-1">
+            <p className="text-[13px] font-medium text-[#64748b] text-center -mt-1">
               {tgD > 0
                 ? hasReal
                   ? `Realisasi ${f1(avgR)} vs ${fmt(tgD)} btl/hr`
@@ -589,10 +598,10 @@ export function BkDashboardBento(props: BkDashboardBentoProps) {
                     : "text-[#b91c1c]";
                 return (
                   <div key={c.label} className="space-y-1">
-                    <div className="flex items-center justify-between gap-2 text-xs">
+                    <div className="flex flex-wrap items-center justify-between gap-x-2 gap-y-0.5 text-[13px]">
                       <span className="font-semibold text-[#334155] whitespace-nowrap">{c.label}</span>
                       <span className="tabular-nums flex items-center gap-2 whitespace-nowrap shrink-0">
-                        <span className="text-[11px] text-[#64748b]">{c.sub}</span>
+                        <span className="text-[13px] text-[#64748b]">{c.sub}</span>
                         <span className={`font-bold ${textCls}`}>
                           {val !== null ? `${f1(val)}%` : "–"}
                         </span>
@@ -611,34 +620,34 @@ export function BkDashboardBento(props: BkDashboardBentoProps) {
           </div>
 
           {/* Kartu 2: Perkiraan Pendapatan */}
-          <div className={`${bkCardCls} w-full flex-1 flex flex-col justify-between gap-3 p-4 sm:p-5`}>
+          <div className={`${bkCardCls} w-full min-w-0 flex-1 flex flex-col justify-between gap-3 p-4 sm:p-5 @2xl:col-span-12 @4xl:col-span-6 @2xl:order-4 @6xl:col-span-1 @6xl:order-none`}>
             <div className="flex items-center justify-between gap-2 pb-2 border-b border-[#f1f5f9]">
-              <h3 className="text-sm font-bold text-[#0f172a]">Perkiraan Pendapatan</h3>
-              <span className="text-[11px] font-semibold tabular-nums text-[#64748b]">
+              <h3 className="text-[15px] font-bold text-[#0f172a]">Perkiraan Pendapatan</h3>
+              <span className="text-[13px] font-semibold tabular-nums text-[#64748b]">
                 Pengali ×{fmt(komp.pg)}
               </span>
             </div>
 
-            <div className="grid grid-cols-2 gap-2.5 my-auto">
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 my-auto">
               <div className="rounded-xl bg-[#ecfdf5] border border-[#a7f3d0] px-3 py-2.5 min-w-0">
-                <div className="text-[11px] font-semibold text-[#064e3b]">Kompensasi Bersih</div>
-                <div className="text-sm sm:text-base font-extrabold tabular-nums text-[#065f46] mt-0.5 truncate">
+                <div className="text-[13px] font-semibold text-[#064e3b]">Kompensasi Bersih</div>
+                <div className="text-[15px] sm:text-base font-extrabold tabular-nums text-[#065f46] mt-0.5 truncate">
                   {rp(komp.net)}
                 </div>
-                <div className="text-[10px] text-[#047857] mt-0.5 truncate">Kotor {rp(komp.bruto)}</div>
+                <div className="text-[13px] text-[#047857] mt-0.5 truncate">Kotor {rp(komp.bruto)}</div>
               </div>
               <div className="rounded-xl bg-[#fef2f2] border border-[#fecaca] px-3 py-2.5 min-w-0">
-                <div className="text-[11px] font-semibold text-[#7f1d1d]">Laba Harian</div>
-                <div className="text-sm sm:text-base font-extrabold tabular-nums text-[#991b1b] mt-0.5 truncate">
+                <div className="text-[13px] font-semibold text-[#7f1d1d]">Laba Harian</div>
+                <div className="text-[15px] sm:text-base font-extrabold tabular-nums text-[#991b1b] mt-0.5 truncate">
                   {rp(komp.lbt)}
                 </div>
-                <div className="text-[10px] text-[#b91c1c] mt-0.5 truncate">
+                <div className="text-[13px] text-[#b91c1c] mt-0.5 truncate">
                   {fmt(komp.nonTokoBtl)} btl non-toko
                 </div>
               </div>
             </div>
 
-            <div className="flex items-center justify-between text-xs text-[#475569] pt-2.5 border-t border-[#f1f5f9]">
+            <div className="flex items-center justify-between text-[13px] text-[#475569] pt-2.5 border-t border-[#f1f5f9]">
               <span>Total Laba + Kompensasi Kotor</span>
               <b className="tabular-nums text-[#0f172a] font-bold">{rp(komp.lbt + komp.bruto)}</b>
             </div>
@@ -646,15 +655,15 @@ export function BkDashboardBento(props: BkDashboardBentoProps) {
         </div>
 
         {/* ZONA TENGAH: TREN PENJUALAN HARIAN + KUNJUNGAN RUMAH */}
-        <div className="md:col-span-7 xl:col-span-6 xl:col-start-4 xl:row-start-1 xl:row-span-2 flex flex-col gap-4 min-w-0">
+        <div className="contents @6xl:flex @6xl:flex-col @6xl:gap-4 @6xl:col-span-6 @6xl:col-start-4 @6xl:row-start-1 @6xl:row-span-2 @6xl:min-w-0">
           {/* Card 3: Tren Penjualan Harian */}
-          <div className={`${bkCardCls} w-full p-4 sm:p-5 flex flex-col justify-start gap-3`}>
+          <div className={`${bkCardCls} w-full min-w-0 p-4 sm:p-5 flex flex-col justify-start gap-3 @2xl:col-span-12 @2xl:order-3 @6xl:col-span-1 @6xl:order-none`}>
             <div className="flex flex-wrap items-center justify-between gap-2 pb-2.5 border-b border-[#f1f5f9]">
               <div className="min-w-0">
-                <h3 className="text-sm font-bold text-[#0f172a]">Tren Penjualan Harian</h3>
-                <p className="text-[11px] text-[#64748b] mt-0.5 truncate">Tertinggi: {mxLbl}</p>
+                <h3 className="text-[15px] font-bold text-[#0f172a]">Tren Penjualan Harian</h3>
+                <p className="text-[13px] text-[#64748b] mt-0.5 truncate">Tertinggi: {mxLbl}</p>
               </div>
-              <div className="inline-flex items-center gap-0.5 bg-[#f1f5f9] p-0.5 rounded-lg text-[11px] font-semibold shrink-0">
+              <div className="inline-flex items-center gap-0.5 bg-[#f1f5f9] p-0.5 rounded-lg text-[13px] font-semibold shrink-0">
                 <button
                   type="button"
                   onClick={() => setChartSpan("7")}
@@ -684,7 +693,7 @@ export function BkDashboardBento(props: BkDashboardBentoProps) {
               <ResponsiveContainer width="100%" height="100%">
                 <BarChart
                   data={chartData}
-                  margin={{ top: 10, right: 6, left: -18, bottom: 2 }}
+                  margin={{ top: 10, right: 6, left: -14, bottom: 2 }}
                   barCategoryGap={chartSpan === "7" ? "26%" : "18%"}
                   onClick={(state: any) => {
                     const idx = state?.activeTooltipIndex;
@@ -697,13 +706,13 @@ export function BkDashboardBento(props: BkDashboardBentoProps) {
                   <CartesianGrid strokeDasharray="3 3" stroke="#e2e8f0" vertical={false} />
                   <XAxis
                     dataKey="name"
-                    tick={{ fontSize: 10, fill: "#475569", fontWeight: 600 }}
+                    tick={{ fontSize: 13, fill: "#475569", fontWeight: 600 }}
                     axisLine={{ stroke: "#cbd5e1" }}
                     tickLine={false}
                     minTickGap={chartSpan === "all" ? 14 : 6}
                   />
                   <YAxis
-                    tick={{ fontSize: 10, fill: "#64748b" }}
+                    tick={{ fontSize: 13, fill: "#64748b" }}
                     axisLine={false}
                     tickLine={false}
                     tickFormatter={(v) => (v >= 1000 ? `${(v / 1000).toFixed(1).replace(".0", "")}k` : String(v))}
@@ -714,7 +723,7 @@ export function BkDashboardBento(props: BkDashboardBentoProps) {
                       backgroundColor: "#ffffff",
                       borderColor: "#e2e8f0",
                       borderRadius: "10px",
-                      fontSize: "11px",
+                      fontSize: "12px",
                       color: "#0f172a",
                       boxShadow: "0 4px 12px rgba(15,23,42,0.08)",
                     }}
@@ -742,7 +751,7 @@ export function BkDashboardBento(props: BkDashboardBentoProps) {
             </div>
 
             {/* Legenda Potensi */}
-            <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-[10.5px] text-[#475569]">
+            <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-[13px] text-[#475569]">
               {CAT_STACK_ORDER.map(([cname]) => (
                 <span key={cname} className="inline-flex items-center gap-1">
                   <span className="w-2.5 h-2.5 rounded-sm shrink-0" style={catSw(cname)} />
@@ -752,30 +761,30 @@ export function BkDashboardBento(props: BkDashboardBentoProps) {
             </div>
 
             {selDayDetail ? (
-              <div className="rounded-xl bg-[#f8fafc] border border-[#cbd5e1] p-3 text-xs text-[#1e293b] space-y-2">
+              <div className="rounded-xl bg-[#f8fafc] border border-[#cbd5e1] p-3 text-[13px] text-[#1e293b] space-y-2">
                 <div className="flex items-start justify-between gap-2 border-b border-[#e2e8f0] pb-1.5">
                   <div>
                     <div className="font-bold text-[#0f172a]">Rincian {selDayDetail.title}</div>
-                    <div className="text-[11px] text-[#475569] tabular-nums mt-0.5">
+                    <div className="text-[13px] text-[#475569] tabular-nums mt-0.5">
                       Pagi: <b className="text-[#0f172a]">{fmt(selDayDetail.pagi)}</b> · Sore:{" "}
                       <b className="text-[#0f172a]">{fmt(selDayDetail.sore)}</b>
                     </div>
                   </div>
                   <div className="text-right shrink-0">
-                    <div className="text-sm font-extrabold tabular-nums text-[#b91c1c]">
+                    <div className="text-[15px] font-extrabold tabular-nums text-[#b91c1c]">
                       {fmt(selDayDetail.tot)} btl
                     </div>
                     <button
                       type="button"
                       onClick={() => setChartDay(null)}
-                      className="text-[10.5px] font-semibold text-[#475569] underline cursor-pointer"
+                      className="text-[13px] font-semibold text-[#475569] underline cursor-pointer"
                     >
                       Tutup
                     </button>
                   </div>
                 </div>
                 {selDayDetail.rankCats.length === 0 ? (
-                  <div className="text-[11px] text-[#64748b] py-0.5">
+                  <div className="text-[13px] text-[#64748b] py-0.5">
                     Belum ada penjualan pada tanggal ini.
                   </div>
                 ) : (
@@ -784,7 +793,7 @@ export function BkDashboardBento(props: BkDashboardBentoProps) {
                       const mxC = Math.max(1, ...selDayDetail.rankCats.map((x) => x.tot));
                       return (
                         <div key={rc.cat} className="space-y-0.5">
-                          <div className="flex items-center justify-between text-[11px]">
+                          <div className="flex items-center justify-between text-[13px]">
                             <span className="inline-flex items-center gap-1.5 font-semibold text-[#0f172a]">
                               <span className="w-2.5 h-2.5 rounded-sm shrink-0" style={catSw(rc.cat)} />
                               {rc.cat}
@@ -807,17 +816,17 @@ export function BkDashboardBento(props: BkDashboardBentoProps) {
                 )}
               </div>
             ) : (
-              <div className="text-[11px] text-[#64748b] pt-1 border-t border-[#f1f5f9]">
+              <div className="text-[13px] text-[#64748b] pt-1 border-t border-[#f1f5f9]">
                 Ketuk salah satu batang tanggal di grafik untuk melihat rincian penjualan per potensi.
               </div>
             )}
           </div>
 
           {/* Card 4: Kunjungan Rumah */}
-          <div className={`${bkCardCls} w-full flex-1 p-4 sm:p-5 flex flex-col justify-start gap-3`}>
+          <div className={`${bkCardCls} w-full min-w-0 flex-1 p-4 sm:p-5 flex flex-col justify-start gap-3 @2xl:col-span-12 @4xl:col-span-6 @2xl:order-5 @6xl:col-span-1 @6xl:order-none`}>
             <div className="flex items-center justify-between gap-2 pb-2 border-b border-[#f1f5f9]">
-              <h3 className="text-sm font-bold text-[#0f172a]">Kunjungan Rumah</h3>
-              <span className="text-xs font-bold tabular-nums text-[#047857] whitespace-nowrap">
+              <h3 className="text-[15px] font-bold text-[#0f172a]">Kunjungan Rumah</h3>
+              <span className="text-[13px] font-bold tabular-nums text-[#047857] whitespace-nowrap">
                 Beli {f1(rbp)}%
               </span>
             </div>
@@ -826,9 +835,9 @@ export function BkDashboardBento(props: BkDashboardBentoProps) {
               {/* Bar ringkasan RB vs PLG */}
               <div className="rounded-xl bg-[#f8fafc] border border-[#e2e8f0] p-3 space-y-2">
                 <div className="flex items-baseline justify-between gap-2">
-                  <span className="text-[11px] font-semibold text-[#475569]">Rumah Beli (RB vs PLG)</span>
-                  <span className="text-sm font-extrabold tabular-nums text-[#0f172a]">
-                    {fmt(rb)} <span className="text-xs font-medium text-[#64748b]">/ {fmt(plgSch)}</span>
+                  <span className="text-[13px] font-semibold text-[#475569]">Rumah Beli (RB vs PLG)</span>
+                  <span className="text-[15px] font-extrabold tabular-nums text-[#0f172a]">
+                    {fmt(rb)} <span className="text-[13px] font-medium text-[#64748b]">/ {fmt(plgSch)}</span>
                   </span>
                 </div>
                 <div className="h-2 rounded-full bg-[#e2e8f0] overflow-hidden">
@@ -837,7 +846,7 @@ export function BkDashboardBento(props: BkDashboardBentoProps) {
                     style={{ width: `${Math.min(100, Math.max(plgSch > 0 && rb > 0 ? 4 : 0, rbp))}%` }}
                   />
                 </div>
-                <div className="flex items-center justify-between text-[10.5px] text-[#64748b] tabular-nums">
+                <div className="flex flex-wrap items-center justify-between gap-x-2 gap-y-0.5 text-[13px] text-[#64748b] tabular-nums">
                   <span>% Kunjung: <b className="text-[#0f172a]">{f1(kunPct)}%</b></span>
                   <span>% Ada Orang: <b className="text-[#0f172a]">{f1(adaPct)}%</b></span>
                 </div>
@@ -855,8 +864,8 @@ export function BkDashboardBento(props: BkDashboardBentoProps) {
                     className="rounded-xl bg-[#f8fafc] border border-[#e2e8f0] px-2.5 py-2 flex items-center justify-between gap-2"
                   >
                     <div className="min-w-0">
-                      <div className="text-[11px] font-bold text-[#334155]">{lb0}</div>
-                      <div className="text-[10px] text-[#64748b] truncate">{sub}</div>
+                      <div className="text-[13px] font-bold text-[#334155]">{lb0}</div>
+                      <div className="text-[13px] text-[#64748b] truncate">{sub}</div>
                     </div>
                     <div className="text-base font-extrabold tabular-nums text-[#0f172a] shrink-0">
                       {fmt(Number(val))}
@@ -869,12 +878,12 @@ export function BkDashboardBento(props: BkDashboardBentoProps) {
         </div>
 
         {/* ZONA KANAN: PENJUALAN PER POTENSI + PENJUALAN PER VARIAN */}
-        <div className="md:col-span-12 xl:col-span-3 xl:col-start-10 xl:row-start-1 xl:row-span-2 grid grid-cols-1 md:grid-cols-2 xl:grid-cols-1 gap-4 items-stretch">
+        <div className="contents @6xl:flex @6xl:flex-col @6xl:gap-4 @6xl:col-span-3 @6xl:col-start-10 @6xl:row-start-1 @6xl:row-span-2 @6xl:min-w-0">
           {/* Card 5: Penjualan per Potensi */}
-          <div className={`${bkCardCls} w-full p-4 sm:p-5 flex flex-col justify-between gap-3`}>
+          <div className={`${bkCardCls} w-full min-w-0 p-4 sm:p-5 flex flex-col justify-between gap-3 @2xl:col-span-12 @4xl:col-span-6 @2xl:order-6 @6xl:col-span-1 @6xl:flex-1 @6xl:order-none`}>
             <div className="flex items-center justify-between gap-2 pb-2 border-b border-[#f1f5f9]">
-              <h3 className="text-sm font-bold text-[#0f172a]">Penjualan per Potensi</h3>
-              <div className="inline-flex items-center gap-0.5 bg-[#f1f5f9] p-0.5 rounded-lg text-[10.5px] font-semibold">
+              <h3 className="text-[15px] font-bold text-[#0f172a]">Penjualan per Potensi</h3>
+              <div className="inline-flex items-center gap-0.5 bg-[#f1f5f9] p-0.5 rounded-lg text-[13px] font-semibold">
                 <button
                   type="button"
                   onClick={() => setPotensiMode("bar")}
@@ -898,31 +907,34 @@ export function BkDashboardBento(props: BkDashboardBentoProps) {
 
             {potensiMode === "radar" ? (
               <div className="space-y-2">
-                <div className="w-full h-[185px]">
+                <div className="w-full h-[195px]">
                   <ResponsiveContainer width="100%" height="100%">
-                    <RadarChart cx="50%" cy="50%" outerRadius="68%" data={radarData}>
+                    <RadarChart cx="50%" cy="50%" outerRadius="66%" data={radarData}>
                       <PolarGrid stroke="#e2e8f0" />
                       <PolarAngleAxis
                         dataKey="subject"
-                        tick={{ fontSize: 10, fill: "#334155", fontWeight: 600 }}
+                        tick={{ fontSize: 13, fill: "#334155", fontWeight: 600 }}
                       />
-                      <PolarRadiusAxis tick={false} axisLine={false} />
+                      <PolarRadiusAxis domain={[0, Math.sqrt(radarCeiling)]} tick={false} axisLine={false} />
                       <Radar
                         name="Penjualan"
-                        dataKey="value"
+                        dataKey="radarValue"
                         stroke="#B91C1C"
                         strokeWidth={2}
                         fill="#B91C1C"
-                        fillOpacity={0.2}
+                        fillOpacity={0.22}
                       />
                       <Tooltip
-                        formatter={(v: any) => [`${fmt(Number(v) || 0)} btl`, "Penjualan"]}
-                        contentStyle={{ fontSize: "11px", borderRadius: "8px", borderColor: "#e2e8f0" }}
+                        formatter={(v: any, _n: any, item: any) => [
+                          `${fmt(Number(item?.payload?.value ?? v) || 0)} btl`,
+                          "Penjualan",
+                        ]}
+                        contentStyle={{ fontSize: "13px", borderRadius: "8px", borderColor: "#e2e8f0" }}
                       />
                     </RadarChart>
                   </ResponsiveContainer>
                 </div>
-                <div className="grid grid-cols-2 gap-x-3 gap-y-1 text-[11px] pt-1 border-t border-[#f1f5f9]">
+                <div className="grid grid-cols-2 gap-x-3 gap-y-1 text-[13px] pt-1 border-t border-[#f1f5f9]">
                   {catRows.map((c) => (
                     <div key={c.name} className="flex items-center justify-between gap-1">
                       <span className="inline-flex items-center gap-1.5 text-[#334155] font-medium truncate">
@@ -940,7 +952,7 @@ export function BkDashboardBento(props: BkDashboardBentoProps) {
               <div className="space-y-2 my-auto">
                 {catRows.map((c) => (
                   <div key={c.name} className="space-y-1">
-                    <div className="flex justify-between items-baseline text-xs">
+                    <div className="flex justify-between items-baseline text-[13px]">
                       <span className="inline-flex items-center gap-1.5 font-semibold text-[#1e293b]">
                         <span className="w-2.5 h-2.5 rounded-sm shrink-0" style={catSw(c.name)} />
                         {c.name}
@@ -966,10 +978,10 @@ export function BkDashboardBento(props: BkDashboardBentoProps) {
           </div>
 
           {/* Card 6: Penjualan per Varian */}
-          <div className={`${bkCardCls} w-full p-4 sm:p-5 flex flex-col justify-between gap-3`}>
+          <div className={`${bkCardCls} w-full min-w-0 p-4 sm:p-5 flex flex-col justify-between gap-3 @2xl:col-span-12 @4xl:col-span-6 @2xl:order-7 @6xl:col-span-1 @6xl:flex-1 @6xl:order-none`}>
             <div className="flex items-center justify-between gap-2 pb-2 border-b border-[#f1f5f9]">
-              <h3 className="text-sm font-bold text-[#0f172a]">Penjualan per Varian</h3>
-              <span className="text-[11px] font-semibold tabular-nums text-[#64748b]">
+              <h3 className="text-[15px] font-bold text-[#0f172a]">Penjualan per Varian</h3>
+              <span className="text-[13px] font-semibold tabular-nums text-[#64748b]">
                 {fmt(akm)} btl
               </span>
             </div>
@@ -998,22 +1010,22 @@ export function BkDashboardBento(props: BkDashboardBentoProps) {
                       </Pie>
                       <Tooltip
                         formatter={(val: any, name: any) => [`${fmt(Number(val) || 0)} btl`, name]}
-                        contentStyle={{ fontSize: "11px", borderRadius: "8px", borderColor: "#e2e8f0" }}
+                        contentStyle={{ fontSize: "13px", borderRadius: "8px", borderColor: "#e2e8f0" }}
                       />
                     </PieChart>
                   </ResponsiveContainer>
                   <div className="pointer-events-none absolute inset-0 flex flex-col items-center justify-center">
-                    <span className="text-[10px] font-semibold text-[#64748b] uppercase">Total</span>
+                    <span className="text-[13px] font-semibold text-[#64748b] uppercase">Total</span>
                     <span className="text-base font-extrabold tabular-nums text-[#0f172a]">
                       {fmt(akm)}
                     </span>
-                    <span className="text-[10px] text-[#64748b]">btl</span>
+                    <span className="text-[13px] text-[#64748b]">btl</span>
                   </div>
                 </div>
 
                 <div className="space-y-1.5 pt-2 border-t border-[#f1f5f9]">
                   {variantRows.map((v) => (
-                    <div key={v.code} className="flex items-center gap-2 text-xs">
+                    <div key={v.code} className="flex items-center gap-2 text-[13px]">
                       <span
                         className="w-2.5 h-2.5 rounded-sm shrink-0"
                         style={{ backgroundColor: v.color }}
@@ -1029,7 +1041,7 @@ export function BkDashboardBento(props: BkDashboardBentoProps) {
                 </div>
               </div>
             ) : (
-              <div className="text-xs text-[#64748b] py-8 text-center">
+              <div className="text-[13px] text-[#64748b] py-8 text-center">
                 Belum ada penjualan di bulan ini.
               </div>
             )}
@@ -1037,13 +1049,13 @@ export function BkDashboardBento(props: BkDashboardBentoProps) {
         </div>
 
         {/* BARIS BAWAH: EVALUASI HARIAN & MINGGUAN */}
-        <div className="md:col-span-12 grid grid-cols-1 lg:grid-cols-12 gap-4 items-start">
+        <div className="@2xl:col-span-12 @2xl:order-last @6xl:order-none grid grid-cols-1 @4xl:grid-cols-12 gap-4 items-stretch">
           {/* EVALUASI HARIAN */}
-          <div className={`${bkCardCls} lg:col-span-6 p-4 sm:p-5 space-y-3`}>
+          <div className={`${bkCardCls} min-w-0 @4xl:col-span-6 p-4 sm:p-5 space-y-3`}>
             <div className="flex items-center justify-between gap-2 pb-2.5 border-b border-[#f1f5f9]">
               <div className="min-w-0">
-                <h2 className="text-sm font-bold text-[#0f172a]">Evaluasi Harian</h2>
-                <div className="text-[11px] text-[#64748b] truncate">
+                <h2 className="text-[15px] font-bold text-[#0f172a]">Evaluasi Harian</h2>
+                <div className="text-[13px] text-[#64748b] truncate">
                   {actEvD ? tgl(actEvD) : "Belum ada BK tersimpan bulan ini"}
                 </div>
               </div>
@@ -1053,14 +1065,14 @@ export function BkDashboardBento(props: BkDashboardBentoProps) {
                     type="button"
                     disabled={evDIdx <= 0}
                     onClick={() => onSelectEvDay(bkDates[evDIdx - 1].d)}
-                    className="h-8 w-8 rounded-lg border border-[#cbd5e1] bg-white text-xs font-bold text-[#334155] disabled:opacity-35 cursor-pointer"
+                    className="h-8 w-8 rounded-lg border border-[#cbd5e1] bg-white text-[13px] font-bold text-[#334155] disabled:opacity-35 cursor-pointer"
                   >
                     ◀
                   </button>
                   <select
                     value={actEvD}
                     onChange={(e) => onSelectEvDay(e.target.value)}
-                    className="h-8 rounded-lg border border-[#cbd5e1] bg-white px-2 text-xs font-semibold text-[#0f172a]"
+                    className="h-8 rounded-lg border border-[#cbd5e1] bg-white px-2 text-[13px] font-semibold text-[#0f172a]"
                   >
                     {[...bkDates].reverse().map((opt) => (
                       <option key={opt.d} value={opt.d}>
@@ -1073,7 +1085,7 @@ export function BkDashboardBento(props: BkDashboardBentoProps) {
                     type="button"
                     disabled={evDIdx < 0 || evDIdx >= bkDates.length - 1}
                     onClick={() => onSelectEvDay(bkDates[evDIdx + 1].d)}
-                    className="h-8 w-8 rounded-lg border border-[#cbd5e1] bg-white text-xs font-bold text-[#334155] disabled:opacity-35 cursor-pointer"
+                    className="h-8 w-8 rounded-lg border border-[#cbd5e1] bg-white text-[13px] font-bold text-[#334155] disabled:opacity-35 cursor-pointer"
                   >
                     ▶
                   </button>
@@ -1082,7 +1094,7 @@ export function BkDashboardBento(props: BkDashboardBentoProps) {
             </div>
 
             {!evDayData || !actEvD ? (
-              <div className="text-xs text-[#64748b] py-2">
+              <div className="text-[13px] text-[#64748b] py-2">
                 Simpan BK minimal 1 sesi untuk melihat rekap &amp; evaluasi harian.
               </div>
             ) : (
@@ -1090,16 +1102,16 @@ export function BkDashboardBento(props: BkDashboardBentoProps) {
                 const { dc, rbPct, prevCmp, mainCats, kendShort, missRows, availCats, activeCat, stopsF, downsF, upsF } =
                   evDayData;
                 return (
-                  <div className="space-y-2.5 text-xs text-[#1e293b]">
+                  <div className="space-y-2.5 text-[13px] text-[#1e293b]">
                     <div className="rounded-xl bg-[#f8fafc] border border-[#e2e8f0] px-3 py-2 flex flex-wrap items-center justify-between gap-2">
-                      <div className="text-xs text-[#334155]">
+                      <div className="text-[13px] text-[#334155]">
                         Total hari ini: <b className="text-[#0f172a]">{fmt(dc.tot)} botol</b>{" "}
-                        <span className="text-[11px] text-[#64748b] tabular-nums">
+                        <span className="text-[13px] text-[#64748b] tabular-nums">
                           (Pagi {fmt(dc.se.Pagi)} · Sore {fmt(dc.se.Sore)})
                         </span>
                       </div>
                       {dc.pbN > 0 && (
-                        <span className="shrink-0 text-[11px] font-bold text-[#92400e]">
+                        <span className="shrink-0 text-[13px] font-bold text-[#92400e]">
                           PB: {dc.pbN} (+{dc.pbBot} btl)
                         </span>
                       )}
@@ -1107,9 +1119,9 @@ export function BkDashboardBento(props: BkDashboardBentoProps) {
 
                     <div className="space-y-1.5">
                       <div className="flex items-center justify-between">
-                        <span className="text-[11px] font-bold text-[#334155]">Kunjungan Rumah</span>
+                        <span className="text-[13px] font-bold text-[#334155]">Kunjungan Rumah</span>
                         <span
-                          className={`text-[11px] font-bold tabular-nums ${
+                          className={`text-[13px] font-bold tabular-nums ${
                             rbPct >= 80
                               ? "text-[#047857]"
                               : rbPct >= 60
@@ -1120,7 +1132,7 @@ export function BkDashboardBento(props: BkDashboardBentoProps) {
                           {rbPct}% beli · {rbPct >= 80 ? "Bagus" : rbPct >= 60 ? "Cukup" : "Perlu ditingkatkan"}
                         </span>
                       </div>
-                      <div className="grid grid-cols-4 gap-1.5 text-center">
+                      <div className="grid grid-cols-2 sm:grid-cols-4 gap-1.5 text-center">
                         {[
                           ["Jadwal", dc.plg, "PLG"],
                           ["Didatangi", dc.rk, "RK"],
@@ -1128,11 +1140,11 @@ export function BkDashboardBento(props: BkDashboardBentoProps) {
                           ["Beli", dc.rb, "RB"],
                         ].map(([lb0, val, sub]) => (
                           <div key={String(lb0)} className="rounded-lg bg-[#f8fafc] border border-[#e2e8f0] px-1.5 py-1.5">
-                            <div className="text-[10.5px] font-bold text-[#475569]">{lb0}</div>
+                            <div className="text-[13px] font-bold text-[#475569]">{lb0}</div>
                             <div className="text-base font-extrabold tabular-nums text-[#0f172a] leading-tight">
                               {fmt(Number(val))}
                             </div>
-                            <div className="text-[9.5px] text-[#64748b]">{sub}</div>
+                            <div className="text-[13px] text-[#64748b]">{sub}</div>
                           </div>
                         ))}
                       </div>
@@ -1140,10 +1152,10 @@ export function BkDashboardBento(props: BkDashboardBentoProps) {
 
                     <div className="rounded-xl bg-[#fef2f2] border border-[#fecaca] px-3 py-2.5 space-y-1">
                       <div className="flex flex-wrap items-center justify-between gap-2">
-                        <span className="text-[11px] font-bold text-[#7f1d1d]">Ringkasan Hari Ini</span>
+                        <span className="text-[13px] font-bold text-[#7f1d1d]">Ringkasan Hari Ini</span>
                         {prevCmp.hasOther && (
                           <span
-                            className={`text-[11px] font-bold tabular-nums ${
+                            className={`text-[13px] font-bold tabular-nums ${
                               prevCmp.diff > 0
                                 ? "text-[#047857]"
                                 : prevCmp.diff < 0
@@ -1158,7 +1170,7 @@ export function BkDashboardBento(props: BkDashboardBentoProps) {
                         )}
                       </div>
                       {prevCmp.hasOther && mainCats.length > 0 && (
-                        <div className="text-[11px] text-[#450a0a] leading-snug">
+                        <div className="text-[13px] text-[#450a0a] leading-snug">
                           • {prevCmp.diff < 0 ? "Paling turun di" : "Paling naik di"}{" "}
                           {mainCats
                             .map((c: any) => `${c.cat} (${c.diff > 0 ? "+" : ""}${fmt(c.diff)} botol)`)
@@ -1167,13 +1179,13 @@ export function BkDashboardBento(props: BkDashboardBentoProps) {
                         </div>
                       )}
                       {!prevCmp.hasOther && evDayData.rankCats.length > 0 && (
-                        <div className="text-[11px] text-[#450a0a] leading-snug">
+                        <div className="text-[13px] text-[#450a0a] leading-snug">
                           • Penjualan terbanyak dari {evDayData.rankCats[0].cat} (
                           {Math.round(evDayData.rankCats[0].pct)}% · {fmt(evDayData.rankCats[0].tot)} botol).
                         </div>
                       )}
                       {kendShort.length > 0 && (
-                        <div className="text-[11px] text-[#450a0a] leading-snug">
+                        <div className="text-[13px] text-[#450a0a] leading-snug">
                           • Yang belum beli: {kendShort.join(" · ")}.
                         </div>
                       )}
@@ -1182,7 +1194,7 @@ export function BkDashboardBento(props: BkDashboardBentoProps) {
                     <button
                       type="button"
                       onClick={() => setEvDayDet((v) => !v)}
-                      className="w-full py-2 px-3 rounded-lg border border-[#cbd5e1] bg-white hover:bg-[#f8fafc] text-[11px] font-bold text-[#334155] flex items-center justify-between cursor-pointer"
+                      className="w-full py-2 px-3 rounded-lg border border-[#cbd5e1] bg-white hover:bg-[#f8fafc] text-[13px] font-bold text-[#334155] flex items-center justify-between cursor-pointer"
                     >
                       <span>{evDayDet ? "Tutup rincian" : "Lihat siapa saja yang belum beli"}</span>
                       <span>{evDayDet ? "▲" : "▼"}</span>
@@ -1192,11 +1204,11 @@ export function BkDashboardBento(props: BkDashboardBentoProps) {
                       <div className="pt-1 border-t border-[#e2e8f0] space-y-2.5">
                         {missRows.length > 0 && (
                           <div className="space-y-1">
-                            <div className="flex items-center justify-between">
-                              <span className="text-[11px] font-bold text-[#334155]">
+                            <div className="flex items-center justify-between gap-2">
+                              <span className="text-[13px] font-bold text-[#334155]">
                                 Yang belum beli, per jenis tempat
                               </span>
-                              <span className="text-[10px] text-[#64748b]">Ketuk untuk lihat nama</span>
+                              <span className="text-[13px] text-[#64748b]">Ketuk untuk lihat nama</span>
                             </div>
                             <div className="space-y-1">
                               {missRows.map(({ cat: mc, g, nTot }: any) => {
@@ -1226,21 +1238,21 @@ export function BkDashboardBento(props: BkDashboardBentoProps) {
                                         <span className="w-2.5 h-2.5 rounded-sm shrink-0" style={catSw(mc)} />
                                         {mc} ({nTot})
                                       </span>
-                                      <span className="text-[11px] text-[#334155] text-right">{parts.join(" · ")}</span>
+                                      <span className="text-[13px] text-[#334155] text-right">{parts.join(" · ")}</span>
                                     </button>
                                     {isOpen && (
                                       <div className="border-t border-[#e2e8f0] bg-white px-2.5 py-1 space-y-1 max-h-40 overflow-y-auto">
                                         {allList.map((it: any, ii: number) => (
                                           <div
                                             key={it.id + "-" + ii}
-                                            className="flex items-center justify-between gap-2 text-[11px] py-0.5 border-b border-[#f1f5f9] last:border-b-0"
+                                            className="flex items-center justify-between gap-2 text-[13px] py-0.5 border-b border-[#f1f5f9] last:border-b-0"
                                           >
                                             <span className="min-w-0 truncate">
                                               <b className="text-[#0f172a]">{it.name}</b>
                                               {it.grp && <span className="text-[#64748b]"> · {it.grp}</span>}{" "}
-                                              <span className="text-[10px] text-[#64748b]">({it.se})</span>
+                                              <span className="text-[13px] text-[#64748b]">({it.se})</span>
                                             </span>
-                                            <span className={`shrink-0 text-[10px] font-semibold px-1.5 py-0.5 rounded ${it.cls}`}>
+                                            <span className={`shrink-0 text-[13px] font-semibold px-1.5 py-0.5 rounded ${it.cls}`}>
                                               {it.tag}
                                             </span>
                                           </div>
@@ -1256,18 +1268,18 @@ export function BkDashboardBento(props: BkDashboardBentoProps) {
 
                         <div className="space-y-2">
                           <div className="flex items-center justify-between gap-1.5 flex-wrap">
-                            <span className="text-[11px] font-bold text-[#334155]">Dibanding hari yang sama</span>
-                            <span className="px-2 py-0.5 rounded-md bg-white border border-[#e2e8f0] text-[#b91c1c] text-[10.5px] font-semibold">
+                            <span className="text-[13px] font-bold text-[#334155]">Dibanding hari yang sama</span>
+                            <span className="px-2 py-0.5 rounded-md bg-white border border-[#e2e8f0] text-[#b91c1c] text-[13px] font-semibold">
                               vs Minggu lalu ({ds(prevCmp.targetD)})
                             </span>
                           </div>
                           {!prevCmp.hasOther ? (
-                            <div className="text-[11px] text-[#64748b] bg-[#f8fafc] border border-[#e2e8f0] rounded-lg px-2.5 py-2">
+                            <div className="text-[13px] text-[#64748b] bg-[#f8fafc] border border-[#e2e8f0] rounded-lg px-2.5 py-2">
                               Belum ada BK tersimpan pada {tgl(prevCmp.targetD)}.
                             </div>
                           ) : (
                             <>
-                              <div className="rounded-lg bg-[#f8fafc] border border-[#e2e8f0] px-2.5 py-1.5 flex items-center justify-between gap-2 text-[11px] tabular-nums">
+                              <div className="rounded-lg bg-[#f8fafc] border border-[#e2e8f0] px-2.5 py-1.5 flex items-center justify-between gap-2 text-[13px] tabular-nums">
                                 <span>
                                   {ds(prevCmp.targetD)} ({fmt(prevCmp.beforeTot)}) → {ds(actEvD)} ({fmt(prevCmp.afterTot)})
                                 </span>
@@ -1285,7 +1297,7 @@ export function BkDashboardBento(props: BkDashboardBentoProps) {
                                 </b>
                               </div>
                               {prevCmp.catDiffs.filter((cd: any) => cd.diff !== 0).length > 0 && (
-                                <div className="flex flex-wrap gap-x-2.5 gap-y-1 text-[11px] tabular-nums">
+                                <div className="flex flex-wrap gap-x-2.5 gap-y-1 text-[13px] tabular-nums">
                                   {prevCmp.catDiffs
                                     .filter((cd: any) => cd.diff !== 0)
                                     .map((cd: any) => (
@@ -1305,7 +1317,7 @@ export function BkDashboardBento(props: BkDashboardBentoProps) {
                                   <button
                                     type="button"
                                     onClick={() => setEvalCat("")}
-                                    className={`text-[10.5px] font-semibold px-2 py-0.5 rounded-md border cursor-pointer ${
+                                    className={`text-[13px] font-semibold px-2 py-0.5 rounded-md border cursor-pointer ${
                                       !activeCat
                                         ? "bg-[#b91c1c] text-white border-[#b91c1c]"
                                         : "bg-white text-[#334155] border-[#cbd5e1]"
@@ -1318,7 +1330,7 @@ export function BkDashboardBento(props: BkDashboardBentoProps) {
                                       key={c}
                                       type="button"
                                       onClick={() => setEvalCat(activeCat === c ? "" : c)}
-                                      className={`text-[10.5px] font-semibold px-2 py-0.5 rounded-md border cursor-pointer ${
+                                      className={`text-[13px] font-semibold px-2 py-0.5 rounded-md border cursor-pointer ${
                                         activeCat === c
                                           ? "bg-[#b91c1c] text-white border-[#b91c1c]"
                                           : "bg-white text-[#334155] border-[#cbd5e1]"
@@ -1332,17 +1344,17 @@ export function BkDashboardBento(props: BkDashboardBentoProps) {
                               <div className="space-y-1.5">
                                 {stopsF.length > 0 && (
                                   <div className="rounded-lg bg-[#fff1f2] border border-[#fecdd3] p-2 space-y-1">
-                                    <div className="text-[11px] font-bold text-[#881337]">
+                                    <div className="text-[13px] font-bold text-[#881337]">
                                       Hari ini tidak beli ({stopsF.length} orang)
                                     </div>
                                     {stopsF.map((x: any) => (
                                       <div
                                         key={x.key}
-                                        className="flex items-center justify-between gap-2 text-[11px] border-t border-[#fecdd3] pt-1"
+                                        className="flex items-center justify-between gap-2 text-[13px] border-t border-[#fecdd3] pt-1"
                                       >
                                         <span className="min-w-0 truncate">
                                           <b className="text-[#0f172a]">{x.name}</b>{" "}
-                                          <span className="text-[10px] text-[#475569]">
+                                          <span className="text-[13px] text-[#475569]">
                                             ({x.cat}
                                             {x.st ? " · " + x.st : ""})
                                           </span>
@@ -1356,17 +1368,17 @@ export function BkDashboardBento(props: BkDashboardBentoProps) {
                                 )}
                                 {downsF.length > 0 && (
                                   <div className="rounded-lg bg-[#fffbeb] border border-[#fde68a] p-2 space-y-1">
-                                    <div className="text-[11px] font-bold text-[#78350f]">
+                                    <div className="text-[13px] font-bold text-[#78350f]">
                                       Beli lebih sedikit ({downsF.length} orang)
                                     </div>
                                     {downsF.map((x: any) => (
                                       <div
                                         key={x.key}
-                                        className="flex items-center justify-between gap-2 text-[11px] border-t border-[#fde68a] pt-1"
+                                        className="flex items-center justify-between gap-2 text-[13px] border-t border-[#fde68a] pt-1"
                                       >
                                         <span className="min-w-0 truncate">
                                           <b className="text-[#0f172a]">{x.name}</b>{" "}
-                                          <span className="text-[10px] text-[#475569]">({x.cat})</span>
+                                          <span className="text-[13px] text-[#475569]">({x.cat})</span>
                                         </span>
                                         <span className="shrink-0 tabular-nums font-bold text-[#92400e]">
                                           {fmt(x.before)}→{fmt(x.after)} ({fmt(x.diff)})
@@ -1377,17 +1389,17 @@ export function BkDashboardBento(props: BkDashboardBentoProps) {
                                 )}
                                 {upsF.length > 0 && (
                                   <div className="rounded-lg bg-[#ecfdf5] border border-[#a7f3d0] p-2 space-y-1">
-                                    <div className="text-[11px] font-bold text-[#064e3b]">
+                                    <div className="text-[13px] font-bold text-[#064e3b]">
                                       Beli lebih banyak / pelanggan baru ({upsF.length} orang)
                                     </div>
                                     {upsF.map((x: any) => (
                                       <div
                                         key={x.key}
-                                        className="flex items-center justify-between gap-2 text-[11px] border-t border-[#a7f3d0] pt-1"
+                                        className="flex items-center justify-between gap-2 text-[13px] border-t border-[#a7f3d0] pt-1"
                                       >
                                         <span className="min-w-0 truncate">
                                           <b className="text-[#0f172a]">{x.name}</b>{" "}
-                                          <span className="text-[10px] text-[#475569]">
+                                          <span className="text-[13px] text-[#475569]">
                                             ({x.cat}
                                             {x.pb ? " · PB" : ""})
                                           </span>
@@ -1412,17 +1424,17 @@ export function BkDashboardBento(props: BkDashboardBentoProps) {
           </div>
 
           {/* EVALUASI MINGGUAN */}
-          <div className={`${bkCardCls} lg:col-span-6 p-4 sm:p-5 space-y-3`}>
+          <div className={`${bkCardCls} min-w-0 @4xl:col-span-6 p-4 sm:p-5 space-y-3`}>
             <div className="flex items-center justify-between gap-2 pb-2.5 border-b border-[#f1f5f9]">
               <div className="min-w-0">
-                <h2 className="text-sm font-bold text-[#0f172a]">Evaluasi Mingguan (Senin–Minggu)</h2>
-                <div className="text-[11px] text-[#64748b] truncate">
+                <h2 className="text-[15px] font-bold text-[#0f172a]">Evaluasi Mingguan (Senin–Minggu)</h2>
+                <div className="text-[13px] text-[#64748b] truncate">
                   {activeWeekMeta
                     ? `Minggu ${activeWeekMeta.no}: ${activeWeekMeta.rangeStr} · vs hari yang sama`
                     : ""}
                 </div>
               </div>
-              <span className="text-xs font-bold text-[#b91c1c] shrink-0">
+              <span className="text-[13px] font-bold text-[#b91c1c] shrink-0">
                 Mgg {activeWeekMeta ? activeWeekMeta.no : 1}
               </span>
             </div>
@@ -1433,7 +1445,7 @@ export function BkDashboardBento(props: BkDashboardBentoProps) {
                   key={wk.no}
                   type="button"
                   onClick={() => onSelectEvWeek(wi)}
-                  className={`px-2.5 py-1.5 rounded-lg text-[11px] font-semibold border cursor-pointer transition-colors ${
+                  className={`px-2.5 py-1.5 rounded-lg text-[13px] font-semibold border cursor-pointer transition-colors ${
                     wi === actWIdx
                       ? "bg-[#b91c1c] border-[#b91c1c] text-white"
                       : wk.hasData
@@ -1447,7 +1459,7 @@ export function BkDashboardBento(props: BkDashboardBentoProps) {
             </div>
 
             {!evWeekData || !evWeekData.we || !evWeekData.we.curFull.hasData ? (
-              <div className="text-xs text-[#64748b] py-2">
+              <div className="text-[13px] text-[#64748b] py-2">
                 Belum ada data BK tersimpan pada minggu ini.
               </div>
             ) : (
@@ -1455,20 +1467,20 @@ export function BkDashboardBento(props: BkDashboardBentoProps) {
                 const { we, mxW, rmCur, rbPct, prevRbPct, availWC, actWC, wStops, wDowns, wUps } =
                   evWeekData;
                 return (
-                  <div className="space-y-2.5 text-xs text-[#1e293b]">
-                    <div className="grid grid-cols-2 gap-2">
+                  <div className="space-y-2.5 text-[13px] text-[#1e293b]">
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
                       <div className="rounded-xl bg-[#f8fafc] border border-[#e2e8f0] px-3 py-2">
-                        <div className="text-[11px] font-medium text-[#475569]">Total Minggu Ini</div>
+                        <div className="text-[13px] font-medium text-[#475569]">Total Minggu Ini</div>
                         <div className="text-lg font-extrabold tabular-nums text-[#0f172a] mt-0.5">
                           {fmt(we.curFull.tot)} btl
                         </div>
-                        <div className="text-[10.5px] text-[#475569]">
+                        <div className="text-[13px] text-[#475569]">
                           {we.curFull.actDays} hari · Pagi {fmt(we.curFull.se.Pagi)} · Sore{" "}
                           {fmt(we.curFull.se.Sore)}
                         </div>
                       </div>
                       <div className="rounded-xl bg-[#f8fafc] border border-[#e2e8f0] px-3 py-2">
-                        <div className="text-[11px] font-medium text-[#475569]">
+                        <div className="text-[13px] font-medium text-[#475569]">
                           vs Hari Sama {we.hasSameCmp ? `(${we.scopeLbl})` : ""}
                         </div>
                         {we.hasSameCmp ? (
@@ -1485,13 +1497,13 @@ export function BkDashboardBento(props: BkDashboardBentoProps) {
                               {we.diff > 0 ? "+" : ""}
                               {fmt(we.diff)} btl
                             </div>
-                            <div className="text-[10.5px] text-[#475569] tabular-nums">
+                            <div className="text-[13px] text-[#475569] tabular-nums">
                               {we.pct !== null ? `${we.diff >= 0 ? "+" : ""}${f1(we.pct)}% · ` : ""}
                               {fmt(we.prev.tot)} → {fmt(we.cur.tot)}
                             </div>
                           </>
                         ) : (
-                          <div className="text-xs font-semibold text-[#64748b] mt-1">
+                          <div className="text-[13px] font-semibold text-[#64748b] mt-1">
                             Belum ada hari sama mgg lalu
                           </div>
                         )}
@@ -1499,7 +1511,7 @@ export function BkDashboardBento(props: BkDashboardBentoProps) {
                     </div>
 
                     <div className="space-y-1.5">
-                      <div className="flex items-center justify-between text-[10.5px] text-[#475569]">
+                      <div className="flex flex-wrap items-center justify-between gap-2 text-[13px] text-[#475569]">
                         <span>Perbandingan per Hari (ketuk hari untuk rincian)</span>
                         <span className="inline-flex items-center gap-2.5">
                           <span className="inline-flex items-center gap-1">
@@ -1535,7 +1547,7 @@ export function BkDashboardBento(props: BkDashboardBentoProps) {
                                 canTap ? "cursor-pointer" : "opacity-45"
                               }`}
                             >
-                              <div className="text-[10px] font-bold tabular-nums text-[#0f172a]">
+                              <div className="text-[13px] font-bold tabular-nums text-[#0f172a]">
                                 {dy.cur.tot > 0 ? fmt(dy.cur.tot) : "–"}
                               </div>
                               <div className="h-14 flex items-end justify-center gap-0.5 bg-[#f1f5f9] rounded-md p-0.5">
@@ -1564,14 +1576,14 @@ export function BkDashboardBento(props: BkDashboardBentoProps) {
                                 )}
                               </div>
                               <div
-                                className={`text-[10px] font-bold ${
+                                className={`text-[13px] font-bold ${
                                   dy.dw === 0 ? "text-[#dc2626]" : "text-[#334155]"
                                 }`}
                               >
                                 {dy.lbl} <span className="font-normal text-[#64748b]">{dy.tglNum}</span>
                               </div>
                               <div
-                                className={`text-[9.5px] tabular-nums font-bold leading-none ${
+                                className={`text-[13px] tabular-nums font-bold leading-none ${
                                   dy.matched
                                     ? dy.diff > 0
                                       ? "text-[#047857]"
@@ -1590,11 +1602,11 @@ export function BkDashboardBento(props: BkDashboardBentoProps) {
                     </div>
 
                     <div className="space-y-1">
-                      <div className="flex items-center justify-between gap-2">
-                        <span className="text-[11px] font-bold text-[#334155]">
+                      <div className="flex flex-wrap items-center justify-between gap-2">
+                        <span className="text-[13px] font-bold text-[#334155]">
                           Rekap Rumah {we.hasSameCmp ? `(${we.scopeLbl})` : "(Minggu Ini)"}
                         </span>
-                        <span className="text-[11px] text-[#334155] tabular-nums">
+                        <span className="text-[13px] text-[#334155] tabular-nums">
                           RB vs PLG:{" "}
                           {we.hasSameCmp && we.prev.plg ? (
                             <>
@@ -1605,7 +1617,7 @@ export function BkDashboardBento(props: BkDashboardBentoProps) {
                           )}
                         </span>
                       </div>
-                      <div className="grid grid-cols-4 gap-1.5 text-center">
+                      <div className="grid grid-cols-2 sm:grid-cols-4 gap-1.5 text-center">
                         {[
                           ["PLG", rmCur.plg, we.prev.plg],
                           ["RK", rmCur.rk, we.prev.rk],
@@ -1618,13 +1630,13 @@ export function BkDashboardBento(props: BkDashboardBentoProps) {
                               key={String(lb0)}
                               className="rounded-lg bg-[#f8fafc] border border-[#e2e8f0] px-1.5 py-1.5"
                             >
-                              <div className="text-[10.5px] font-bold text-[#475569]">{lb0}</div>
+                              <div className="text-[13px] font-bold text-[#475569]">{lb0}</div>
                               <div className="text-base font-extrabold tabular-nums text-[#0f172a] leading-tight">
                                 {fmt(Number(v1))}
                               </div>
                               {we.hasSameCmp && (
                                 <div
-                                  className={`text-[9.5px] tabular-nums font-semibold ${
+                                  className={`text-[13px] tabular-nums font-semibold ${
                                     dv > 0
                                       ? "text-[#047857]"
                                       : dv < 0
@@ -1644,9 +1656,9 @@ export function BkDashboardBento(props: BkDashboardBentoProps) {
 
                     {we.insights.length > 0 && (
                       <div className="rounded-xl bg-[#fef2f2] border border-[#fecaca] px-3 py-2.5 space-y-1">
-                        <div className="text-[11px] font-bold text-[#7f1d1d]">Ringkasan Mingguan</div>
+                        <div className="text-[13px] font-bold text-[#7f1d1d]">Ringkasan Mingguan</div>
                         {we.insights.slice(0, 3).map((txt: string, idx: number) => (
-                          <div key={idx} className="text-[11px] text-[#450a0a] leading-snug">
+                          <div key={idx} className="text-[13px] text-[#450a0a] leading-snug">
                             • {txt}
                           </div>
                         ))}
@@ -1657,7 +1669,7 @@ export function BkDashboardBento(props: BkDashboardBentoProps) {
                       <button
                         type="button"
                         onClick={() => setEvWeekDet((v) => !v)}
-                        className="w-full py-2 px-3 rounded-lg border border-[#cbd5e1] bg-white hover:bg-[#f8fafc] text-[11px] font-bold text-[#334155] flex items-center justify-between cursor-pointer"
+                        className="w-full py-2 px-3 rounded-lg border border-[#cbd5e1] bg-white hover:bg-[#f8fafc] text-[13px] font-bold text-[#334155] flex items-center justify-between cursor-pointer"
                       >
                         <span>
                           {evWeekDet ? "Tutup Rincian Pelanggan" : "Lihat Rincian Pelanggan (Hari Sama)"}
@@ -1670,10 +1682,10 @@ export function BkDashboardBento(props: BkDashboardBentoProps) {
                       <div className="pt-1 border-t border-[#e2e8f0] space-y-2.5">
                         {we.catDiffs.filter((cd: any) => cd.diff !== 0).length > 0 && (
                           <div className="space-y-1">
-                            <div className="text-[11px] font-bold text-[#334155]">
+                            <div className="text-[13px] font-bold text-[#334155]">
                               Perubahan per Potensi ({we.scopeLbl})
                             </div>
-                            <div className="flex flex-wrap gap-x-2.5 gap-y-1 text-[11px] tabular-nums">
+                            <div className="flex flex-wrap gap-x-2.5 gap-y-1 text-[13px] tabular-nums">
                               {we.catDiffs
                                 .filter((cd: any) => cd.diff !== 0)
                                 .map((cd: any) => (
@@ -1694,7 +1706,7 @@ export function BkDashboardBento(props: BkDashboardBentoProps) {
 
                         {(wStops.length > 0 || wDowns.length > 0 || wUps.length > 0) && (
                           <div className="space-y-1.5">
-                            <div className="text-[11px] font-bold text-[#334155]">
+                            <div className="text-[13px] font-bold text-[#334155]">
                               Pelanggan yang Berpengaruh
                             </div>
                             {availWC.length > 1 && (
@@ -1702,7 +1714,7 @@ export function BkDashboardBento(props: BkDashboardBentoProps) {
                                 <button
                                   type="button"
                                   onClick={() => setEvWeekCat("")}
-                                  className={`text-[10.5px] font-semibold px-2 py-0.5 rounded-md border cursor-pointer ${
+                                  className={`text-[13px] font-semibold px-2 py-0.5 rounded-md border cursor-pointer ${
                                     !actWC
                                       ? "bg-[#b91c1c] text-white border-[#b91c1c]"
                                       : "bg-white text-[#334155] border-[#cbd5e1]"
@@ -1715,7 +1727,7 @@ export function BkDashboardBento(props: BkDashboardBentoProps) {
                                     key={c}
                                     type="button"
                                     onClick={() => setEvWeekCat(actWC === c ? "" : c)}
-                                    className={`text-[10.5px] font-semibold px-2 py-0.5 rounded-md border cursor-pointer ${
+                                    className={`text-[13px] font-semibold px-2 py-0.5 rounded-md border cursor-pointer ${
                                       actWC === c
                                         ? "bg-[#b91c1c] text-white border-[#b91c1c]"
                                         : "bg-white text-[#334155] border-[#cbd5e1]"
@@ -1729,17 +1741,17 @@ export function BkDashboardBento(props: BkDashboardBentoProps) {
                             <div className="space-y-1.5">
                               {wStops.length > 0 && (
                                 <div className="rounded-lg bg-[#fff1f2] border border-[#fecdd3] p-2 space-y-1">
-                                  <div className="text-[11px] font-bold text-[#881337]">
+                                  <div className="text-[13px] font-bold text-[#881337]">
                                     Tidak beli (Top {wStops.length})
                                   </div>
                                   {wStops.map((x: any) => (
                                     <div
                                       key={x.key}
-                                      className="flex items-center justify-between gap-2 text-[11px] border-t border-[#fecdd3] pt-1"
+                                      className="flex items-center justify-between gap-2 text-[13px] border-t border-[#fecdd3] pt-1"
                                     >
                                       <span className="min-w-0 truncate">
                                         <b className="text-[#0f172a]">{x.name}</b>{" "}
-                                        <span className="text-[10px] text-[#475569]">({x.cat})</span>
+                                        <span className="text-[13px] text-[#475569]">({x.cat})</span>
                                       </span>
                                       <span className="shrink-0 tabular-nums font-bold text-[#be123c]">
                                         {fmt(x.before)}→0 (−{fmt(x.before)})
@@ -1750,17 +1762,17 @@ export function BkDashboardBento(props: BkDashboardBentoProps) {
                               )}
                               {wDowns.length > 0 && (
                                 <div className="rounded-lg bg-[#fffbeb] border border-[#fde68a] p-2 space-y-1">
-                                  <div className="text-[11px] font-bold text-[#78350f]">
+                                  <div className="text-[13px] font-bold text-[#78350f]">
                                     Beli lebih sedikit (Top {wDowns.length})
                                   </div>
                                   {wDowns.map((x: any) => (
                                     <div
                                       key={x.key}
-                                      className="flex items-center justify-between gap-2 text-[11px] border-t border-[#fde68a] pt-1"
+                                      className="flex items-center justify-between gap-2 text-[13px] border-t border-[#fde68a] pt-1"
                                     >
                                       <span className="min-w-0 truncate">
                                         <b className="text-[#0f172a]">{x.name}</b>{" "}
-                                        <span className="text-[10px] text-[#475569]">({x.cat})</span>
+                                        <span className="text-[13px] text-[#475569]">({x.cat})</span>
                                       </span>
                                       <span className="shrink-0 tabular-nums font-bold text-[#92400e]">
                                         {fmt(x.before)}→{fmt(x.after)} ({fmt(x.diff)})
@@ -1771,17 +1783,17 @@ export function BkDashboardBento(props: BkDashboardBentoProps) {
                               )}
                               {wUps.length > 0 && (
                                 <div className="rounded-lg bg-[#ecfdf5] border border-[#a7f3d0] p-2 space-y-1">
-                                  <div className="text-[11px] font-bold text-[#064e3b]">
+                                  <div className="text-[13px] font-bold text-[#064e3b]">
                                     Naik / PB terbanyak (Top {wUps.length})
                                   </div>
                                   {wUps.map((x: any) => (
                                     <div
                                       key={x.key}
-                                      className="flex items-center justify-between gap-2 text-[11px] border-t border-[#a7f3d0] pt-1"
+                                      className="flex items-center justify-between gap-2 text-[13px] border-t border-[#a7f3d0] pt-1"
                                     >
                                       <span className="min-w-0 truncate">
                                         <b className="text-[#0f172a]">{x.name}</b>{" "}
-                                        <span className="text-[10px] text-[#475569]">
+                                        <span className="text-[13px] text-[#475569]">
                                           ({x.cat}
                                           {x.pb ? " · PB" : ""})
                                         </span>
@@ -1804,6 +1816,7 @@ export function BkDashboardBento(props: BkDashboardBentoProps) {
             )}
           </div>
         </div>
+      </div>
       </div>
     </div>
   );

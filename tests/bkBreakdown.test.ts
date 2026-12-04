@@ -59,3 +59,41 @@ test('data BK tanpa bd/bdAt atau tanggal rusak diabaikan tanpa error', () => {
   assert.equal(foldBkPlanIntoJossDb(db, '05', null).changed, false);
   assert.equal(foldBkPlanIntoJossDb(db, '05', { bd: { x: { OM: 1 } }, bdAt: { x: 5, '2026-12-01': 'abc' } }).changed, false);
 });
+
+test('breakdownPlanAtArea terpisah antar area: simpanan admin area 01 tidak menahan rencana BK area 05', () => {
+  const db: any = {
+    ylList: [
+      { kodeYl: 'YL01', area: '01', nama: 'Ani' },
+      { kodeYl: 'YL02', area: '05', nama: 'Dewi' },
+    ],
+    breakdownPlan: {
+      '2026-12': {
+        '01': { pembagiTanggal: 25, days: { '3': { yo: 99, om: 0, os: 0, yt: 0 } } },
+        '05': { pembagiTanggal: 25, days: { '3': { yo: 10, om: 0, os: 0, yt: 0 } } },
+      },
+    },
+    breakdownPlanAt: { '2026-12': { '3': 5000 } },
+    breakdownPlanAtArea: {
+      '2026-12': {
+        '01': { '3': 5000 },
+        '05': { '3': 1000 },
+      },
+    },
+  };
+  const r = foldBkPlanIntoJossDb(db, '05', {
+    bd: { '2026-12-03': { OM: 4, OS: 5, YO: 6, YT: 7 } },
+    bdAt: { '2026-12-03': 2000 },
+  });
+  assert.equal(r.changed, true);
+  assert.deepEqual(db.breakdownPlan['2026-12']['05'].days['3'], { yo: 6, om: 4, os: 5, yt: 7 });
+  assert.equal(db.breakdownPlanAtArea['2026-12']['05']['3'], 2000);
+  assert.equal(db.breakdownPlanAtArea['2026-12']['01']['3'], 5000);
+
+  // Sebaliknya jika admin area 05 lebih baru daripada BK, BK lama tidak menimpa admin
+  const rOld = foldBkPlanIntoJossDb(db, '05', {
+    bd: { '2026-12-03': { OM: 1, OS: 1, YO: 1, YT: 1 } },
+    bdAt: { '2026-12-03': 1500 },
+  });
+  assert.equal(rOld.changed, false);
+  assert.equal(db.breakdownPlan['2026-12']['05'].days['3'].yo, 6);
+});

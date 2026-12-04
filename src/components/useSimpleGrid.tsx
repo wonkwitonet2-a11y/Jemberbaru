@@ -373,52 +373,55 @@ export function useSimpleGrid({
   // - Bisa melanjutkan blok yang terhenti dari jangkar sudut sebelumnya
   // - Menu floating TIDAK langsung muncul saat drag selesai
   // =========================================================================
-  const startHandleDrag = useCallback(
-    (e: React.PointerEvent) => {
-      e.preventDefault();
-      e.stopPropagation();
+  const dragScrollContainerRef = useRef<HTMLElement | null>(null);
+  const dragTableRef = useRef<HTMLElement | null>(null);
+  const dragPointerRef = useRef<{ x: number; y: number } | null>(null);
+  const dragRafRef = useRef<number | null>(null);
+  // Lapisan penangkap sentuhan yang TETAP ada selama menarik blok. Gagang sudut berpindah sel
+  // (elemennya dibuat ulang) setiap blok melebar; di HP, sentuhan yang elemennya hilang berhenti
+  // mengirim gerakan sehingga tarikan putus dan gulir ke samping tidak ikut jalan.
+  const dragOverlayRef = useRef<HTMLDivElement | null>(null);
+  const removeDragOverlay = useCallback(() => {
+    const ov = dragOverlayRef.current;
+    if (ov && ov.parentNode) ov.parentNode.removeChild(ov);
+    dragOverlayRef.current = null;
+  }, []);
 
-      const sel = selectionRef.current;
-      if (!sel) return;
+  const extendDragSelectionAtPoint = useCallback(
+    (clientX: number, clientY: number) => {
+      const anchor = dragAnchorRef.current;
+      if (!anchor) return;
+      const sc = dragScrollContainerRef.current;
+      const tbl = dragTableRef.current;
 
-      // Anchor tetap berada di sudut yang berlawanan dari posisi handle (maxR, maxC),
-      // yaitu sudut awal (minR, minC). Ini menjamin seleksi sebelumnya tidak terhapus
-      // dan bisa melanjutkan blok yang terhenti secara mulus!
-      const anchorR = Math.min(sel.startR, sel.endR);
-      const anchorC = Math.min(sel.startC, sel.endC);
-      dragAnchorRef.current = { r: anchorR, c: anchorC };
-
-      isDraggingRef.current = true;
-      setIsDragging(true);
-      setIsMenuOpen(false);
-
-      if (e.currentTarget && typeof (e.currentTarget as any).setPointerCapture === "function") {
-        try {
-          (e.currentTarget as any).setPointerCapture(e.pointerId);
-        } catch (_) {}
+      let probeX = clientX;
+      let probeY = clientY;
+      if (sc) {
+        const rect = sc.getBoundingClientRect();
+        const stickyLeftEl = tbl?.querySelector(".bd-td-name, thead th:first-child") as HTMLElement | null;
+        const theadEl = tbl?.querySelector("thead") as HTMLElement | null;
+        const minX = Math.max(rect.left + 4, (stickyLeftEl ? stickyLeftEl.getBoundingClientRect().right : rect.left) + 4);
+        const minY = Math.max(rect.top + 4, (theadEl ? theadEl.getBoundingClientRect().bottom : rect.top) + 4);
+        const maxX = Math.max(minX, rect.right - 4);
+        const maxY = Math.max(minY, rect.bottom - 4);
+        probeX = Math.min(Math.max(clientX, minX), maxX);
+        probeY = Math.min(Math.max(clientY, minY), maxY);
       }
-    },
-    []
-  );
 
-  useEffect(() => {
-    const handleGlobalPointerMove = (e: PointerEvent) => {
-      if (!isDraggingRef.current || !dragAnchorRef.current) return;
-      e.preventDefault();
-
-      const rawEl = document.elementFromPoint(e.clientX, e.clientY);
+      const stack = document.elementsFromPoint(probeX, probeY);
+      const rawEl = stack.find((el) => !(el as HTMLElement).hasAttribute?.("data-grid-drag-overlay")) || null;
       if (!rawEl) return;
       const targetEl = (rawEl instanceof Element ? rawEl : (rawEl as any)?.parentElement) as HTMLElement | null;
       if (!targetEl || typeof targetEl.closest !== "function") return;
 
-      const td = targetEl.closest("td[data-r]");
+      const td = targetEl.closest("td[data-r]") as HTMLElement | null;
       if (!td) return;
+      if (tbl && !tbl.contains(td)) return;
 
       const r = parseInt(td.getAttribute("data-r") || "-1", 10);
       const c = parseInt(td.getAttribute("data-c") || "-1", 10);
 
       if (r >= 0 && c >= 0) {
-        const anchor = dragAnchorRef.current;
         setSelection((prev) => {
           if (prev && prev.startR === anchor.r && prev.startC === anchor.c && prev.endR === r && prev.endC === c) {
             return prev;
@@ -431,12 +434,141 @@ export function useSimpleGrid({
           };
         });
       }
+    },
+    []
+  );
+
+  const stopDragLoop = useCallback(() => {
+    if (dragRafRef.current !== null) {
+      cancelAnimationFrame(dragRafRef.current);
+      dragRafRef.current = null;
+    }
+    dragPointerRef.current = null;
+    removeDragOverlay();
+  }, [removeDragOverlay]);
+
+  const startDragAutoScroll = useCallback(() => {
+    if (dragRafRef.current !== null) return;
+    const step = () => {
+      if (!isDraggingRef.current || !dragPointerRef.current) {
+        dragRafRef.current = null;
+        return;
+      }
+      const { x, y } = dragPointerRef.current;
+      const sc = dragScrollContainerRef.current;
+      const tbl = dragTableRef.current;
+      let scrolled = false;
+
+      if (sc) {
+        const rect = sc.getBoundingClientRect();
+        const stickyLeftEl = tbl?.querySelector(".bd-td-name, thead th:first-child") as HTMLElement | null;
+        const theadEl = tbl?.querySelector("thead") as HTMLElement | null;
+        const leftBound = Math.max(rect.left + 44, (stickyLeftEl ? stickyLeftEl.getBoundingClientRect().right : rect.left) + 20);
+        const topBound = Math.max(rect.top + 38, (theadEl ? theadEl.getBoundingClientRect().bottom : rect.top) + 16);
+        const rightBound = rect.right - 44;
+        const bottomBound = rect.bottom - 44;
+
+        let dx = 0;
+        let dy = 0;
+        if (x < leftBound) dx = -Math.min(24, Math.max(4, Math.round((leftBound - x) / 5) + 4));
+        else if (x > rightBound) dx = Math.min(24, Math.max(4, Math.round((x - rightBound) / 5) + 4));
+
+        if (y < topBound) dy = -Math.min(20, Math.max(4, Math.round((topBound - y) / 5) + 4));
+        else if (y > bottomBound) dy = Math.min(20, Math.max(4, Math.round((y - bottomBound) / 5) + 4));
+
+        if (dx !== 0 && sc.scrollWidth > sc.clientWidth) {
+          const beforeX = sc.scrollLeft;
+          sc.scrollLeft += dx;
+          if (sc.scrollLeft !== beforeX) scrolled = true;
+        }
+        if (dy !== 0 && sc.scrollHeight > sc.clientHeight) {
+          const beforeY = sc.scrollTop;
+          sc.scrollTop += dy;
+          if (sc.scrollTop !== beforeY) scrolled = true;
+        }
+      }
+
+      if (y > window.innerHeight - 32) {
+        window.scrollBy(0, Math.min(18, Math.round((y - (window.innerHeight - 32)) / 4) + 4));
+        scrolled = true;
+      } else if (y < 32) {
+        window.scrollBy(0, -Math.min(18, Math.round((32 - y) / 4) + 4));
+        scrolled = true;
+      }
+
+      if (scrolled) {
+        extendDragSelectionAtPoint(x, y);
+      }
+
+      dragRafRef.current = requestAnimationFrame(step);
+    };
+    dragRafRef.current = requestAnimationFrame(step);
+  }, [extendDragSelectionAtPoint]);
+
+  const startHandleDrag = useCallback(
+    (e: React.PointerEvent) => {
+      e.preventDefault();
+      e.stopPropagation();
+
+      const sel = selectionRef.current;
+      if (!sel) return;
+
+      const anchorR = Math.min(sel.startR, sel.endR);
+      const anchorC = Math.min(sel.startC, sel.endC);
+      dragAnchorRef.current = { r: anchorR, c: anchorC };
+
+      const handleEl = e.currentTarget as HTMLElement | null;
+      dragTableRef.current = (handleEl?.closest("table") as HTMLElement | null) || null;
+      let sc: HTMLElement | null = null;
+      let cur = handleEl?.parentElement || null;
+      while (cur && cur !== document.body && cur !== document.documentElement) {
+        const cs = window.getComputedStyle(cur);
+        const ox = cs.overflowX === "auto" || cs.overflowX === "scroll";
+        const oy = cs.overflowY === "auto" || cs.overflowY === "scroll";
+        if ((ox || oy) && (cur.scrollWidth > cur.clientWidth + 1 || cur.scrollHeight > cur.clientHeight + 1 || cur.querySelector("table"))) {
+          sc = cur;
+          break;
+        }
+        cur = cur.parentElement;
+      }
+      dragScrollContainerRef.current = sc;
+      dragPointerRef.current = { x: e.clientX, y: e.clientY };
+
+      isDraggingRef.current = true;
+      setIsDragging(true);
+      setIsMenuOpen(false);
+      startDragAutoScroll();
+
+      removeDragOverlay();
+      const ov = document.createElement("div");
+      ov.setAttribute("data-grid-drag-overlay", "true");
+      ov.style.cssText = "position:fixed;inset:0;z-index:2147483000;background:transparent;touch-action:none;cursor:crosshair;";
+      document.body.appendChild(ov);
+      dragOverlayRef.current = ov;
+      const pid = e.pointerId;
+      try {
+        (handleEl as any)?.releasePointerCapture?.(pid);
+      } catch (_) {}
+      try {
+        ov.setPointerCapture(pid);
+      } catch (_) {}
+    },
+    [startDragAutoScroll, removeDragOverlay]
+  );
+
+  useEffect(() => {
+    const handleGlobalPointerMove = (e: PointerEvent) => {
+      if (!isDraggingRef.current || !dragAnchorRef.current) return;
+      e.preventDefault();
+      dragPointerRef.current = { x: e.clientX, y: e.clientY };
+      extendDragSelectionAtPoint(e.clientX, e.clientY);
     };
 
     const handleGlobalPointerUp = () => {
       if (isDraggingRef.current) {
         isDraggingRef.current = false;
         setIsDragging(false);
+        stopDragLoop();
         // Requirement 3: Saat tarik blok selesai, JANGAN langsung muncul floating toolbar!
         setIsMenuOpen(false);
       }
@@ -447,11 +579,12 @@ export function useSimpleGrid({
     window.addEventListener("pointercancel", handleGlobalPointerUp);
 
     return () => {
+      stopDragLoop();
       window.removeEventListener("pointermove", handleGlobalPointerMove);
       window.removeEventListener("pointerup", handleGlobalPointerUp);
       window.removeEventListener("pointercancel", handleGlobalPointerUp);
     };
-  }, []);
+  }, [extendDragSelectionAtPoint, stopDragLoop]);
 
   // =========================================================================
   // REQUIREMENT 1, 3, 5: CELL CLICK & TAP LOGIC

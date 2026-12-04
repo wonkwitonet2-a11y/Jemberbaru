@@ -568,7 +568,7 @@ function ManagerDashboardTabInner({
         ];
 
         return (
-          <div className={`w-full flex flex-col gap-4 ${isFullscreen ? "p-2 sm:p-4" : "h-full"}`}>
+          <div className={`w-full flex flex-col gap-4 ${isFullscreen ? "p-2 sm:p-4" : "@2xl:grid @2xl:grid-cols-2 @4xl:flex @4xl:flex-col h-full"}`}>
             {/* Kartu 1: Navy Hero Ringkasan Tim (kompak, tanpa ruang kosong) */}
             <div className="w-full flex flex-col gap-3.5 rounded-2xl text-white bg-gradient-to-br from-[#0C2D57] via-[#143d73] to-[#0f2f5a] dark:from-[#071b38] dark:via-[#0f2f5a] dark:to-[#0C2D57] border border-[#1d4f91]/50 shadow-sm p-4 sm:p-5">
               <div className="flex items-start justify-between gap-2">
@@ -619,31 +619,31 @@ function ManagerDashboardTabInner({
               </div>
 
               {/* Ringkasan Operasional */}
-              <div className="grid grid-cols-3 gap-2 pt-3 border-t border-white/15 text-left">
+              <div className="grid grid-cols-3 gap-2.5 pt-3 border-t border-white/15 text-left">
                 <div>
-                  <span className="text-[10px] text-white/65 block">JWP / EWP</span>
+                  <span className="text-[11px] text-white/70 block">JWP / EWP</span>
                   <span className="text-sm font-bold font-mono tabular-nums text-white block mt-0.5">
                     {jwpVal}
                   </span>
-                  <span className="text-[10px] font-mono tabular-nums text-sky-200 block">
+                  <span className="text-[11px] font-mono tabular-nums text-sky-200 block">
                     {ewp.toFixed(1).replace(".", ",")}%
                   </span>
                 </div>
                 <div>
-                  <span className="text-[10px] text-white/65 block">Balik Botol</span>
+                  <span className="text-[11px] text-white/70 block">Balik Botol</span>
                   <span className="text-sm font-bold font-mono tabular-nums text-white block mt-0.5">
                     {formatTruncated(dashboardData?.bbTimRaw || 0)}
                   </span>
-                  <span className={`text-[10px] font-mono tabular-nums block ${bbTimPct > 10 ? "text-rose-300" : bbTimPct > 5 ? "text-amber-300" : "text-emerald-300"}`}>
+                  <span className={`text-[11px] font-mono tabular-nums block ${bbTimPct > 10 ? "text-rose-300" : bbTimPct > 5 ? "text-amber-300" : "text-emerald-300"}`}>
                     {formatPercentTruncated(bbTimPct, 1)}
                   </span>
                 </div>
                 <div>
-                  <span className="text-[10px] text-white/65 block">Absen 0 Sales</span>
+                  <span className="text-[11px] text-white/70 block">Absen 0 Sales</span>
                   <span className="text-sm font-bold font-mono tabular-nums text-white block mt-0.5">
                     {dashboardData?.ylAbsen || 0} YL
                   </span>
-                  <span className="text-[10px] font-mono tabular-nums text-white/70 block">
+                  <span className="text-[11px] font-mono tabular-nums text-white/75 block">
                     {frekVal} kali
                   </span>
                 </div>
@@ -687,7 +687,7 @@ function ManagerDashboardTabInner({
             </div>
 
             {/* Kartu 2: Distribusi Rata-Rata Harian YL */}
-            <div className="bd-card w-full flex-1 flex flex-col justify-between gap-3 p-4 sm:p-5 text-neutral-900 dark:text-neutral-100">
+            <div className="bd-card w-full @2xl:col-span-2 @4xl:col-span-1 @4xl:flex-1 flex flex-col justify-between gap-3 p-4 sm:p-5 text-neutral-900 dark:text-neutral-100">
               <div className="flex items-center justify-between gap-2 pb-2 border-b border-[var(--line)]">
                 <h3 className="bd-title">Distribusi Rata-Rata YL</h3>
                 <span className="text-[11px] font-mono tabular-nums text-neutral-500 dark:text-neutral-400">
@@ -816,7 +816,7 @@ function ManagerDashboardTabInner({
                         e.stopPropagation();
                         setCompareRef(opt.id);
                       }}
-                      className={`px-2 py-1 text-[10px] font-semibold rounded-md transition-colors cursor-pointer whitespace-nowrap ${
+                      className={`px-2 py-1 text-[11px] font-semibold rounded-md transition-colors cursor-pointer whitespace-nowrap ${
                         compareRef === opt.id
                           ? "bg-white dark:bg-neutral-900 text-brand-700 dark:text-brand-300 shadow-2xs"
                           : "text-neutral-600 dark:text-neutral-400 hover:text-neutral-900 dark:hover:text-white"
@@ -872,6 +872,7 @@ function ManagerDashboardTabInner({
               chartType={sektorMode}
               colors={style.chartTheme.sektor}
               accentColor={style.chartTheme.tren.penjualan}
+              monthlyTargetTotal={Math.round((dashboardData?.targetTim?.target || targetTKU?.target || 0) * 25)}
             />
           </div>
         );
@@ -1096,20 +1097,21 @@ function ManagerDashboardTabInner({
       )}
 
       {/* BENTO GRID DASHBOARD (3 zona di xl desktop, 2-zona lapang di md/lg, 1 kolom di HP) */}
-      <div className="grid grid-cols-1 md:grid-cols-12 gap-4 items-stretch">
+      <div className="@container w-full min-w-0">
+      <div className="grid grid-cols-1 @2xl:grid-cols-12 gap-4 items-stretch">
         {/* KIRI: Ringkasan Tim + Capaian & Target + Distribusi Rata-Rata YL */}
         <div
           onDoubleClick={(e) => handleCardDoubleClick(0, e)}
           onTouchStart={handleCardTouchStart}
           onTouchEnd={(e) => handleCardTouchEnd(0, e)}
-          className="md:col-span-5 xl:col-span-3 xl:row-span-2 flex rounded-2xl cursor-pointer select-none min-w-0"
+          className="@2xl:col-span-12 @4xl:col-span-5 @6xl:col-span-3 @6xl:row-span-2 flex rounded-2xl cursor-pointer select-none min-w-0"
           title="Ketuk 2x untuk Layar Penuh"
         >
           {renderCardContent(0)}
         </div>
 
         {/* TENGAH: Tren Penjualan Harian (atas) + Kurva Perbandingan (bawah) */}
-        <div className="md:col-span-7 xl:col-span-6 xl:col-start-4 xl:row-start-1 xl:row-span-2 flex flex-col gap-4 min-w-0">
+        <div className="@2xl:col-span-12 @4xl:col-span-7 @6xl:col-span-6 @6xl:col-start-4 @6xl:row-start-1 @6xl:row-span-2 flex flex-col gap-4 min-w-0">
           <div
             onDoubleClick={(e) => handleCardDoubleClick(1, e)}
             onTouchStart={handleCardTouchStart}
@@ -1132,7 +1134,7 @@ function ManagerDashboardTabInner({
         </div>
 
         {/* KANAN: Radar Potensi Sektor + Donut Komposisi Produk */}
-        <div className="md:col-span-12 xl:col-span-3 xl:col-start-10 xl:row-start-1 xl:row-span-2 grid grid-cols-1 md:grid-cols-2 xl:grid-cols-1 xl:flex xl:flex-col gap-4 min-w-0">
+        <div className="@2xl:col-span-12 @6xl:col-span-3 @6xl:col-start-10 @6xl:row-start-1 @6xl:row-span-2 grid grid-cols-1 @2xl:grid-cols-2 @6xl:grid-cols-1 @6xl:flex @6xl:flex-col gap-4 min-w-0">
           <div
             onDoubleClick={(e) => handleCardDoubleClick(4, e)}
             onTouchStart={handleCardTouchStart}
@@ -1159,11 +1161,12 @@ function ManagerDashboardTabInner({
           onDoubleClick={(e) => handleCardDoubleClick(6, e)}
           onTouchStart={handleCardTouchStart}
           onTouchEnd={(e) => handleCardTouchEnd(6, e)}
-          className={`md:col-span-12 cursor-pointer transition-all hover:ring-2 ${getCardStyle(6).accent.ring} rounded-2xl select-none`}
+          className={`@2xl:col-span-12 cursor-pointer transition-all hover:ring-2 ${getCardStyle(6).accent.ring} rounded-2xl select-none`}
           title="Ketuk 2x untuk Layar Penuh"
         >
           {renderCardContent(6)}
         </div>
+      </div>
       </div>
     </div>
   );

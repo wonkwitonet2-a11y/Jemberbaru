@@ -101,20 +101,6 @@ export interface MotivasiConfig {
   tkuName?: string;
 }
 
-export interface KontesRow {
-  nama: string;
-  area: string;
-  hasil: string;
-  vsTarget: number;
-  totalPb: number;
-  totalSampah: number;
-  poinHarian: number;
-  poinKenaikan: number;
-  poinSampah: number;
-  poinYt: number;
-  totalPoin: number;
-}
-
 export interface DashboardData {
   ylAbsen?: number;
   frekuensiAbsen?: number;

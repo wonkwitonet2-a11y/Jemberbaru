@@ -1,5 +1,5 @@
 import React from 'react';
-import { BarChart3, CalendarCheck, TrendingUp, Target, Users, Archive, Settings, GitCompare, LayoutGrid, FileSpreadsheet, Award, Shirt, BookOpen, Monitor, Bot, X, ChevronRight, MapPin } from 'lucide-react';
+import { BarChart3, CalendarCheck, TrendingUp, Target, Users, Archive, Settings, GitCompare, LayoutGrid, FileSpreadsheet, Award, Shirt, BookOpen, Monitor, Bot, X, ChevronRight, MapPin, Trophy } from 'lucide-react';
 
 export interface AppMenuItem {
   id: string;
@@ -21,6 +21,7 @@ export const MANAGER_MENUS: AppMenuItem[] = [
   // Kelola
   { id: 'plg_pjl', label: 'Pelanggan & Penjualan', short: 'Pelanggan', icon: Users, group: 'Kelola' },
   { id: 'sesi_kerja', label: 'Sesi Kerja & Jejak', short: 'Sesi', icon: MapPin, group: 'Kelola' },
+  { id: 'kontes', label: 'Kontes YL', short: 'Kontes', icon: Trophy, group: 'Kelola' },
   { id: 'target_kompensasi', label: 'Target & Kompensasi', short: 'Target', icon: Target, group: 'Kelola' },
   { id: 'lady', label: 'Profil & Status YL', short: 'Profil YL', icon: Users, group: 'Kelola' },
   { id: 'archive', label: 'Arsip Bulanan', short: 'Arsip', icon: Archive, group: 'Kelola' },

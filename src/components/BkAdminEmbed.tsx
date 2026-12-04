@@ -222,6 +222,9 @@ export function BkAdminEmbed({
         setRev(newRev);
         setNeverSynced(false);
         onDataSaved?.();
+        if (typeof window !== "undefined") {
+          window.dispatchEvent(new CustomEvent("bd_realisasi_updated"));
+        }
         return { ok: true, rev: newRev };
       } catch (e: any) {
         return {
@@ -319,6 +322,7 @@ export function BkAdminEmbed({
         lockPage={lockPage || null}
         initialDate={initialDate || null}
         ylHeaderLabel={headerLabel}
+        ylArea={String(ylMeta.area || ylMeta.yl_id || "")}
         initialRev={rev}
         viewerState={viewerState}
         onBackToAdmin={onBackToAdmin}

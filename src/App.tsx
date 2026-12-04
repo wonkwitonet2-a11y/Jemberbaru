@@ -2,7 +2,7 @@ import { useState, useEffect, useRef, useMemo, lazy, Suspense, type ComponentTyp
 import { KeyRound, Lock } from "lucide-react";
 import JossLogo from "./components/JossLogo";
 import { PWAInstallButton, OfflineLoginBadge } from "./components/PWAInstallBanner";
-import { MotivasiConfig, KontesRow, DashboardData, EvaluasiData } from "./types";
+import { MotivasiConfig, DashboardData, EvaluasiData } from "./types";
 import { safeFetchJson, parseJsonResponse } from "./lib/safeFetch";
 import {
   getStoredManagerPin,
@@ -250,10 +250,6 @@ export default function App() {
       chatbotName: "AI Jember 1 Pro",
       tkuName: "DP Jember 1",
     };
-  });
-  const [kontesConfig, setKontesConfig] = useState<{ enabled: boolean; rows: KontesRow[] }>({
-    enabled: true,
-    rows: [],
   });
 
   const [activeManagerPin, setActiveManagerPin] = useState<string>(() => getStoredManagerPin());
@@ -506,7 +502,7 @@ export default function App() {
             .catch(() => null)
         : Promise.resolve(null);
 
-      const [db, ev, mot, knt, pins, ylListData, globalMonthData, bkYlData] = await Promise.all([
+      const [db, ev, mot, pins, ylListData, globalMonthData, bkYlData] = await Promise.all([
         shouldFetchManagerData
           ? safeFetchJson(`/api/getDashboardDP1?month=${globalMonth}`)
           : Promise.resolve(null),
@@ -514,7 +510,6 @@ export default function App() {
           ? safeFetchJson(`/api/getEvaluasi?month=${globalMonth}`)
           : Promise.resolve(null),
         shouldPollSlowConfigs ? safeFetchJson("/api/getMotivasi") : Promise.resolve(null),
-        shouldPollSlowConfigs ? safeFetchJson("/api/getKontes") : Promise.resolve(null),
         shouldPollSlowConfigs ? safeFetchJson("/api/getPins") : Promise.resolve(null),
         shouldPollSlowConfigs ? safeFetchJson("/api/getYlList") : Promise.resolve(null),
         safeFetchJson("/api/getGlobalMonth"),
@@ -558,7 +553,6 @@ export default function App() {
           }));
         }
       }
-      if (knt) setIfChanged("kontes", knt, setKontesConfig);
       if (pins && pins.managerPin) setIfChanged("managerPin", pins.managerPin, setActiveManagerPin);
       if (ylListData && Array.isArray(ylListData.ylList)) {
         setIfChanged("ylList", ylListData.ylList, setYlList);
@@ -987,7 +981,6 @@ export default function App() {
           isRefreshing={loading}
           motivasiConfig={motivasiConfig}
           onUpdateMotivasi={handleSaveMotivasiConfig}
-          kontesConfig={kontesConfig}
           scriptUrl={scriptUrl}
           onSaveScriptUrl={handleSaveScriptUrl}
           theme={theme}

@@ -31,7 +31,7 @@ function MotivasiBarImpl({ mot }) {
   if (!items) return null;
   const text = items[idx % n] || items[0];
   // Dua baris: kalimat panjang turun ke baris kedua. Huruf sedikit mengecil bila sangat panjang; paling akhir dipotong "…".
-  const fs = text.length > 150 ? 10.5 : text.length > 100 ? 11.5 : 12.5;
+  const fs = text.length > 150 ? 12 : text.length > 100 ? 12.5 : 13.5;
   return (
     <div
       role="note"
@@ -39,7 +39,7 @@ function MotivasiBarImpl({ mot }) {
       className="shrink-0 bg-[#fef2f2] border-b border-[#fecaca] text-[#991b1b]"
     >
       <div className="min-h-[44px] px-3 py-1 flex items-center justify-center gap-1.5 min-w-0">
-        <span aria-hidden="true" className="shrink-0 text-[10px] leading-none text-[#dc2626]">✦</span>
+        <span aria-hidden="true" className="shrink-0 text-[13px] leading-none text-[#dc2626]">✦</span>
         <span
           title={text}
           className="min-w-0 text-center font-semibold break-words"

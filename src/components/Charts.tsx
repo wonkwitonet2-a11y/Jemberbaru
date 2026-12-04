@@ -16,6 +16,7 @@ import {
   RadarChart,
   PolarGrid,
   PolarAngleAxis,
+  PolarRadiusAxis,
   Radar,
   AreaChart,
   Area,
@@ -173,7 +174,7 @@ export const KomposisiProdukChart = memo(function KomposisiProdukChart({
         )}
         {chartType === "donut" && chartData.length > 0 && (
           <div className="absolute inset-0 flex flex-col items-center justify-center pointer-events-none">
-            <span className="text-[9px] text-neutral-500 dark:text-neutral-400 font-semibold uppercase tracking-wider leading-none">
+            <span className="text-[11px] text-neutral-500 dark:text-neutral-400 font-semibold uppercase tracking-wider leading-none">
               Total
             </span>
             <span
@@ -182,7 +183,7 @@ export const KomposisiProdukChart = memo(function KomposisiProdukChart({
             >
               {totalText}
             </span>
-            <span className="text-[9px] text-neutral-500 dark:text-neutral-400 font-medium leading-none">btl</span>
+            <span className="text-[11px] text-neutral-500 dark:text-neutral-400 font-medium leading-none">btl</span>
           </div>
         )}
       </div>
@@ -199,7 +200,7 @@ export const KomposisiProdukChart = memo(function KomposisiProdukChart({
               </div>
               <div className="flex items-center gap-2.5 shrink-0 font-mono tabular-nums">
                 {rataItem && (
-                  <span className="text-[11px] font-semibold text-neutral-500 dark:text-neutral-400">
+                  <span className="text-xs font-semibold text-neutral-500 dark:text-neutral-400">
                     {Math.trunc(entry.rata).toLocaleString("id-ID")} btl/hr
                   </span>
                 )}
@@ -221,6 +222,7 @@ interface SektorProps {
   chartType?: "radar" | "bar" | "donut";
   colors?: string[];
   accentColor?: string;
+  monthlyTargetTotal?: number;
 }
 
 const CustomSektorTooltip = ({ active, payload }: any) => {
@@ -232,7 +234,7 @@ const CustomSektorTooltip = ({ active, payload }: any) => {
           <span>Potensi:</span>
           <span className="text-neutral-900 dark:text-neutral-100 font-semibold">{item.name}</span>
         </p>
-        <div className="flex items-center justify-between gap-3 text-[11px]">
+        <div className="flex items-center justify-between gap-3 text-xs">
           <span className="text-neutral-600 dark:text-neutral-300 font-medium">Penjualan:</span>
           <span className="font-bold text-neutral-900 dark:text-neutral-100 font-mono tabular-nums">
             {Number(item.value || 0).toLocaleString("id-ID")} btl
@@ -249,6 +251,7 @@ export const SektorTimChart = memo(function SektorTimChart({
   chartType = "radar",
   colors,
   accentColor = "#1d4f91",
+  monthlyTargetTotal,
 }: SektorProps) {
   const coloredData = (data || []).map((d, i) => ({
     ...d,
@@ -256,6 +259,15 @@ export const SektorTimChart = memo(function SektorTimChart({
   }));
 
   const totalValue = coloredData.reduce((sum, item) => sum + item.value, 0);
+  const maxRaw = Math.max(1, ...coloredData.map((d) => d.value));
+  // Skala otomatis mengikuti penjualan tertinggi per potensi: kurva mengembang setiap penjualan
+  // di sebuah potensi bertambah (tidak lagi terkunci ke patokan target/500 botol yang membuat kurva kecil).
+  void monthlyTargetTotal;
+  const ceiling = Math.max(maxRaw * 1.2, 10);
+  const radarData = coloredData.map((d) => ({
+    ...d,
+    radarValue: d.value > 0 ? Math.sqrt(d.value) : 0,
+  }));
 
   if (coloredData.length === 0 || totalValue === 0) {
     return (
@@ -270,16 +282,17 @@ export const SektorTimChart = memo(function SektorTimChart({
       <div className="w-full h-[210px] sm:h-[225px]">
         <ResponsiveContainer width="100%" height="100%">
           {chartType === "radar" ? (
-            <RadarChart cx="50%" cy="50%" outerRadius="72%" data={coloredData}>
+            <RadarChart cx="50%" cy="50%" outerRadius="72%" data={radarData}>
               <PolarGrid stroke="var(--line-strong)" strokeOpacity={0.7} />
               <PolarAngleAxis
                 dataKey="name"
-                tick={{ fill: "var(--ink-2)", fontSize: 10, fontWeight: 600 }}
+                tick={{ fill: "var(--ink-2)", fontSize: 11, fontWeight: 600 }}
               />
+              <PolarRadiusAxis domain={[0, Math.sqrt(ceiling)]} tick={false} axisLine={false} />
               <Tooltip content={<CustomSektorTooltip />} />
               <Radar
                 name="Penjualan"
-                dataKey="value"
+                dataKey="radarValue"
                 stroke={accentColor}
                 strokeWidth={2}
                 fill={accentColor}
@@ -312,7 +325,7 @@ export const SektorTimChart = memo(function SektorTimChart({
                       fill={fill}
                       textAnchor={x > cx ? "start" : "end"}
                       dominantBaseline="central"
-                      fontSize={9}
+                      fontSize={10}
                       fontWeight={700}
                     >
                       {`${value.toLocaleString("id-ID")} (${(percent * 100).toFixed(0)}%)`}
@@ -325,15 +338,15 @@ export const SektorTimChart = memo(function SektorTimChart({
                 ))}
               </Pie>
               <Tooltip content={<CustomSektorTooltip />} />
-              <Legend wrapperStyle={{ fontSize: 9, paddingTop: 4 }} />
+              <Legend wrapperStyle={{ fontSize: 11, paddingTop: 4 }} />
             </PieChart>
           ) : (
-            <BarChart data={coloredData} layout="vertical" margin={{ top: 4, right: 64, left: 4, bottom: 4 }}>
+            <BarChart data={coloredData} layout="vertical" margin={{ top: 4, right: 68, left: 4, bottom: 4 }}>
               <CartesianGrid strokeDasharray="3 3" stroke="var(--line)" horizontal={false} />
               <XAxis
                 type="number"
                 stroke="#94a3b8"
-                fontSize={9}
+                fontSize={10}
                 tickLine={false}
                 axisLine={false}
                 tickFormatter={(v) => Number(v).toLocaleString("id-ID")}
@@ -342,18 +355,18 @@ export const SektorTimChart = memo(function SektorTimChart({
                 dataKey="name"
                 type="category"
                 stroke="#94a3b8"
-                fontSize={10}
+                fontSize={11}
                 fontWeight={600}
                 tickLine={false}
                 axisLine={false}
-                width={54}
+                width={58}
               />
               <Tooltip content={<CustomSektorTooltip />} />
               <Bar dataKey="value" name="Volume" radius={[0, 4, 4, 0]} maxBarSize={24}>
                 <LabelList
                   dataKey="value"
                   position="right"
-                  fontSize={9}
+                  fontSize={10}
                   className="fill-neutral-600 dark:fill-neutral-300"
                   fontWeight="bold"
                   formatter={(val: number) => {
@@ -516,11 +529,11 @@ export const CapaianGaugeRow = memo(function CapaianGaugeRow({ items }: { items:
                 {has ? `${Math.trunc(safe)}%` : "–"}
               </text>
             </svg>
-            <span className="text-[11px] font-bold leading-none mt-1 whitespace-nowrap" style={{ color: it.color }}>
+            <span className="text-xs font-bold leading-tight mt-1 text-center break-words px-0.5" style={{ color: it.color }}>
               {it.label}
             </span>
             {it.sub && (
-              <span className="text-[10px] font-mono tabular-nums text-neutral-500 dark:text-neutral-400 mt-1 whitespace-nowrap">
+              <span className="text-[11px] font-mono tabular-nums text-neutral-500 dark:text-neutral-400 mt-0.5 text-center leading-tight break-words">
                 {it.sub}
               </span>
             )}
@@ -714,8 +727,8 @@ const fmtNum = (n: number) => Math.trunc(Number(n) || 0).toLocaleString("id-ID")
 interface JocDay { day: number; sold: number; target: number; lm: number; ly: number; bb: number; isSun: boolean; mult: number; }
 
 const JocCell = ({ label, value, sub, valueClass, subClass }: { label: string; value: string; sub?: string; valueClass?: string; subClass?: string }) => (
-  <div className="min-w-0 py-1.5 px-2 rounded-lg bg-white dark:bg-neutral-900 border border-neutral-200/80 dark:border-neutral-700/70">
-    <span className="block font-sans text-[10px] text-neutral-500 dark:text-neutral-400 leading-tight truncate">{label}</span>
+  <div className="min-w-0 py-1.5 px-2.5 rounded-lg bg-white dark:bg-neutral-900 border border-neutral-200/80 dark:border-neutral-700/70">
+    <span className="block font-sans text-[11px] text-neutral-500 dark:text-neutral-400 leading-tight truncate">{label}</span>
     <span className={`block text-xs sm:text-[13px] font-bold leading-tight whitespace-nowrap font-mono tabular-nums mt-0.5 ${valueClass || ""}`}>{value}</span>
     {sub && <span className={`block text-[11px] leading-tight whitespace-nowrap font-mono tabular-nums mt-0.5 ${subClass || ""}`}>{sub}</span>}
   </div>
@@ -1069,7 +1082,7 @@ export const TrenHarianJocChart = memo(function TrenHarianJocChart({ data, month
             )}
           </div>
           {selected.sold > 0 && selected.day <= today && (
-            <div className="grid grid-cols-2 sm:grid-cols-[repeat(auto-fit,minmax(106px,1fr))] gap-2 font-mono">
+            <div className="grid grid-cols-2 sm:grid-cols-[repeat(auto-fit,minmax(122px,1fr))] gap-2 font-mono">
               <JocCell label="Penjualan" value={`${fmtNum(selected.sold)} btl`} valueClass="text-[#ff1744] dark:text-[#ff3366]" />
               {selected.target > 0 && (
                 <JocCell

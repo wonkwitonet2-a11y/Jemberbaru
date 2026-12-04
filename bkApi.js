@@ -28,7 +28,7 @@ const int0 = (v) => Number.isInteger(v) && v >= 0;
 const num = (v) => { const n = Number(v); return Number.isFinite(n) && n >= 0 ? Math.round(n) : 0; };
 
 /** Logika sinkron. `repo` = akses data (lihat supabaseRepo / memoryRepo). */
-export function createBkService(repo, { now = () => new Date(), verifySessionToken = null, onPushed = null, onFoto = null, getMotivasi = null } = {}) {
+export function createBkService(repo, { now = () => new Date(), verifySessionToken = null, onPushed = null, onFoto = null, getMotivasi = null, getKontes = null } = {}) {
   const hasSesi = typeof repo.getSesi === 'function';
   const sesiSvc = hasSesi ? createSesiService(repo, { now: () => now().getTime() }) : null;
   const sesiOf = async (yl, b) => {
@@ -67,6 +67,16 @@ export function createBkService(repo, { now = () => new Date(), verifySessionTok
       return currentBkMotivasi(getMotivasi());
     } catch (e) {
       console.error('[bk] motivasi:', e && e.message); // gagal di sini tidak boleh menggagalkan sinkron lain
+      return null;
+    }
+  };
+  // Data kontes milik YL ini (aturan + penjualan/PB/botol dalam periode). Gagal di sini tidak boleh menggagalkan sinkron lain.
+  const kontesOf = async (row) => {
+    if (typeof getKontes !== 'function') return null;
+    try {
+      return await getKontes(row);
+    } catch (e) {
+      console.error('[bk] kontes:', e && e.message);
       return null;
     }
   };
@@ -126,6 +136,8 @@ export function createBkService(repo, { now = () => new Date(), verifySessionTok
     if (pk && pk.v !== (int0(b.pk_v) ? b.pk_v : 0)) body.pk = pk;
     const mot = motOf();
     if (mot && mot.v !== (int0(b.mot_v) ? b.mot_v : 0)) body.mot = mot;
+    const kon = await kontesOf(a.row);
+    if (kon && kon.v !== (int0(b.kontes_v) ? b.kontes_v : 0)) body.kontes = kon;
     return { status: 200, body };
   }
 
@@ -174,6 +186,7 @@ export function createBkService(repo, { now = () => new Date(), verifySessionTok
         jadwal: await jadwalOf(b.yl),
         pk: await pkOf(),
         mot: motOf(),
+        kontes: await kontesOf(a.row),
       },
     };
   }
@@ -334,11 +347,11 @@ function rateGuard(now = () => Date.now()) {
   };
 }
 
-export function mountBkApi(app, express, { repo, getClient, verifySessionToken, onPushed, onFoto, getMotivasi } = {}) {
+export function mountBkApi(app, express, { repo, getClient, verifySessionToken, onPushed, onFoto, getMotivasi, getKontes } = {}) {
   let service = null;
   try {
     const r = repo || (typeof getClient === 'function' ? supabaseRepo(getClient) : null);
-    if (r) service = createBkService(r, { verifySessionToken, onPushed, onFoto, getMotivasi });
+    if (r) service = createBkService(r, { verifySessionToken, onPushed, onFoto, getMotivasi, getKontes });
   } catch (e) {
     console.error('[bk] gagal menyiapkan penyimpanan:', e && e.message);
   }

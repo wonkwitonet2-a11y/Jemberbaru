@@ -436,6 +436,7 @@ function sanitizeBkKomp(raw) {
     jkkJkm: raw.jkk,
     jht: raw.jht,
     laba: raw.laba,
+    setoran: raw.setoran,
   });
   return {
     tiers: c.tiers.map((t) => [t.threshold, t.rate]),
@@ -444,6 +445,7 @@ function sanitizeBkKomp(raw) {
     jht: c.jht,
     jhtOn: raw.jhtOn !== false,
     laba: c.laba,
+    setoran: c.setoran.map((p) => ({ mulai: p.mulai, harga: { ...p.harga } })),
   };
 }
 
@@ -943,6 +945,166 @@ function computeBkCycleRumahAkm(stateData, ym, upToDate) {
 }
 
 /**
+ * Rincian BK satu YL pada satu tanggal kunjungan (port ringan dayBkDetail di apk BK, jalur "per tanggal"):
+ * total botol, Pagi/Sore, kategori, corong Kunjungan Rumah (Jadwal=PLG, Didatangi=RK, Ada orang=RA, Beli=RB) dan PB.
+ */
+function bkDayDetailLite(stateData, d) {
+  const out = { has: false, tot: 0, pagi: 0, sore: 0, plg: 0, rk: 0, ra: 0, rb: 0, pbN: 0, pbBot: 0, cats: {} };
+  const svObj = stateData && stateData.days && stateData.days[d] && stateData.days[d].sv;
+  if (!svObj || typeof svObj !== "object") return out;
+  const customers = Array.isArray(stateData.customers) ? stateData.customers : [];
+  const cm = new Map();
+  for (const c of customers) if (c && c.id) cm.set(c.id, c);
+  const hari = HARI_ID[dowOfIso(d)];
+  for (const se of ["Pagi", "Sore"]) {
+    const sv = svObj[se];
+    if (!sv || typeof sv !== "object") continue;
+    out.has = true;
+    const data = sv.data && typeof sv.data === "object" ? sv.data : {};
+    const tx = data.tx && typeof data.tx === "object" ? data.tx : {};
+    let ran = false;
+    for (const [id, t] of Object.entries(tx)) {
+      if (!t || typeof t !== "object") continue;
+      const cu = cm.get(id);
+      const q = sumBkProd(t);
+      const cat = cu ? (cu.cats && cu.cats[0]) || "Lainnya" : "Lainnya";
+      if (cat === "Rumah") {
+        if (q > 0 || t.st === "X" || t.st === "-" || t.st === "N") ran = true;
+        if (q > 0) {
+          out.rb++;
+          if (!t.pb) { out.ra++; out.rk++; }
+        } else if (t.st === "X") { out.ra++; out.rk++; }
+        else if (t.st === "-" || t.st === "N") out.rk++;
+      }
+      if (q > 0) {
+        out.tot += q;
+        if (se === "Pagi") out.pagi += q; else out.sore += q;
+        out.cats[cat] = (out.cats[cat] || 0) + q;
+        if (t.pb) { out.pbN++; out.pbBot += q; }
+      }
+    }
+    for (const b of Array.isArray(data.ib) ? data.ib : []) {
+      const q = sumBkProd(b);
+      if (q <= 0) continue;
+      out.tot += q;
+      if (se === "Pagi") out.pagi += q; else out.sore += q;
+      out.cats.IB = (out.cats.IB || 0) + q;
+    }
+    if (ran) {
+      const blk = `${hari} ${se}`;
+      for (const cu of customers) {
+        if (cu && cu.cats && cu.cats[0] === "Rumah" && cu.block === blk && bkIsCustActiveOn(cu, d) && !(cu.pbDate && d <= cu.pbDate)) out.plg++;
+      }
+    }
+  }
+  return out;
+}
+
+const TEAM_KEYS = ["tot", "pagi", "sore", "plg", "rk", "ra", "rb", "pbN", "pbBot"];
+const blankTeam = () => ({ tot: 0, pagi: 0, sore: 0, plg: 0, rk: 0, ra: 0, rb: 0, pbN: 0, pbBot: 0, cats: {}, yl: 0 });
+function addTeam(into, x) {
+  for (const k of TEAM_KEYS) into[k] += x[k] || 0;
+  for (const [c, v] of Object.entries(x.cats || {})) into.cats[c] = (into.cats[c] || 0) + v;
+}
+
+/** Pembagian minggu Senin–Minggu di dalam satu bulan (sama dengan Evaluasi Mingguan di BK). */
+function bkMonthWeeks(ym) {
+  const [y, m] = ym.split("-").map(Number);
+  const n = new Date(Date.UTC(y, m, 0)).getUTCDate();
+  const weeks = [];
+  let cur = null;
+  for (let i = 1; i <= n; i++) {
+    const d = `${ym}-${String(i).padStart(2, "0")}`;
+    if (!cur || dowOfIso(d) === 1) {
+      cur = { no: weeks.length + 1, days: [] };
+      weeks.push(cur);
+    }
+    cur.days.push(d);
+  }
+  return weeks.map((w) => ({ ...w, label: `${Number(w.days[0].slice(8))}–${Number(w.days[w.days.length - 1].slice(8))}` }));
+}
+
+/**
+ * RANGKUMAN Evaluasi BK untuk SEMUA YL: harian & mingguan (dipakai di bawah Evaluasi Harian admin).
+ * Hasil kecil (angka saja) — data BK mentah tidak dikirim ke browser.
+ */
+export function computeBkTeamEvalFromRows(stateRows, ym) {
+  const yls = [];
+  const states = [];
+  for (const r of stateRows || []) {
+    if (!r || !r.data) continue;
+    yls.push({ id: r.yl?.yl_id || "", nama: cleanYlDisplayName(r.yl?.nama || "") || r.yl?.nama || "", area: r.yl?.area || "" });
+    states.push(r.data);
+  }
+  const weeks = bkMonthWeeks(ym);
+  const allDates = weeks.flatMap((w) => w.days);
+  const days = {};
+  for (const d of allDates) {
+    const team = blankTeam();
+    const rows = [];
+    states.forEach((st, i) => {
+      const x = bkDayDetailLite(st, d);
+      if (!x.has) return;
+      addTeam(team, x);
+      team.yl++;
+      rows.push({ i, tot: x.tot, plg: x.plg, rk: x.rk, ra: x.ra, rb: x.rb, pbN: x.pbN });
+    });
+    if (team.yl === 0) continue;
+    // Pembanding: hari yang sama minggu lalu (total semua YL)
+    const prev = blankTeam();
+    const pd = addDaysIso(d, -7);
+    states.forEach((st) => {
+      const x = bkDayDetailLite(st, pd);
+      if (x.has) { addTeam(prev, x); prev.yl++; }
+    });
+    days[d] = { team, prev: { tot: prev.tot, plg: prev.plg, rb: prev.rb, yl: prev.yl }, rows };
+  }
+  const outWeeks = weeks.map((w) => {
+    const dates = w.days.filter((d) => days[d]);
+    if (!dates.length) return { no: w.no, label: w.label, hasData: false };
+    const lastDay = dates[dates.length - 1];
+    const cmpDays = w.days.filter((d) => d <= lastDay);
+    const full = blankTeam();
+    const cur = blankTeam();
+    const prev = blankTeam();
+    const per = new Map();
+    for (const d of w.days) {
+      if (!days[d]) continue;
+      addTeam(full, days[d].team);
+      for (const r of days[d].rows) {
+        const o = per.get(r.i) || { i: r.i, tot: 0, plg: 0, rk: 0, ra: 0, rb: 0, pbN: 0, act: 0 };
+        o.tot += r.tot; o.plg += r.plg; o.rk += r.rk; o.ra += r.ra; o.rb += r.rb; o.pbN += r.pbN; o.act++;
+        per.set(r.i, o);
+      }
+    }
+    for (const d of cmpDays) {
+      if (days[d]) addTeam(cur, days[d].team);
+      const pd = addDaysIso(d, -7);
+      states.forEach((st) => {
+        const x = bkDayDetailLite(st, pd);
+        if (x.has) addTeam(prev, x);
+      });
+    }
+    return {
+      no: w.no,
+      label: w.label,
+      hasData: true,
+      actDays: dates.length,
+      full,
+      cmp: { tot: cur.tot, plg: cur.plg, rb: cur.rb, prevTot: prev.tot, prevPlg: prev.plg, prevRb: prev.rb, days: cmpDays.length },
+      rows: [...per.values()],
+    };
+  });
+  return { found: states.length > 0, ym, yls, days, weeks: outWeeks };
+}
+
+export async function computeBkTeamEval(repo, ym) {
+  if (!repo || typeof repo.listAllStates !== "function" || !isValidYearMonth(ym)) return { found: false, ym, yls: [], days: {}, weeks: [] };
+  const rows = await repo.listAllStates({ aktif: true });
+  return computeBkTeamEvalFromRows(rows, ym);
+}
+
+/**
  * Metrik BK PER TANGGAL untuk satu YL (dipakai Evaluasi Harian YL di admin/Joss).
  * Memakai fungsi yang sama dengan Evaluasi Manager (computeBkStateMonthMetrics), jadi
  * Rumah, PLG, RB, PB, dan Sampah di kedua layar selalu bersumber dari induk BK.
@@ -984,6 +1146,31 @@ export async function computeBkDailyEvalForYl(repo, ym, { area = "", name = "" }
     if (Object.values(entry).some((v) => Number(v) > 0)) days[date] = entry;
   }
   return { found: true, hasBkData, days };
+}
+
+// Evaluasi harian SEMUA YL aktif untuk satu bulan (PB pagi/sore & sampah botol per tanggal).
+// Dipakai menu Kontes: membaca daftar state BK satu kali saja, hasil dikelompokkan per kode area 2 angka.
+export async function computeBkDailyEvalAll(repo, ym) {
+  const out = {};
+  if (!repo || typeof repo.listAllStates !== "function" || !isValidYearMonth(ym)) return out;
+  const rows = (await repo.listAllStates({ aktif: true })) || [];
+  const [y, m] = ym.split("-").map(Number);
+  const nDays = new Date(y, m, 0).getDate();
+  for (const row of rows) {
+    const area = normAreaDigits(row?.yl?.area || row?.yl?.yl_id || "");
+    if (!area || !row?.data) continue;
+    const days = {};
+    for (let i = 1; i <= nDays; i++) {
+      const date = `${ym}-${String(i).padStart(2, "0")}`;
+      const met = computeBkStateMonthMetrics(row.data, ym, date);
+      const entry = met.viaCycle
+        ? { pbPagi: met.pbPagi, pbSore: met.pbSore, sampah: met.sampahHariIni }
+        : { pbPagi: 0, pbSore: 0, sampah: met.sampahHariIni };
+      if (Object.values(entry).some((v) => Number(v) > 0)) days[date] = entry;
+    }
+    out[area] = { nama: row?.yl?.nama || "", days };
+  }
+  return out;
 }
 
 function sanitizeAdminBkState(rawState) {
@@ -1340,8 +1527,10 @@ export function buildBkMasterDataForYl(db, ylRow, bulan = currentYearMonth()) {
     jht: komp.jht,
     jhtOn: jossYl?.ikutJht !== false,
     laba: komp.laba,
+    setoran: komp.setoran.map((p) => ({ mulai: p.mulai, harga: { ...p.harga } })),
   };
-  const planAt = db?.breakdownPlanAt?.[month];
+  const areaAtObj = db?.breakdownPlanAtArea?.[month];
+  const planAt = (areaAtObj ? pickAreaEntry(areaAtObj, effectiveArea) : null) || db?.breakdownPlanAt?.[month];
   if (planAt && typeof planAt === "object") {
     const stamps = {};
     for (const dStr of Object.keys(planAt)) {
@@ -1769,13 +1958,13 @@ export function createMemoryBkAdminRepo(seed = {}) {
               created_at: k.created_at,
             }));
         },
-        async getMasterRev(yl) {
-          const m = masterMap.get(yl);
-          return m ? Number(m.rev || 0) : null;
-        },
         async getMaster(yl) {
           const m = masterMap.get(yl);
           return m ? { rev: Number(m.rev || 0), data: m.data } : null;
+        },
+        async getMasterRev(yl) {
+          const m = masterMap.get(yl);
+          return m ? Number(m.rev || 0) : null;
         },
         async getSeragam() {
           return {
@@ -2347,7 +2536,7 @@ export function createSupabaseBkAdminRepo(supabase) {
 /**
  * Bangun Express Router untuk /api/bk-admin dengan dependency injection (mudah dites).
  */
-export function createBkAdminRouter(express, { repo, getManagerPin, getJossDb, rateLimiter } = {}) {
+export function createBkAdminRouter(express, { repo, getManagerPin, getJossDb, rateLimiter, onYlStateSaved } = {}) {
   if (!repo) throw new Error("repo wajib disediakan untuk createBkAdminRouter");
   if (typeof getManagerPin !== "function") {
     throw new Error("getManagerPin wajib disediakan untuk createBkAdminRouter");
@@ -2748,6 +2937,14 @@ export function createBkAdminRouter(express, { repo, getManagerPin, getJossDb, r
         oleh: sanitizeText(body.oleh, 60) || "manager",
         detail: { rev: saved.rev, bytes: check.bytes, rekap_months: rekapRows.map((r) => r.ym) },
       });
+      if (typeof onYlStateSaved === "function") {
+        try {
+          const ylRow = await repo.getYlById(ylId);
+          await onYlStateSaved({ yl: ylId, row: ylRow, state: check.data });
+        } catch (hookErr) {
+          console.warn("[bkAdminApi] onYlStateSaved hook error:", hookErr?.message || hookErr);
+        }
+      }
       res.json({ ok: true, rev: saved.rev, applied_op: saved.applied_op, updated_at: saved.updated_at });
     } catch (e) {
       console.error("[bkAdminApi] PUT /yl/:id/state error:", e?.message || e);
@@ -3576,6 +3773,7 @@ export async function mountBkAdminApi(app, express, options = {}) {
     getManagerPin,
     getJossDb: options.getJossDb,
     rateLimiter: options.rateLimiter,
+    onYlStateSaved: options.onYlStateSaved,
   });
 
   app.use("/api/bk-admin", express.json({ limit: "3mb" }), router);
@@ -3604,5 +3802,7 @@ export async function mountBkAdminApi(app, express, options = {}) {
     syncMastersForDb: (db, opts) => syncBkMastersForDb(repo, db, opts),
     computeMetricsForMonth: (ym, opts) => computeBkMetricsForMonth(repo, ym, opts),
     computeDailyEvalForYl: (ym, opts) => computeBkDailyEvalForYl(repo, ym, opts),
+    computeDailyEvalAll: (ym) => computeBkDailyEvalAll(repo, ym),
+    computeTeamEval: (ym) => computeBkTeamEval(repo, ym),
   };
 }

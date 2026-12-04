@@ -19,7 +19,7 @@ import { ErrorBoundary } from "./ErrorBoundary";
 import { safeFetchJson, parseJsonResponse } from "../lib/safeFetch";
 import { getFallbackEvaluasiData } from "../lib/fallbackData";
 import { getSupabaseCredentials, resetSupabaseClient, saveToSupabase, loadFromSupabase, testSupabaseConnection } from "../lib/supabaseClient";
-import { DashboardData, EvaluasiData, MotivasiConfig, KontesRow, cleanYlName } from "../types";
+import { DashboardData, EvaluasiData, MotivasiConfig, cleanYlName } from "../types";
 import {
   YlItem,
   getStoredYlList,
@@ -47,6 +47,7 @@ const TAB_LABELS: Record<string, string> = {
   lady: "Daftar & Profil Lady",
   seragam: "Inventaris Seragam",
   product_knowledge: "Product Knowledge",
+  kontes: "Kontes YL",
   presentasi: "Slide Presentasi",
   setting: "Pengaturan & Cloud Supabase",
   tautan: "Tautan Resmi Yakult",
@@ -67,7 +68,6 @@ interface ManagerViewProps {
   isRefreshing?: boolean;
   motivasiConfig: MotivasiConfig;
   onUpdateMotivasi: (config: MotivasiConfig) => void;
-  kontesConfig: { enabled: boolean; rows: KontesRow[] };
   scriptUrl: string;
   onSaveScriptUrl: (url: string) => Promise<void>;
   theme: "light" | "dark";
@@ -90,6 +90,7 @@ const ManagerLadyTab = React.lazy(() => import("./ManagerLadyTab").then(m => ({ 
 const ManagerSeragamView = React.lazy(() => import("./ManagerSeragamView"));
 const SeragamDashCard = React.lazy(() => import("./SeragamDashCard"));
 const ProductKnowledgeView = React.lazy(() => import("./ProductKnowledgeView"));
+const KontesView = React.lazy(() => import("./KontesView").then(m => ({ default: m.KontesView })));
 const ArchiveEditor = React.lazy(() => import("./archive/ArchiveEditor").then(m => ({ default: m.ArchiveEditor })));
 const TargetArsipTahunanModal = React.lazy(() => import("./archive/TargetArsipTahunanModal").then(m => ({ default: m.TargetArsipTahunanModal })));
 
@@ -258,9 +259,9 @@ const BD_PRESET_DAYS: Record<string, number[]> = { center: [1, 2, 3, 4, 5, 6], g
 const BD_DEFAULT_JADWAL: BdJadwal = { cfg: { mode: "ganjil", span: "sore_pagi" }, skip: {}, add: {} };
 const bdIsSchedDate = (j: BdJadwal, d: string): boolean => {
   const cfg = j.cfg || {};
-  if (cfg.mode === "manual") return false;
   if (j.add && j.add[d]) return true;
   if (j.skip && j.skip[d]) return false;
+  if (cfg.mode === "manual") return false;
   const days = Array.isArray(cfg.days) ? cfg.days : BD_PRESET_DAYS[String(cfg.mode)] || [];
   return days.includes(new Date(d + "T00:00:00").getDay());
 };
@@ -277,14 +278,13 @@ export function ManagerView({
   isRefreshing,
   motivasiConfig,
   onUpdateMotivasi,
-  kontesConfig,
   scriptUrl,
   onSaveScriptUrl,
   theme,
   onToggleTheme,
   managerPin
 }: ManagerViewProps) {
-  const [activeTab, setActiveTab] = useState<"dashboard" | "grafik" | "input_realisasi" | "lhpp_realisasi" | "breakdown" | "target_kompensasi" | "evaluasi" | "plg_pjl" | "sesi_kerja" | "lady" | "seragam" | "product_knowledge" | "presentasi" | "setting" | "tautan" | "archive" | "ai_chat">("dashboard");
+  const [activeTab, setActiveTab] = useState<"dashboard" | "grafik" | "input_realisasi" | "lhpp_realisasi" | "breakdown" | "target_kompensasi" | "evaluasi" | "plg_pjl" | "sesi_kerja" | "lady" | "seragam" | "product_knowledge" | "kontes" | "presentasi" | "setting" | "tautan" | "archive" | "ai_chat">("dashboard");
   useTabHistory(activeTab, (tab) => {
     if (tab === "ai_chat") {
       window.dispatchEvent(new CustomEvent("open-ai-chat"));
@@ -717,7 +717,6 @@ export function ManagerView({
         breakdownRealisasiMap: breakdownRealisasiMap,
         targetTKU: targetTKU,
         targetYLMap: targetYLMap,
-        kontesConfig: kontesConfig,
         ylList: ylList,
         transactions: plgPjlTransactions,
         potensiTembus: plgPjlPotensiTembus,
@@ -869,7 +868,6 @@ export function ManagerView({
       await saveToSupabase("yl_list", ylList);
       await saveToSupabase("target_tku", targetTKU);
       await saveToSupabase("target_yl", targetYLMap);
-      await saveToSupabase("kontes_config", kontesConfig);
       if (localEval) await saveToSupabase("evaluasi_data", localEval);
 
       // Motivasi disimpan ke Supabase Media lewat server agar tidak membebani akun utama
@@ -1872,52 +1870,58 @@ export function ManagerView({
 
   // === Tanggal kunjungan per YL (dari Jadwal Kunjungan admin) untuk menyaring kolom tanggal grid BD & Realisasi ===
   const [bdJadwalMap, setBdJadwalMap] = useState<Record<string, BdJadwal>>({});
-  useEffect(() => {
-    let batal = false;
-    (async () => {
-      try {
-        const headers = { "x-joss-role": "manager", "x-joss-pin": (managerPin || getStoredManagerPin() || "").trim() };
-        const res = await fetch("/api/bk-admin/yl?aktif=true", { headers });
-        const j = await res.json().catch(() => null);
-        if (!res.ok || !j?.ok || !Array.isArray(j.items)) return;
-        const hasil: Record<string, BdJadwal> = {};
-        await Promise.all(
-          j.items.map(async (it: any) => {
-            try {
-              const r = await fetch(`/api/bk-admin/yl/${encodeURIComponent(it.yl_id)}/jadwal`, { headers });
-              const jj = await r.json().catch(() => null);
-              if (!r.ok || !jj?.ok || !jj.jadwal?.cfg) return;
-              hasil[String(it.area || "").substring(0, 3)] = {
-                cfg: jj.jadwal.cfg,
-                skip: jj.jadwal.skip || {},
-                add: jj.jadwal.add || {},
-              };
-            } catch {
-              /* satu YL gagal dimuat: lewati, kolom tetap aman (fallback tampil) */
-            }
-          })
-        );
-        if (!batal) setBdJadwalMap(hasil);
-      } catch {
-        /* gagal memuat jadwal: semua tanggal tetap tampil seperti biasa */
-      }
-    })();
-    return () => {
-      batal = true;
-    };
+  const refreshBdJadwalMap = useCallback(async () => {
+    try {
+      const headers = { "x-joss-role": "manager", "x-joss-pin": (managerPin || getStoredManagerPin() || "").trim() };
+      const res = await fetch("/api/bk-admin/yl?aktif=true", { headers });
+      const j = await res.json().catch(() => null);
+      if (!res.ok || !j?.ok || !Array.isArray(j.items)) return;
+      const hasil: Record<string, BdJadwal> = {};
+      await Promise.all(
+        j.items.map(async (it: any) => {
+          try {
+            const r = await fetch(`/api/bk-admin/yl/${encodeURIComponent(it.yl_id)}/jadwal`, { headers });
+            const jj = await r.json().catch(() => null);
+            if (!r.ok || !jj?.ok || !jj.jadwal?.cfg) return;
+            hasil[String(it.area || "").substring(0, 3)] = {
+              cfg: jj.jadwal.cfg,
+              skip: jj.jadwal.skip || {},
+              add: jj.jadwal.add || {},
+            };
+          } catch {
+            /* satu YL gagal dimuat: lewati, kolom tetap aman */
+          }
+        })
+      );
+      setBdJadwalMap(hasil);
+    } catch {
+      /* gagal memuat jadwal */
+    }
   }, [managerPin]);
 
-  // Kolom tanggal yang tampil: tanggal kunjungan milik minimal satu YL aktif, ATAU tanggal yang sudah punya isi/realisasi.
-  // Bila jadwal belum termuat atau ada YL berjadwal "manual", semua tanggal tampil.
+  useEffect(() => {
+    void refreshBdJadwalMap();
+  }, [refreshBdJadwalMap]);
+
+  useEffect(() => {
+    if (activeTab === "breakdown" || activeTab === "target_kompensasi") {
+      void refreshBdJadwalMap();
+    }
+  }, [activeTab, refreshBdJadwalMap]);
+
+  // Kolom tanggal yang tampil: tanggal kunjungan milik minimal satu YL aktif dari Pengaturan Jadwal Kunjungan,
+  // ATAU tanggal yang sudah punya isi/realisasi (baik di mode Realisasi maupun Breakdown).
   const bdShownDays = useMemo(() => {
     const ylsAktif = ylList.filter((y: any) => y.status !== "nonaktif");
     if (!ylsAktif.length || Object.keys(bdJadwalMap).length === 0 || !/^\d{4}-\d{2}$/.test(globalMonth)) return bdDays;
     const jadwals = ylsAktif.map((y: any) => bdJadwalMap[String(y.area).substring(0, 3)] || BD_DEFAULT_JADWAL);
-    if (jadwals.some((j) => j.cfg?.mode === "manual")) return bdDays;
     const dim = new Date(Number(globalMonth.slice(0, 4)), Number(globalMonth.slice(5, 7)), 0).getDate();
     const hasil = bdDays.filter((d) => {
       if (realizedDaysInfo.realizedDays.includes(d)) return true;
-      const adaIsi = ylsAktif.some((y: any) => {
+      // Mode Breakdown (BD): murni mengikuti tanggal kunjungan dari Pengaturan Jadwal Kunjungan,
+      // isian rencana di tanggal non-kunjungan tidak lagi memaksa kolom tanggal itu tampil.
+      // Mode Realisasi: tanggal yang sudah punya isi tetap tampil supaya angkanya tidak hilang.
+      const adaIsi = gridSubMode === "BD" ? false : ylsAktif.some((y: any) => {
         const dd = (activeGridMap as any)?.[String(y.area).substring(0, 3)]?.days?.[String(d)];
         return !!dd && (dd.yo || 0) + (dd.om || 0) + (dd.os || 0) + (dd.yt || 0) > 0;
       });
@@ -1927,7 +1931,7 @@ export function ManagerView({
       return jadwals.some((j) => bdIsSchedDate(j, ds));
     });
     return hasil.length > 0 ? hasil : bdDays;
-  }, [ylList, bdJadwalMap, globalMonth, bdDays, realizedDaysInfo, activeGridMap]);
+  }, [ylList, bdJadwalMap, globalMonth, bdDays, realizedDaysInfo, activeGridMap, gridSubMode]);
 
   const getTargetCellValue = useCallback((r: number, c: number) => {
     const yl = activeYLsList[r];
@@ -2594,7 +2598,6 @@ export function ManagerView({
         targetTKU,
         targetYL: targetYLMap,
         motivasiConfig,
-        kontesConfig,
         serverDatabase: serverDb
       };
 
@@ -4632,7 +4635,7 @@ export function ManagerView({
 
             {/* Jadwal Kunjungan YL (dipindah dari Pengaturan BK; BK hanya membaca) */}
             <React.Suspense fallback={<TabLoadingFallback />}>
-              <JadwalKunjunganPanel managerPin={managerPin} bulan={globalMonth} />
+              <JadwalKunjunganPanel managerPin={managerPin} bulan={globalMonth} onSaved={refreshBdJadwalMap} />
             </React.Suspense>
           </div>
         )}
@@ -5361,6 +5364,12 @@ WITH CHECK (true);`}
               historicalData={isViewingHistoricalMonth && globalMonth < "2026-12" && historicalDataSnapshot ? historicalDataSnapshot : null}
               historicalBkItems={isViewingHistoricalMonth && globalMonth >= "2026-12" ? bkArchiveItemsMgr : null}
             />
+          </React.Suspense>
+        )}
+
+        {activeTab === "kontes" && (
+          <React.Suspense fallback={<TabLoadingFallback />}>
+            <KontesView ylList={ylList} />
           </React.Suspense>
         )}
 

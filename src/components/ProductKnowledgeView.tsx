@@ -50,17 +50,29 @@ export default function ProductKnowledgeView({ theme, onBack }: { theme?: string
                   type="button"
                   onClick={() => setOpen(open === i ? -1 : i)}
                   aria-expanded={open === i}
-                  className="w-full flex items-center justify-between gap-2 px-4 py-3 text-left font-bold text-sm text-neutral-900 dark:text-neutral-100 cursor-pointer"
+                  className="w-full flex items-center justify-between gap-2 px-4 py-3.5 text-left font-bold text-lg leading-snug text-neutral-900 dark:text-neutral-100 cursor-pointer"
                 >
                   <span>{x.judul}</span>
-                  <span className="text-neutral-500 dark:text-neutral-400 text-lg leading-none">{open === i ? "−" : "+"}</span>
+                  <span className="text-neutral-500 dark:text-neutral-400 text-2xl leading-none">{open === i ? "−" : "+"}</span>
                 </button>
                 {open === i && (
-                  <ul className="px-4 pb-3 space-y-1.5 text-[13px] text-neutral-800 dark:text-neutral-200 list-disc pl-8">
-                    {x.isi.map((t, j) => (
-                      <li key={j}>{t}</li>
-                    ))}
-                  </ul>
+                  <div className="px-4 pb-4 space-y-2.5 text-[17px] leading-relaxed text-neutral-800 dark:text-neutral-200">
+                    {(() => {
+                      let n = 0;
+                      return x.isi.map((t, j) => {
+                        const isQ = /^Tanya:/i.test(t);
+                        if (isQ) n++;
+                        return isQ ? (
+                          <div key={j} className="flex gap-2 pt-2 font-bold text-neutral-900 dark:text-neutral-100 border-t border-neutral-100 dark:border-neutral-800 first:border-t-0 first:pt-0">
+                            <span className="shrink-0 tabular-nums">{n}.</span>
+                            <span>{t}</span>
+                          </div>
+                        ) : (
+                          <div key={j} className="pl-7">{t}</div>
+                        );
+                      });
+                    })()}
+                  </div>
                 )}
               </div>
             ))

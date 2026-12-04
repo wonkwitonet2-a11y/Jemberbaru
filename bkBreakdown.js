@@ -29,6 +29,14 @@ export function foldBkPlanIntoJossDb(db, area, bkState) {
   const ar = String(area ?? '').trim();
   if (!db || !bd || !bdAt || !ar) return out;
   const months = new Set();
+  const n = normAreaDigits(ar);
+  const findAreaKey = (bucket) => {
+    if (!bucket || typeof bucket !== 'object') return null;
+    for (const k of Object.keys(bucket)) {
+      if (k === ar || (n && normAreaDigits(k) === n)) return k;
+    }
+    return null;
+  };
   for (const dateKey of Object.keys(bdAt).sort()) {
     if (!/^\d{4}-\d{2}-\d{2}$/.test(dateKey)) continue;
     const at = Math.round(Number(bdAt[dateKey]));
@@ -39,16 +47,17 @@ export function foldBkPlanIntoJossDb(db, area, bkState) {
     if (nv.yo + nv.om + nv.os + nv.yt <= 0) continue;
     const month = dateKey.slice(0, 7);
     const day = String(parseInt(dateKey.slice(8), 10));
-    const admAt = Number(db.breakdownPlanAt?.[month]?.[day]) || 0;
+    const areaKey = findAreaKey(db.breakdownPlan?.[month]) || findAreaKey(db.breakdownPlanAtArea?.[month]) || ar;
+    const areaAtMap = db.breakdownPlanAtArea?.[month]?.[areaKey];
+    const hasAreaAt = areaAtMap && typeof areaAtMap === 'object' && Object.prototype.hasOwnProperty.call(areaAtMap, day);
+    const admAt = hasAreaAt
+      ? (Number(areaAtMap[day]) || 0)
+      : (db.breakdownPlanAtArea?.[month] && Object.keys(db.breakdownPlanAtArea[month]).length > 0 && areaAtMap
+          ? 0
+          : (Number(db.breakdownPlanAt?.[month]?.[day]) || 0));
     if (at <= admAt) continue; // admin lebih baru (atau sama): admin menang
     if (!db.breakdownPlan || typeof db.breakdownPlan !== 'object') db.breakdownPlan = {};
     if (!db.breakdownPlan[month] || typeof db.breakdownPlan[month] !== 'object') db.breakdownPlan[month] = {};
-    let areaKey = null;
-    const n = normAreaDigits(ar);
-    for (const k of Object.keys(db.breakdownPlan[month])) {
-      if (k === ar || (n && normAreaDigits(k) === n)) { areaKey = k; break; }
-    }
-    if (!areaKey) areaKey = ar;
     const slot = db.breakdownPlan[month][areaKey] || { pembagiTanggal: 25, days: {} };
     if (!slot.days || typeof slot.days !== 'object') slot.days = {};
     const cur = slot.days[day] || {};
@@ -59,6 +68,10 @@ export function foldBkPlanIntoJossDb(db, area, bkState) {
     if (!db.breakdownPlanAt || typeof db.breakdownPlanAt !== 'object') db.breakdownPlanAt = {};
     if (!db.breakdownPlanAt[month] || typeof db.breakdownPlanAt[month] !== 'object') db.breakdownPlanAt[month] = {};
     db.breakdownPlanAt[month][day] = at;
+    if (!db.breakdownPlanAtArea || typeof db.breakdownPlanAtArea !== 'object') db.breakdownPlanAtArea = {};
+    if (!db.breakdownPlanAtArea[month] || typeof db.breakdownPlanAtArea[month] !== 'object') db.breakdownPlanAtArea[month] = {};
+    if (!db.breakdownPlanAtArea[month][areaKey] || typeof db.breakdownPlanAtArea[month][areaKey] !== 'object') db.breakdownPlanAtArea[month][areaKey] = {};
+    db.breakdownPlanAtArea[month][areaKey][day] = at;
     months.add(month);
     out.dates.push(dateKey);
   }

@@ -25,6 +25,7 @@ import {
 import { cleanYlName, Transaction } from "../types";
 import { safeFetchJson, parseJsonResponse } from "../lib/safeFetch";
 import { getFallbackEvaluasiData } from "../lib/fallbackData";
+const BkTeamEvalSection = React.lazy(() => import("./BkTeamEvalSection"));
 import { loadFromSupabase, getSupabaseDebugInfo } from "../lib/supabaseClient";
 
 // Nama depan YL: "Ria Resti W" -> "Ria"
@@ -2076,6 +2077,12 @@ export function EvaluasiView({
           </>
         )}
       </div>
+
+      {role === "manager" && (
+        <React.Suspense fallback={null}>
+          <BkTeamEvalSection month={globalMonth} />
+        </React.Suspense>
+      )}
 
       {testimoni &&
         createPortal(
