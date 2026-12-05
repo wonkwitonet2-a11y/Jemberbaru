@@ -3091,9 +3091,6 @@ export default function PresentasiView({ globalMonth }: { globalMonth?: string }
       {/* Header + Year selector */}
       <div className="flex items-center justify-between no-print">
         <div>
-          <h2 className="text-lg font-black text-slate-900 dark:text-white flex items-center gap-2">
-            <MenuTitleIcon id="presentasi" className="w-5 h-5 text-orange-500" /> Presentasi &amp; Evaluasi
-          </h2>
           <p className="text-xs text-slate-400 font-medium">{data.tku || "DP JEMBER 1"} &middot; {data.cabang || "JEMBER"}</p>
         </div>
         <div className="flex items-center gap-1 bg-slate-100 dark:bg-slate-800 rounded-xl p-1">

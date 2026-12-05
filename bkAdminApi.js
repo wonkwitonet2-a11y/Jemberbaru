@@ -1047,7 +1047,7 @@ export function computeBkTeamEvalFromRows(stateRows, ym) {
       if (!x.has) return;
       addTeam(team, x);
       team.yl++;
-      rows.push({ i, tot: x.tot, plg: x.plg, rk: x.rk, ra: x.ra, rb: x.rb, pbN: x.pbN });
+      rows.push({ i, tot: x.tot, plg: x.plg, rk: x.rk, ra: x.ra, rb: x.rb, pbN: x.pbN, cats: x.cats });
     });
     if (team.yl === 0) continue;
     // Pembanding: hari yang sama minggu lalu (total semua YL)

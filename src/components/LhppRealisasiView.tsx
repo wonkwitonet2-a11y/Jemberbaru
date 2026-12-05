@@ -504,6 +504,11 @@ function LhppRealisasiViewInner({
     return init;
   }, [computedRows]);
 
+  // % BB hari ini = BB / (Penjualan + BB) x 100, hanya untuk tanggal yang dipilih (rumus sama dengan Evaluasi)
+  const bbPctHariIni = (totals.terjual.sum + totals.bb.sum) > 0
+    ? Math.trunc((totals.bb.sum / (totals.terjual.sum + totals.bb.sum)) * 100)
+    : 0;
+
   // SISA YLM Calculations: PDM YLM - Total Turun
   const sisaYlm = useMemo(() => {
     const yo = summary.pdmYlm.yo - totals.turun.yo;
@@ -1051,33 +1056,63 @@ function LhppRealisasiViewInner({
       )}
 
       {/* Top Banner & Side Tables Layout */}
-      <div className="grid grid-cols-1 lg:grid-cols-12 gap-3 sm:gap-4 items-stretch">
+      <div className="flex flex-col gap-2">
         {/* Left Side Header Banner Info */}
-        <div className="lg:col-span-6 bg-white dark:bg-neutral-900 text-neutral-900 dark:text-neutral-100 p-2.5 sm:p-3.5 rounded-xl sm:rounded-2xl border border-neutral-200 dark:border-neutral-800 shadow-xs space-y-2.5 flex flex-col justify-between">
-          <div className="flex items-center justify-between border-b border-neutral-100 dark:border-neutral-800 pb-2">
+        <div className="w-full bg-white dark:bg-neutral-900 text-neutral-900 dark:text-neutral-100 px-2.5 py-2 rounded-xl border border-neutral-200 dark:border-neutral-800 shadow-xs space-y-1.5 flex flex-col">
+          <div className="flex items-center justify-between border-b border-neutral-100 dark:border-neutral-800 pb-1.5">
             <span className="text-[11px] sm:text-xs font-bold uppercase text-brand-800 dark:text-brand-200 tracking-wider flex items-center gap-1.5">
               <ShieldCheck className="w-3.5 h-3.5 sm:w-4 sm:h-4 text-brand-600 dark:text-brand-400 shrink-0" />
-              <span>REKAP HARI KUNJUNG MANAGER & YL</span>
+              <span>REKAP PENJUALAN HARI INI</span>
             </span>
             <span className="text-[10px] sm:text-[11px] font-mono font-black bg-brand-50 dark:bg-brand-950/40 text-brand-800 dark:text-brand-300 px-2.5 py-0.5 rounded-lg border border-brand-200 dark:border-brand-800 shadow-2xs whitespace-nowrap shrink-0 ml-2">
               Tgl {selectedDay} ({selectedMonth})
             </span>
           </div>
 
-          <div className="grid grid-cols-3 gap-1.5 sm:gap-2 text-center pt-0.5 [&>*]:min-w-0">
-            <div className="bg-neutral-50 dark:bg-neutral-800/40 p-2 sm:p-2.5 rounded-lg sm:rounded-xl border border-neutral-200 dark:border-neutral-800 shadow-2xs flex flex-col justify-between">
-              <span className="text-[10px] sm:text-[11px] text-neutral-500 dark:text-neutral-400 block font-bold uppercase tracking-wider">TOTAL TERJUAL</span>
-              <span className="text-base sm:text-lg font-black text-brand-700 dark:text-brand-300 font-mono my-0.5 sm:my-1">{totals.terjual.sum} <span className="text-[11px] sm:text-[12px] font-bold">btl</span></span>
-              <div className="text-[11px] leading-4 font-mono font-extrabold text-neutral-700 dark:text-neutral-300 flex flex-wrap justify-center gap-x-2 gap-y-0 whitespace-nowrap mt-0.5 pt-0.5 sm:pt-1 border-t border-neutral-200 dark:border-neutral-800">
-                <span className="text-rose-600 dark:text-rose-400">YO:{totals.terjual.yo}</span>
-                <span className="text-amber-600 dark:text-amber-400">OM:{totals.terjual.om}</span>
-                <span className="text-fuchsia-600 dark:text-fuchsia-400">OS:{totals.terjual.os}</span>
-                <span className="text-sky-600 dark:text-sky-400">YT:{totals.terjual.yt}</span>
-              </div>
-            </div>
+          {/* Tabel botol: Penjualan & BB per varian + Total, lalu % BB hari itu */}
+          <div className="overflow-hidden rounded-lg border border-neutral-200 dark:border-neutral-800">
+            <table className="w-full table-fixed text-center font-mono tabular-nums text-[11px] sm:text-xs">
+              <thead>
+                <tr className="bg-neutral-50 dark:bg-neutral-800/40 text-[9px] sm:text-[10px] font-extrabold uppercase">
+                  <th className="w-[26%] px-1.5 py-1 text-left font-sans font-bold text-neutral-500 dark:text-neutral-400">Botol</th>
+                  <th className="py-1 text-rose-600 dark:text-rose-400">YO</th>
+                  <th className="py-1 text-amber-600 dark:text-amber-400">OM</th>
+                  <th className="py-1 text-fuchsia-600 dark:text-fuchsia-400">OS</th>
+                  <th className="py-1 text-sky-600 dark:text-sky-400">YT</th>
+                  <th className="py-1 text-brand-700 dark:text-brand-300">Total</th>
+                </tr>
+              </thead>
+              <tbody className="font-extrabold text-neutral-800 dark:text-neutral-200">
+                <tr className="border-t border-neutral-200 dark:border-neutral-800">
+                  <td className="px-1.5 py-1 text-left font-sans text-[10px] sm:text-[11px] font-bold uppercase text-neutral-600 dark:text-neutral-300">Penjualan</td>
+                  <td className="py-1">{totals.terjual.yo}</td>
+                  <td className="py-1">{totals.terjual.om}</td>
+                  <td className="py-1">{totals.terjual.os}</td>
+                  <td className="py-1">{totals.terjual.yt}</td>
+                  <td className="py-1 text-brand-700 dark:text-brand-300 font-black">{totals.terjual.sum}</td>
+                </tr>
+                <tr className="border-t border-neutral-200 dark:border-neutral-800">
+                  <td className="px-1.5 py-1 text-left font-sans text-[10px] sm:text-[11px] font-bold uppercase text-neutral-600 dark:text-neutral-300">BB</td>
+                  <td className="py-1">{totals.bb.yo}</td>
+                  <td className="py-1">{totals.bb.om}</td>
+                  <td className="py-1">{totals.bb.os}</td>
+                  <td className="py-1">{totals.bb.yt}</td>
+                  <td className="py-1 text-brand-700 dark:text-brand-300 font-black">{totals.bb.sum}</td>
+                </tr>
+                <tr className="border-t border-neutral-200 dark:border-neutral-800 bg-neutral-50/70 dark:bg-neutral-800/30">
+                  <td className="px-1.5 py-1 text-left font-sans text-[10px] sm:text-[11px] font-bold uppercase text-neutral-600 dark:text-neutral-300">% BB</td>
+                  <td colSpan={5} className="py-1 text-red-600 dark:text-red-400 font-black">
+                    {bbPctHariIni}%
+                    <span className="ml-1.5 font-sans text-[9px] sm:text-[10px] font-semibold text-neutral-500 dark:text-neutral-400">dari total hari ini</span>
+                  </td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
 
-            <div className="min-w-0 overflow-hidden bg-neutral-50 dark:bg-neutral-800/40 p-2 sm:p-2.5 rounded-lg sm:rounded-xl border border-neutral-200 dark:border-neutral-800 shadow-2xs flex flex-col justify-between">
-              <span className="text-[10px] sm:text-[11px] text-neutral-500 dark:text-neutral-400 block font-bold uppercase tracking-wider">TOTAL SETORAN</span>
+          <div className="grid grid-cols-2 gap-1.5 text-center [&>*]:min-w-0">
+            <div className="min-w-0 overflow-hidden bg-neutral-50 dark:bg-neutral-800/40 px-1.5 py-1.5 rounded-lg border border-neutral-200 dark:border-neutral-800 shadow-2xs flex flex-col justify-between">
+              <span className="text-[9px] sm:text-[10px] text-neutral-500 dark:text-neutral-400 block font-bold uppercase tracking-wide">TOTAL SETORAN</span>
               {(() => {
                 const setoranTxt = totals.setoran.sum.toLocaleString("id-ID");
                 // Ukuran huruf mengikuti LEBAR CARD (cqw) & jumlah digit, jadi tidak keluar card
@@ -1097,10 +1132,10 @@ function LhppRealisasiViewInner({
               })()}
             </div>
 
-            <div className="bg-neutral-50 dark:bg-neutral-800/40 p-2 sm:p-2.5 rounded-lg sm:rounded-xl border border-neutral-200 dark:border-neutral-800 shadow-2xs flex flex-col justify-between">
-              <span className="text-[10px] sm:text-[11px] text-neutral-500 dark:text-neutral-400 block font-bold uppercase tracking-wider">PDM HARI INI</span>
-              <span className="text-base sm:text-lg font-black text-brand-700 dark:text-brand-300 font-mono my-0.5 sm:my-1">{totals.pdmHariIni.sum} <span className="text-[11px] sm:text-[12px] font-bold">btl</span></span>
-              <div className="text-[11px] leading-4 font-mono font-extrabold text-neutral-700 dark:text-neutral-300 flex flex-wrap justify-center gap-x-2 gap-y-0 whitespace-nowrap mt-0.5 pt-0.5 sm:pt-1 border-t border-neutral-200 dark:border-neutral-800">
+            <div className="bg-neutral-50 dark:bg-neutral-800/40 px-1.5 py-1.5 rounded-lg border border-neutral-200 dark:border-neutral-800 shadow-2xs flex flex-col justify-between">
+              <span className="text-[9px] sm:text-[10px] text-neutral-500 dark:text-neutral-400 block font-bold uppercase tracking-wide">PDM HARI INI</span>
+              <span className="text-sm sm:text-base font-black text-brand-700 dark:text-brand-300 font-mono my-0.5">{totals.pdmHariIni.sum} <span className="text-[11px] sm:text-[12px] font-bold">btl</span></span>
+              <div className="text-[11px] leading-4 font-mono font-extrabold text-neutral-700 dark:text-neutral-300 flex flex-wrap justify-center gap-x-2 gap-y-0 whitespace-nowrap mt-0.5 pt-0.5 border-t border-neutral-200 dark:border-neutral-800">
                 <span className="text-rose-600 dark:text-rose-400">YO:{totals.pdmHariIni.yo}</span>
                 <span className="text-amber-600 dark:text-amber-400">OM:{totals.pdmHariIni.om}</span>
                 <span className="text-fuchsia-600 dark:text-fuchsia-400">OS:{totals.pdmHariIni.os}</span>
@@ -1111,7 +1146,7 @@ function LhppRealisasiViewInner({
         </div>
 
         {/* Right Side Summary Table (PDM YLM & SISA YLM) */}
-        <div className="lg:col-span-6 bg-white dark:bg-neutral-900 text-neutral-900 dark:text-neutral-100 p-2.5 sm:p-3.5 rounded-xl sm:rounded-2xl border border-neutral-200 dark:border-neutral-800 shadow-xs flex flex-col justify-center relative">
+        <div className="w-full bg-white dark:bg-neutral-900 text-neutral-900 dark:text-neutral-100 p-1.5 rounded-xl border border-neutral-200 dark:border-neutral-800 shadow-xs flex flex-col justify-center relative">
           <GridSelectionToolbar
             selection={ylmSelection}
             isMenuOpen={isYlmMenuOpen}
@@ -1141,31 +1176,31 @@ function LhppRealisasiViewInner({
             />
           )}
           <div data-grid-container="true" className="overflow-x-auto rounded-lg sm:rounded-xl border border-neutral-200 dark:border-neutral-800 shadow-2xs">
-            <table className="w-max min-w-full text-center text-[11px] font-mono border-collapse select-none whitespace-nowrap">
+            <table className="w-full text-center text-[11px] font-mono border-collapse select-none whitespace-nowrap">
               <thead>
                 <tr className="bg-neutral-100 dark:bg-neutral-800 text-neutral-800 dark:text-neutral-200 font-bold text-[10px] uppercase border-b border-neutral-200 dark:border-neutral-800">
-                  <th className="p-2 border-r border-neutral-200 dark:border-neutral-800 bg-neutral-100 dark:bg-neutral-800 text-neutral-700 dark:text-neutral-300 text-left px-3">TGL</th>
-                  <th className="p-2 border-r border-neutral-200 dark:border-neutral-800 text-center font-bold text-xs text-cyan-700 dark:text-cyan-300" colSpan={2}>
+                  <th className="py-1 px-2 border-r border-neutral-200 dark:border-neutral-800 bg-neutral-100 dark:bg-neutral-800 text-neutral-700 dark:text-neutral-300 text-left">TGL</th>
+                  <th className="py-1 px-1 border-r border-neutral-200 dark:border-neutral-800 text-center font-bold text-xs text-cyan-700 dark:text-cyan-300" colSpan={2}>
                     {selectedDay}
                   </th>
-                  <th className="min-w-[72px] p-2 border-r border-neutral-200 dark:border-neutral-800 text-red-600 dark:text-red-400 font-bold">YO</th>
-                  <th className="min-w-[72px] p-2 border-r border-neutral-200 dark:border-neutral-800 text-amber-500 dark:text-amber-400 font-bold">OM</th>
-                  <th className="min-w-[72px] p-2 border-r border-neutral-200 dark:border-neutral-800 text-pink-600 dark:text-pink-400 font-bold">OS</th>
-                  <th className="min-w-[72px] p-2 border-r border-neutral-200 dark:border-neutral-800 text-blue-600 dark:text-blue-400 font-bold">YT</th>
-                  <th className="min-w-[88px] p-2 text-emerald-800 dark:text-emerald-300 font-bold">TOTAL</th>
+                  <th className="min-w-[52px] py-1 px-1 border-r border-neutral-200 dark:border-neutral-800 text-red-600 dark:text-red-400 font-bold">YO</th>
+                  <th className="min-w-[52px] py-1 px-1 border-r border-neutral-200 dark:border-neutral-800 text-amber-500 dark:text-amber-400 font-bold">OM</th>
+                  <th className="min-w-[52px] py-1 px-1 border-r border-neutral-200 dark:border-neutral-800 text-pink-600 dark:text-pink-400 font-bold">OS</th>
+                  <th className="min-w-[52px] py-1 px-1 border-r border-neutral-200 dark:border-neutral-800 text-blue-600 dark:text-blue-400 font-bold">YT</th>
+                  <th className="min-w-[60px] py-1 px-1 text-emerald-800 dark:text-emerald-300 font-bold">TOTAL</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-neutral-200 dark:divide-neutral-800 font-bold bg-white dark:bg-neutral-900 text-neutral-900 dark:text-neutral-100">
                 {/* PDM YLM Row (r=0, bisa diedit) */}
                 <tr className="bg-white dark:bg-neutral-900 text-neutral-900 dark:text-neutral-100">
-                  <td className="p-2 font-bold text-left bg-white dark:bg-neutral-900 text-neutral-900 dark:text-neutral-100 px-3 border-r border-neutral-200 dark:border-neutral-800" colSpan={3}>
+                  <td className="py-1.5 font-bold text-left bg-white dark:bg-neutral-900 text-neutral-900 dark:text-neutral-100 px-2 border-r border-neutral-200 dark:border-neutral-800" colSpan={3}>
                     PDM YLM
                   </td>
                   {ylmFields.map((field, c) => (
                     <td
                       key={field}
                       {...getYlmCellProps(0, c)}
-                      className={`p-2 font-bold bg-white dark:bg-neutral-900 text-neutral-900 dark:text-neutral-100 border-r border-neutral-200 dark:border-neutral-800 ${getYlmCellProps(0, c).className}`}
+                      className={`py-1.5 px-1 font-bold bg-white dark:bg-neutral-900 text-neutral-900 dark:text-neutral-100 border-r border-neutral-200 dark:border-neutral-800 ${getYlmCellProps(0, c).className}`}
                     >
                       {summary.pdmYlm[field]}
                       {renderYlmSelectionHandle(0, c)}
@@ -1173,7 +1208,7 @@ function LhppRealisasiViewInner({
                   ))}
                   <td
                     {...getYlmCellProps(0, 4)}
-                    className={`p-2 font-bold bg-white dark:bg-neutral-900 text-neutral-900 dark:text-neutral-100 ${getYlmCellProps(0, 4).className}`}
+                    className={`py-1.5 px-1 font-bold bg-white dark:bg-neutral-900 text-neutral-900 dark:text-neutral-100 ${getYlmCellProps(0, 4).className}`}
                   >
                     {totalPdmYlm}
                     {renderYlmSelectionHandle(0, 4)}
@@ -1182,14 +1217,14 @@ function LhppRealisasiViewInner({
 
                 {/* SISA YLM Row (r=1, hasil hitung / read-only) */}
                 <tr className="bg-neutral-50 dark:bg-neutral-800 text-neutral-900 dark:text-neutral-100 font-bold">
-                  <td className="p-2 text-left bg-neutral-100 dark:bg-neutral-800 text-neutral-900 dark:text-neutral-100 px-3 border-r border-neutral-200 dark:border-neutral-800" colSpan={3}>
+                  <td className="py-1.5 text-left bg-neutral-100 dark:bg-neutral-800 text-neutral-900 dark:text-neutral-100 px-2 border-r border-neutral-200 dark:border-neutral-800" colSpan={3}>
                     SISA YLM
                   </td>
                   {ylmFields.map((field, c) => (
                     <td
                       key={field}
                       {...getYlmCellProps(1, c)}
-                      className={`p-2 bg-neutral-100 dark:bg-neutral-800 border-r border-neutral-200 dark:border-neutral-800 ${sisaYlm[field] < 0 ? "text-rose-600 dark:text-rose-400 font-bold" : "text-neutral-900 dark:text-white"} ${getYlmCellProps(1, c).className}`}
+                      className={`py-1.5 px-1 bg-neutral-100 dark:bg-neutral-800 border-r border-neutral-200 dark:border-neutral-800 ${sisaYlm[field] < 0 ? "text-rose-600 dark:text-rose-400 font-bold" : "text-neutral-900 dark:text-white"} ${getYlmCellProps(1, c).className}`}
                     >
                       {sisaYlm[field]}
                       {renderYlmSelectionHandle(1, c)}
@@ -1197,7 +1232,7 @@ function LhppRealisasiViewInner({
                   ))}
                   <td
                     {...getYlmCellProps(1, 4)}
-                    className={`p-2 bg-neutral-100 dark:bg-neutral-800 font-bold ${sisaYlm.total < 0 ? "text-rose-600 dark:text-rose-400" : "text-neutral-900 dark:text-white"} ${getYlmCellProps(1, 4).className}`}
+                    className={`py-1.5 px-1 bg-neutral-100 dark:bg-neutral-800 font-bold ${sisaYlm.total < 0 ? "text-rose-600 dark:text-rose-400" : "text-neutral-900 dark:text-white"} ${getYlmCellProps(1, 4).className}`}
                   >
                     {sisaYlm.total}
                     {renderYlmSelectionHandle(1, 4)}

@@ -407,12 +407,12 @@ export function BkDashboardBento(props: BkDashboardBentoProps) {
       {/* BARIS PROFIL & KONDISI KERJA HARI INI */}
       <div className="@container w-full min-w-0">
       <div className="grid grid-cols-1 @2xl:grid-cols-12 gap-4 items-stretch">
-        <div className="@2xl:col-span-12 @4xl:col-span-5 @6xl:col-span-4 flex flex-col gap-3">
+        <div className="@2xl:col-span-12 @4xl:col-span-5 @7xl:col-span-4 flex flex-col gap-3">
           <div className="flex-1 flex flex-col [&>*]:flex-1">{bioNode}</div>
           {bioEditNode}
         </div>
 
-        <div className="@2xl:col-span-12 @4xl:col-span-7 @6xl:col-span-8 flex flex-col gap-3">
+        <div className="@2xl:col-span-12 @4xl:col-span-7 @7xl:col-span-8 flex flex-col gap-3">
           {seragamNode}
         </div>
       </div>
@@ -422,10 +422,10 @@ export function BkDashboardBento(props: BkDashboardBentoProps) {
       <div className="@container w-full min-w-0">
       <div className="grid grid-cols-1 @2xl:grid-cols-12 gap-4 items-stretch">
         {/* ZONA KIRI: HERO RINGKASAN CRIMSON + PERKIRAAN PENDAPATAN */}
-        <div className="contents @6xl:flex @6xl:flex-col @6xl:gap-4 @6xl:col-span-3 @6xl:row-span-2 @6xl:min-w-0">
+        <div className="contents @7xl:flex @7xl:flex-col @7xl:gap-4 @7xl:col-span-3 @7xl:row-span-2 @7xl:min-w-0">
           {/* Kartu 1: Hero Crimson BK */}
           <div
-            className="w-full min-w-0 rounded-2xl p-4 sm:p-5 text-white flex flex-col gap-4 border border-[#7f1d1d]/50 shadow-sm @2xl:col-span-12 @4xl:col-span-6 @2xl:order-1 @6xl:col-span-1 @6xl:order-none"
+            className="w-full min-w-0 rounded-2xl p-4 sm:p-5 text-white flex flex-col gap-4 border border-[#7f1d1d]/50 shadow-sm @2xl:col-span-12 @4xl:col-span-6 @2xl:order-1 @7xl:col-span-1 @7xl:order-none"
             style={{
               background: "linear-gradient(145deg, #991B1B 0%, #B91C1C 62%, #7F1D1D 100%)",
             }}
@@ -468,14 +468,14 @@ export function BkDashboardBento(props: BkDashboardBentoProps) {
                 <span className="text-[13px] text-white/80 block">
                   {hasReal ? "Rata2 Realisasi/Hr" : "Rata2 BK/Hr"}
                 </span>
-                <span className="text-base sm:text-lg font-bold tabular-nums text-white mt-0.5 block whitespace-nowrap">
+                <span className="text-base sm:text-lg font-bold tabular-nums text-white mt-0.5 block break-words">
                   {activeAvg > 0 ? f1(activeAvg) : "–"}
                   {activeAvg > 0 && <span className="text-[13px] font-medium text-white/80 ml-1">btl</span>}
                 </span>
               </div>
               <div>
                 <span className="text-[13px] text-white/80 block">BB (Kembali)</span>
-                <span className="text-base sm:text-lg font-bold tabular-nums text-white mt-0.5 block whitespace-nowrap">
+                <span className="text-base sm:text-lg font-bold tabular-nums text-white mt-0.5 block break-words">
                   {hasReal ? fmt(bbTot) : "–"}
                   {hasReal && (
                     <span className="text-[13px] font-semibold text-[#fde68a] ml-1.5">
@@ -538,7 +538,7 @@ export function BkDashboardBento(props: BkDashboardBentoProps) {
           </div>
 
           {/* Kartu: vs Target, vs Bulan Lalu, vs Tahun Lalu (tepat di bawah Ringkasan Bulan Ini) */}
-          <div className={`${bkCardCls} w-full min-w-0 flex flex-col gap-3 p-4 sm:p-5 @2xl:col-span-12 @4xl:col-span-6 @2xl:order-2 @6xl:col-span-1 @6xl:order-none`}>
+          <div className={`${bkCardCls} w-full min-w-0 flex flex-col gap-3 p-4 sm:p-5 @2xl:col-span-12 @4xl:col-span-6 @2xl:order-2 @7xl:col-span-1 @7xl:order-none`}>
             <div className="flex items-center justify-between gap-2 pb-2 border-b border-[#f1f5f9]">
               <h3 className="text-[15px] font-bold text-[#0f172a]">Capaian &amp; Target</h3>
               <span className="text-[13px] font-semibold text-[#b91c1c] whitespace-nowrap">
@@ -599,8 +599,8 @@ export function BkDashboardBento(props: BkDashboardBentoProps) {
                 return (
                   <div key={c.label} className="space-y-1">
                     <div className="flex flex-wrap items-center justify-between gap-x-2 gap-y-0.5 text-[13px]">
-                      <span className="font-semibold text-[#334155] whitespace-nowrap">{c.label}</span>
-                      <span className="tabular-nums flex items-center gap-2 whitespace-nowrap shrink-0">
+                      <span className="font-semibold text-[#334155] min-w-0">{c.label}</span>
+                      <span className="tabular-nums flex items-center gap-2 whitespace-nowrap">
                         <span className="text-[13px] text-[#64748b]">{c.sub}</span>
                         <span className={`font-bold ${textCls}`}>
                           {val !== null ? `${f1(val)}%` : "–"}
@@ -620,7 +620,7 @@ export function BkDashboardBento(props: BkDashboardBentoProps) {
           </div>
 
           {/* Kartu 2: Perkiraan Pendapatan */}
-          <div className={`${bkCardCls} w-full min-w-0 flex-1 flex flex-col justify-between gap-3 p-4 sm:p-5 @2xl:col-span-12 @4xl:col-span-6 @2xl:order-4 @6xl:col-span-1 @6xl:order-none`}>
+          <div className={`${bkCardCls} w-full min-w-0 flex-1 flex flex-col justify-between gap-3 p-4 sm:p-5 @2xl:col-span-12 @4xl:col-span-6 @2xl:order-4 @7xl:col-span-1 @7xl:order-none`}>
             <div className="flex items-center justify-between gap-2 pb-2 border-b border-[#f1f5f9]">
               <h3 className="text-[15px] font-bold text-[#0f172a]">Perkiraan Pendapatan</h3>
               <span className="text-[13px] font-semibold tabular-nums text-[#64748b]">
@@ -631,17 +631,17 @@ export function BkDashboardBento(props: BkDashboardBentoProps) {
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 my-auto">
               <div className="rounded-xl bg-[#ecfdf5] border border-[#a7f3d0] px-3 py-2.5 min-w-0">
                 <div className="text-[13px] font-semibold text-[#064e3b]">Kompensasi Bersih</div>
-                <div className="text-[15px] sm:text-base font-extrabold tabular-nums text-[#065f46] mt-0.5 truncate">
+                <div className="text-[15px] sm:text-base font-extrabold tabular-nums text-[#065f46] mt-0.5 break-words">
                   {rp(komp.net)}
                 </div>
-                <div className="text-[13px] text-[#047857] mt-0.5 truncate">Kotor {rp(komp.bruto)}</div>
+                <div className="text-[13px] text-[#047857] mt-0.5 break-words">Kotor {rp(komp.bruto)}</div>
               </div>
               <div className="rounded-xl bg-[#fef2f2] border border-[#fecaca] px-3 py-2.5 min-w-0">
                 <div className="text-[13px] font-semibold text-[#7f1d1d]">Laba Harian</div>
-                <div className="text-[15px] sm:text-base font-extrabold tabular-nums text-[#991b1b] mt-0.5 truncate">
+                <div className="text-[15px] sm:text-base font-extrabold tabular-nums text-[#991b1b] mt-0.5 break-words">
                   {rp(komp.lbt)}
                 </div>
-                <div className="text-[13px] text-[#b91c1c] mt-0.5 truncate">
+                <div className="text-[13px] text-[#b91c1c] mt-0.5 break-words">
                   {fmt(komp.nonTokoBtl)} btl non-toko
                 </div>
               </div>
@@ -655,9 +655,9 @@ export function BkDashboardBento(props: BkDashboardBentoProps) {
         </div>
 
         {/* ZONA TENGAH: TREN PENJUALAN HARIAN + KUNJUNGAN RUMAH */}
-        <div className="contents @6xl:flex @6xl:flex-col @6xl:gap-4 @6xl:col-span-6 @6xl:col-start-4 @6xl:row-start-1 @6xl:row-span-2 @6xl:min-w-0">
+        <div className="contents @7xl:flex @7xl:flex-col @7xl:gap-4 @7xl:col-span-6 @7xl:col-start-4 @7xl:row-start-1 @7xl:row-span-2 @7xl:min-w-0">
           {/* Card 3: Tren Penjualan Harian */}
-          <div className={`${bkCardCls} w-full min-w-0 p-4 sm:p-5 flex flex-col justify-start gap-3 @2xl:col-span-12 @2xl:order-3 @6xl:col-span-1 @6xl:order-none`}>
+          <div className={`${bkCardCls} w-full min-w-0 p-4 sm:p-5 flex flex-col justify-start gap-3 @2xl:col-span-12 @2xl:order-3 @7xl:col-span-1 @7xl:order-none`}>
             <div className="flex flex-wrap items-center justify-between gap-2 pb-2.5 border-b border-[#f1f5f9]">
               <div className="min-w-0">
                 <h3 className="text-[15px] font-bold text-[#0f172a]">Tren Penjualan Harian</h3>
@@ -823,7 +823,7 @@ export function BkDashboardBento(props: BkDashboardBentoProps) {
           </div>
 
           {/* Card 4: Kunjungan Rumah */}
-          <div className={`${bkCardCls} w-full min-w-0 flex-1 p-4 sm:p-5 flex flex-col justify-start gap-3 @2xl:col-span-12 @4xl:col-span-6 @2xl:order-5 @6xl:col-span-1 @6xl:order-none`}>
+          <div className={`${bkCardCls} w-full min-w-0 flex-1 p-4 sm:p-5 flex flex-col justify-start gap-3 @2xl:col-span-12 @4xl:col-span-6 @2xl:order-5 @7xl:col-span-1 @7xl:order-none`}>
             <div className="flex items-center justify-between gap-2 pb-2 border-b border-[#f1f5f9]">
               <h3 className="text-[15px] font-bold text-[#0f172a]">Kunjungan Rumah</h3>
               <span className="text-[13px] font-bold tabular-nums text-[#047857] whitespace-nowrap">
@@ -878,9 +878,9 @@ export function BkDashboardBento(props: BkDashboardBentoProps) {
         </div>
 
         {/* ZONA KANAN: PENJUALAN PER POTENSI + PENJUALAN PER VARIAN */}
-        <div className="contents @6xl:flex @6xl:flex-col @6xl:gap-4 @6xl:col-span-3 @6xl:col-start-10 @6xl:row-start-1 @6xl:row-span-2 @6xl:min-w-0">
+        <div className="contents @7xl:flex @7xl:flex-col @7xl:gap-4 @7xl:col-span-3 @7xl:col-start-10 @7xl:row-start-1 @7xl:row-span-2 @7xl:min-w-0">
           {/* Card 5: Penjualan per Potensi */}
-          <div className={`${bkCardCls} w-full min-w-0 p-4 sm:p-5 flex flex-col justify-between gap-3 @2xl:col-span-12 @4xl:col-span-6 @2xl:order-6 @6xl:col-span-1 @6xl:flex-1 @6xl:order-none`}>
+          <div className={`${bkCardCls} w-full min-w-0 p-4 sm:p-5 flex flex-col justify-between gap-3 @2xl:col-span-12 @4xl:col-span-6 @2xl:order-6 @7xl:col-span-1 @7xl:flex-1 @7xl:order-none`}>
             <div className="flex items-center justify-between gap-2 pb-2 border-b border-[#f1f5f9]">
               <h3 className="text-[15px] font-bold text-[#0f172a]">Penjualan per Potensi</h3>
               <div className="inline-flex items-center gap-0.5 bg-[#f1f5f9] p-0.5 rounded-lg text-[13px] font-semibold">
@@ -978,7 +978,7 @@ export function BkDashboardBento(props: BkDashboardBentoProps) {
           </div>
 
           {/* Card 6: Penjualan per Varian */}
-          <div className={`${bkCardCls} w-full min-w-0 p-4 sm:p-5 flex flex-col justify-between gap-3 @2xl:col-span-12 @4xl:col-span-6 @2xl:order-7 @6xl:col-span-1 @6xl:flex-1 @6xl:order-none`}>
+          <div className={`${bkCardCls} w-full min-w-0 p-4 sm:p-5 flex flex-col justify-between gap-3 @2xl:col-span-12 @4xl:col-span-6 @2xl:order-7 @7xl:col-span-1 @7xl:flex-1 @7xl:order-none`}>
             <div className="flex items-center justify-between gap-2 pb-2 border-b border-[#f1f5f9]">
               <h3 className="text-[15px] font-bold text-[#0f172a]">Penjualan per Varian</h3>
               <span className="text-[13px] font-semibold tabular-nums text-[#64748b]">
@@ -1049,7 +1049,7 @@ export function BkDashboardBento(props: BkDashboardBentoProps) {
         </div>
 
         {/* BARIS BAWAH: EVALUASI HARIAN & MINGGUAN */}
-        <div className="@2xl:col-span-12 @2xl:order-last @6xl:order-none grid grid-cols-1 @4xl:grid-cols-12 gap-4 items-stretch">
+        <div className="@2xl:col-span-12 @2xl:order-last @7xl:order-none grid grid-cols-1 @4xl:grid-cols-12 gap-4 items-stretch">
           {/* EVALUASI HARIAN */}
           <div className={`${bkCardCls} min-w-0 @4xl:col-span-6 p-4 sm:p-5 space-y-3`}>
             <div className="flex items-center justify-between gap-2 pb-2.5 border-b border-[#f1f5f9]">

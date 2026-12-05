@@ -29,6 +29,10 @@ interface BreakdownGridRowProps {
   visibleDays?: number[];
   // Tampilkan kolom Akm Mingguan (jumlah rentang tanggal di atas) sebelum akumulasi bulanan
   showWeekAkm?: boolean;
+  // Mode ringkas (Realisasi): tiap tanggal hanya 2 kolom baca-saja: (YO+OM+OS) dan YT
+  collapsed?: boolean;
+  // Tambah kolom Total baca-saja di tiap tanggal (saat varian dibuka)
+  showDayTotal?: boolean;
   yl: any;
   rIdx: number;
   activeGridMap: any;
@@ -69,6 +73,8 @@ function BreakdownGridRowInner({
   rangeEnd,
   visibleDays,
   showWeekAkm = false,
+  collapsed = false,
+  showDayTotal = false,
 }: BreakdownGridRowProps) {
   const area = String(yl.area).substring(0, 3);
   const displayName = String(yl?.nama || "")
@@ -139,7 +145,16 @@ function BreakdownGridRowInner({
         const dayTotal = (dData.yo || 0) + (dData.om || 0) + (dData.os || 0) + (dData.yt || 0);
         const isUnderTarget = dayTotal > 0 && dayTotal < 400;
 
-        return items.map((item, itemIdx) => {
+        if (collapsed) {
+          const s3 = (Number(dData.yo) || 0) + (Number(dData.om) || 0) + (Number(dData.os) || 0);
+          const vYt = Number(dData.yt) || 0;
+          return [
+            <td key={`${area}-${day}-s3`} className={`bd-td bd-td-sum select-text cursor-text ${s3 ? "" : "bd-td-zero"} ${isUnderTarget ? "bd-td-warn" : ""}`}>{nf(s3)}</td>,
+            <td key={`${area}-${day}-yt`} className={`bd-td bd-td-sum select-text cursor-text ${vYt ? "" : "bd-td-zero"} ${isUnderTarget ? "bd-td-warn" : ""}`}>{nf(vYt)}</td>,
+          ];
+        }
+
+        const cells = items.map((item, itemIdx) => {
           const cIdx = (day - 1) * 4 + itemIdx;
           const cellProps = getCellProps ? getCellProps(rIdx, cIdx) : {};
           const val = dData[item] || 0;
@@ -157,6 +172,12 @@ function BreakdownGridRowInner({
             </td>
           );
         });
+        if (showDayTotal) {
+          cells.push(
+            <td key={`${area}-${day}-tot`} className={`bd-td bd-td-total select-text cursor-text ${dayTotal ? "" : "bd-td-zero"}`}>{nf(dayTotal)}</td>
+          );
+        }
+        return cells;
       })}
 
       {/* Akm Mingguan (jumlah tanggal pada minggu terpilih) */}

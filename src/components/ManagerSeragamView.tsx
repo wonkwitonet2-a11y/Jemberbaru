@@ -122,14 +122,7 @@ export default function ManagerSeragamView() {
   if (loading) return <div className="p-8 text-center text-neutral-500 dark:text-neutral-400">Memuat data...</div>;
 
   return (
-    <div className="p-4 sm:p-8 w-full max-w-none mx-auto pb-32">
-      <div className="flex items-center gap-3 mb-6">
-        <h1 className="font-bold text-2xl text-neutral-800 dark:text-neutral-100 flex items-center gap-2">
-          <MenuTitleIcon id="seragam" className="w-6 h-6 text-brand-600 dark:text-brand-400" />
-          Jadwal Seragam
-        </h1>
-      </div>
-
+    <div className="p-2 sm:p-4 w-full max-w-none mx-auto pb-32">
       <div className="flex bg-neutral-200/50 dark:bg-neutral-800 p-1 rounded-xl mb-6">
         <button
           onClick={() => setSettingTab("karyawan")}

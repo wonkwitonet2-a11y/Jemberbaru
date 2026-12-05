@@ -604,14 +604,14 @@ function ManagerDashboardTabInner({
               <div className="grid grid-cols-2 gap-3 pt-3 border-t border-white/15">
                 <div>
                   <span className="text-[11px] text-white/70 block">Rata-Rata Tim</span>
-                  <span className="text-base sm:text-lg font-bold font-mono tabular-nums text-white mt-0.5 block whitespace-nowrap">
+                  <span className="text-base sm:text-lg font-bold font-mono tabular-nums text-white mt-0.5 block break-words">
                     {Math.trunc(dashboardData?.rataHarian || 0).toLocaleString("id-ID")}
                     <span className="text-[11px] font-medium text-white/70 ml-1">btl/hr</span>
                   </span>
                 </div>
                 <div>
                   <span className="text-[11px] text-white/70 block">Sales / YL / Hr</span>
-                  <span className="text-base sm:text-lg font-bold font-mono tabular-nums text-white mt-0.5 block whitespace-nowrap">
+                  <span className="text-base sm:text-lg font-bold font-mono tabular-nums text-white mt-0.5 block break-words">
                     {Math.trunc(dashboardData?.salesPerYl || 0).toLocaleString("id-ID")}
                     <span className="text-[11px] font-medium text-white/70 ml-1">btl</span>
                   </span>
@@ -670,9 +670,9 @@ function ManagerDashboardTabInner({
                     : "bg-rose-600 dark:bg-rose-400";
                 return (
                   <div key={c.label} className="space-y-1">
-                    <div className="flex items-center justify-between text-xs gap-2">
-                      <span className="font-semibold text-neutral-700 dark:text-neutral-200 whitespace-nowrap">{c.label}</span>
-                      <span className="font-mono tabular-nums flex items-center gap-2 whitespace-nowrap shrink-0">
+                    <div className="flex flex-wrap items-center justify-between text-xs gap-x-2 gap-y-0.5">
+                      <span className="font-semibold text-neutral-700 dark:text-neutral-200 min-w-0">{c.label}</span>
+                      <span className="font-mono tabular-nums flex items-center gap-2 whitespace-nowrap">
                         <span className="text-[11px] text-neutral-500 dark:text-neutral-400">{c.diff}</span>
                         <span className={`font-bold ${vsPctColorClass(c.pct)}`}>{c.pct}%</span>
                       </span>
@@ -986,7 +986,7 @@ function ManagerDashboardTabInner({
                             <td className={`text-center font-mono tabular-nums whitespace-nowrap ${isFullscreen ? "px-1.5 py-1 text-xs" : "px-3 py-2.5"}`}>
                               {rankLabel}
                             </td>
-                            <td className={`truncate font-bold max-w-[130px] sm:max-w-[180px] ${isFullscreen ? "px-1.5 py-1 text-xs" : "px-3 py-2.5"}`}>
+                            <td className={`truncate font-bold max-w-[130px] sm:max-w-[180px] md:max-w-[240px] ${isFullscreen ? "px-1.5 py-1 text-xs" : "px-3 py-2.5"}`}>
                               {y.nama}
                             </td>
                             <td className={`text-right ${style.accent.akm} font-bold font-mono tabular-nums whitespace-nowrap ${isFullscreen ? "px-1.5 py-1 text-xs" : "px-3 py-2.5"}`}>
@@ -1104,14 +1104,14 @@ function ManagerDashboardTabInner({
           onDoubleClick={(e) => handleCardDoubleClick(0, e)}
           onTouchStart={handleCardTouchStart}
           onTouchEnd={(e) => handleCardTouchEnd(0, e)}
-          className="@2xl:col-span-12 @4xl:col-span-5 @6xl:col-span-3 @6xl:row-span-2 flex rounded-2xl cursor-pointer select-none min-w-0"
+          className="@2xl:col-span-12 @4xl:col-span-5 @7xl:col-span-3 @7xl:row-span-2 flex rounded-2xl cursor-pointer select-none min-w-0"
           title="Ketuk 2x untuk Layar Penuh"
         >
           {renderCardContent(0)}
         </div>
 
         {/* TENGAH: Tren Penjualan Harian (atas) + Kurva Perbandingan (bawah) */}
-        <div className="@2xl:col-span-12 @4xl:col-span-7 @6xl:col-span-6 @6xl:col-start-4 @6xl:row-start-1 @6xl:row-span-2 flex flex-col gap-4 min-w-0">
+        <div className="@2xl:col-span-12 @4xl:col-span-7 @7xl:col-span-6 @7xl:col-start-4 @7xl:row-start-1 @7xl:row-span-2 flex flex-col gap-4 min-w-0">
           <div
             onDoubleClick={(e) => handleCardDoubleClick(1, e)}
             onTouchStart={handleCardTouchStart}
@@ -1134,7 +1134,7 @@ function ManagerDashboardTabInner({
         </div>
 
         {/* KANAN: Radar Potensi Sektor + Donut Komposisi Produk */}
-        <div className="@2xl:col-span-12 @6xl:col-span-3 @6xl:col-start-10 @6xl:row-start-1 @6xl:row-span-2 grid grid-cols-1 @2xl:grid-cols-2 @6xl:grid-cols-1 @6xl:flex @6xl:flex-col gap-4 min-w-0">
+        <div className="@2xl:col-span-12 @7xl:col-span-3 @7xl:col-start-10 @7xl:row-start-1 @7xl:row-span-2 grid grid-cols-1 @2xl:grid-cols-2 @7xl:grid-cols-1 @7xl:flex @7xl:flex-col gap-4 min-w-0">
           <div
             onDoubleClick={(e) => handleCardDoubleClick(4, e)}
             onTouchStart={handleCardTouchStart}

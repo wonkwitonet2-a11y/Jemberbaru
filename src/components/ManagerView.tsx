@@ -9,6 +9,7 @@ import { downloadBlob } from "../utils/fileDownloader";
 import { Sparkles, CheckCircle, Pin, ArrowLeft } from "lucide-react";
 import { NumberInput } from "./NumberInput";
 import { SetoranHargaCard } from "./SetoranHargaCard";
+import { PengaturanHub, PENGATURAN_ITEMS, type PengaturanItemId } from "./PengaturanHub";
 import { KompensasiSettingsCard } from "./KompensasiSettingsCard";
 import { DEFAULT_COMP_CONFIG, normalizeCompConfig, calcCompensation } from "../lib/compensation";
 import { BreakdownGridRow, getWeekRanges } from "./BreakdownGridRow";
@@ -50,6 +51,7 @@ const TAB_LABELS: Record<string, string> = {
   kontes: "Kontes YL",
   presentasi: "Slide Presentasi",
   setting: "Pengaturan & Cloud Supabase",
+  pengaturan: "Pengaturan",
   tautan: "Tautan Resmi Yakult",
   archive: "Arsip Tahunan",
   grafik: "Grafik Tren Penjualan"
@@ -284,14 +286,32 @@ export function ManagerView({
   onToggleTheme,
   managerPin
 }: ManagerViewProps) {
-  const [activeTab, setActiveTab] = useState<"dashboard" | "grafik" | "input_realisasi" | "lhpp_realisasi" | "breakdown" | "target_kompensasi" | "evaluasi" | "plg_pjl" | "sesi_kerja" | "lady" | "seragam" | "product_knowledge" | "kontes" | "presentasi" | "setting" | "tautan" | "archive" | "ai_chat">("dashboard");
+  const [activeTab, setActiveTab] = useState<"dashboard" | "grafik" | "input_realisasi" | "lhpp_realisasi" | "breakdown" | "target_kompensasi" | "evaluasi" | "plg_pjl" | "sesi_kerja" | "lady" | "seragam" | "product_knowledge" | "kontes" | "presentasi" | "setting" | "tautan" | "archive" | "ai_chat" | "pengaturan">("dashboard");
+  // Sub-menu di dalam hub Pengaturan (null = tidak lewat hub, tab tampil utuh seperti biasa)
+  const [pengSub, setPengSub] = useState<PengaturanItemId | null>(null);
+  const showPengPart = (part: string) => !pengSub || pengSub === part;
+  const [bdayClosed, setBdayClosed] = useState<boolean>(false);
   useTabHistory(activeTab, (tab) => {
     if (tab === "ai_chat") {
       window.dispatchEvent(new CustomEvent("open-ai-chat"));
     } else {
+      setPengSub(null);
       setActiveTab(tab as any);
     }
   }, "dashboard", "manager");
+  const openPengaturanSub = (id: PengaturanItemId) => {
+    const map: Partial<Record<PengaturanItemId, string>> = {
+      target: "target_kompensasi", kompensasi: "target_kompensasi", jadwal_kunjungan: "target_kompensasi",
+      jadwal_seragam: "seragam", kontes: "kontes", sesi_kerja: "sesi_kerja", profil_yl: "lady",
+      rekap: "plg_pjl", arsip: "archive", presentasi: "presentasi", umum: "setting",
+    };
+    if (id === "tanya_ai") { window.dispatchEvent(new CustomEvent("open-ai-chat")); return; }
+    setPengSub(id);
+    setActiveTab((map[id] || "pengaturan") as any);
+    // Sub-menu tanpa tab sendiri (Konvensi): catat riwayat agar tombol Back Android kembali ke hub
+    if (!map[id]) window.history.pushState({ tab: "pengaturan", scope: "manager" }, "");
+    scrollManagerContentToTop();
+  };
 
   // Sidebar & Drawer states (Desktop collapsible + Mobile bottom drawer)
   const [sidebarCollapsed, setSidebarCollapsed] = useState<boolean>(false);
@@ -308,6 +328,10 @@ export function ManagerView({
   const globalMonthRef = useRef(globalMonth);
   globalMonthRef.current = globalMonth;
   const [gridSubMode, setGridSubMode] = useState<"BD" | "Realisasi">("Realisasi");
+  // Realisasi: false = ringkas (YO+OM+OS | YT), true = varian dibuka (YO, OM, OS, YT, Total)
+  const [bdVarianOpen, setBdVarianOpen] = useState(false);
+  // BB harian (dari data transaksi/LHPP, bukan dari sel realisasi): { [tanggal 1..31]: total BB }
+  const [bdBbByDay, setBdBbByDay] = useState<Record<number, number>>({});
   const [localEval, setLocalEval] = useState<EvaluasiData | null>(evaluasiData);
 
   // Supabase Monthly Archive & Retrieval State
@@ -1110,13 +1134,8 @@ export function ManagerView({
   const [bdSel, setBdSel] = useState<string>("");
   const bdWeeks = useMemo(() => getWeekRanges(globalMonth), [globalMonth]);
   const bdDefaultSel = useMemo(() => {
-    const now = new Date();
-    const cur = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}`;
-    if (globalMonth === cur) {
-      const w = bdWeeks.find((x) => now.getDate() >= x.start && now.getDate() <= x.end);
-      if (w) return w.label;
-    }
-    return bdWeeks[0]?.label || "all";
+    // Tampilan awal = Bulan Utuh
+    return "all";
   }, [globalMonth, bdWeeks]);
   const bdSelEff = bdSel === "all" || bdWeeks.some((w) => w.label === bdSel) ? bdSel : bdDefaultSel;
   const bdIsWeek = bdSelEff !== "all";
@@ -1932,6 +1951,92 @@ export function ManagerView({
     });
     return hasil.length > 0 ? hasil : bdDays;
   }, [ylList, bdJadwalMap, globalMonth, bdDays, realizedDaysInfo, activeGridMap, gridSubMode]);
+
+  // Lebar kolom per tanggal: BD = 4 varian; Realisasi ringkas = 2 kolom; Realisasi dibuka = 4 varian + Total
+  const bdCollapsed = gridSubMode === "Realisasi" && !bdVarianOpen;
+  const bdDayTotalOn = gridSubMode === "Realisasi" && bdVarianOpen;
+  const bdDaySpan = gridSubMode !== "Realisasi" ? 4 : bdVarianOpen ? 5 : 2;
+
+  // Ambil BB harian dari data transaksi (BB tersimpan di transaksi/LHPP, bukan di sel realisasi)
+  useEffect(() => {
+    if (activeTab !== "breakdown" || !globalMonth) return;
+    let cancelled = false;
+    const t = setTimeout(async () => {
+      try {
+        const res = await fetch(`/api/getPlgPjlData?month=${encodeURIComponent(globalMonth)}`);
+        if (!res.ok) return;
+        const json = await res.json();
+        if (!json || !json.ok || cancelled) return;
+        const map: Record<number, number> = {};
+        (json.transactions || []).forEach((tx: any) => {
+          const tgl = String(tx?.tanggal || "");
+          if (!tgl.startsWith(globalMonth)) return;
+          const d = parseInt(tgl.slice(8, 10), 10);
+          if (!d) return;
+          map[d] = (map[d] || 0) + (Number(tx.bb_yo) || 0) + (Number(tx.bb_om) || 0) + (Number(tx.bb_os) || 0) + (Number(tx.bb_yt) || 0);
+        });
+        setBdBbByDay(map);
+      } catch {
+        /* abaikan: BB jatuh ke data realisasi bila ada */
+      }
+    }, 500);
+    return () => { cancelled = true; clearTimeout(t); };
+  }, [activeTab, globalMonth, activeBreakdownRealisasiMap]);
+
+  // Ringkasan per tanggal transaksi (blok di bawah tabel Realisasi).
+  // Akm = akumulasi tgl 1 s/d tanggal kolom; Rata2 dan pembanding memakai nomor tanggal kolom sebagai pembagi.
+  const bdRingkas = useMemo(() => {
+    const realMap: any = activeBreakdownRealisasiMap || {};
+    const rows = activeYLsList.filter((y: any) => y.status !== "nonaktif");
+    const nYl = rows.length;
+    const sumItem = (d: any) => (Number(d?.yo) || 0) + (Number(d?.om) || 0) + (Number(d?.os) || 0) + (Number(d?.yt) || 0);
+    let sT = 0, sBl = 0, sTl = 0;
+    rows.forEach((yl: any) => {
+      const t = activeTargetYLMap?.[yl.area] || {};
+      sT += Number(t.target) || 0; sBl += Number(t.bln_lalu) || 0; sTl += Number(t.thn_lalu) || 0;
+    });
+    sT = Math.trunc(sT); sBl = Math.trunc(sBl); sTl = Math.trunc(sTl);
+    const pc = (a: number, b: number) => (b > 0 ? (a / b) * 100 : 0);
+    const out: Record<number, any> = {};
+    let akm = 0, akmBb = 0;
+    for (let d = 1; d <= 31; d++) {
+      if (!realizedDaysInfo.realizedDays.includes(d)) continue;
+      let pjlYl = 0, pjlTku = 0, bbReal = 0, absen = 0;
+      rows.forEach((yl: any) => {
+        const dd = realMap[String(yl.area).substring(0, 3)]?.days?.[String(d)];
+        const sv = sumItem(dd);
+        pjlYl += sv;
+        if (sv === 0) absen++;
+        // Penjualan TKU harian (bila tersimpan di catatan harian sebagai vTku); kosong = 0
+        pjlTku += Number(dd?.vTku) || 0;
+        bbReal += (Number(dd?.bb_yo) || 0) + (Number(dd?.bb_om) || 0) + (Number(dd?.bb_os) || 0) + (Number(dd?.bb_yt) || 0) + (Number(dd?.bb) || 0);
+      });
+      const bb = (bdBbByDay[d] || 0) > 0 ? bdBbByDay[d] : bbReal;
+      const totalHari = pjlYl + pjlTku;
+      akm += totalHari;
+      akmBb += bb;
+      const tT = sT * d, tBl = sBl * d, tTl = sTl * d;
+      const jwp = nYl * d;
+      out[d] = {
+        pjlYl, pjlTku, totalHari, akm,
+        rata2: Math.trunc(akm / d),
+        pTgt: pc(akm, tT), dTgt: akm - tT,
+        pBl: pc(akm, tBl), dBl: akm - tBl,
+        pTl: pc(akm, tTl), dTl: akm - tTl,
+        jwp,
+        sYl: jwp > 0 ? Math.trunc(akm / jwp) : 0,
+        jmlYl: nYl, absen, deliv: nYl - absen,
+        bb, akmBb,
+      };
+    }
+    return out;
+  }, [activeBreakdownRealisasiMap, activeYLsList, activeTargetYLMap, realizedDaysInfo, bdBbByDay]);
+
+  // Total BB sebulan untuk kartu ringkas (dari transaksi; jatuh ke data realisasi bila kosong)
+  const bdBbTotal = useMemo(() => {
+    const fromTx = (Object.values(bdBbByDay) as number[]).reduce((a, b) => a + b, 0);
+    return fromTx > 0 ? fromTx : 0;
+  }, [bdBbByDay]);
 
   const getTargetCellValue = useCallback((r: number, c: number) => {
     const yl = activeYLsList[r];
@@ -3634,13 +3739,14 @@ export function ManagerView({
       {/* Responsive Top Navbar */}
       <AppNavbar
         role="manager"
-        title={TAB_LABELS[activeTab] || "Dashboard"}
+        title={(pengSub && PENGATURAN_ITEMS.find((i) => i.id === pengSub)?.label) || TAB_LABELS[activeTab] || "Dashboard"}
         subtitle={`Cabang Jember 1 • ${isViewingHistoricalMonth ? `Arsip ${historicalMonthLabel || selectedMonthlyArchive}` : globalMonth}`}
         currentMenu={activeTab}
         onSelectMenu={(menu: string) => {
           if (menu === "ai_chat") {
             window.dispatchEvent(new CustomEvent("open-ai-chat"));
           } else {
+            setPengSub(null);
             setActiveTab(menu as any);
             scrollManagerContentToTop();
           }
@@ -3702,11 +3808,12 @@ export function ManagerView({
       <div className="flex-1 min-h-0 flex flex-col md:flex-row w-full max-w-[1700px] mx-auto">
         <AppSidebar
           role="manager"
-          currentMenu={activeTab}
+          currentMenu={pengSub ? "pengaturan" : activeTab}
           onSelectMenu={(menu: string) => {
             if (menu === "ai_chat") {
               window.dispatchEvent(new CustomEvent("open-ai-chat"));
             } else {
+              setPengSub(null);
               setActiveTab(menu as any);
               scrollManagerContentToTop();
             }
@@ -3720,34 +3827,29 @@ export function ManagerView({
         />
 
         {/* Main Content Area */}
-        <main ref={mainContentRef} className="order-first md:order-none flex-1 min-h-0 min-w-0 overflow-y-auto overscroll-y-contain p-3 sm:p-5 pb-4 sm:pb-5 md:overflow-visible md:pb-8">
+        <main ref={mainContentRef} className="order-first md:order-none flex-1 min-h-0 min-w-0 overflow-y-auto overscroll-y-contain p-2 sm:p-3 pb-3 sm:pb-4 md:overflow-visible md:pb-8">
         {/* Notifikasi Ulang Tahun */}
         {(() => {
           const today = new Date();
           const todayMonthDay = `${String(today.getMonth() + 1).padStart(2, '0')}-${String(today.getDate()).padStart(2, '0')}`;
           const birthdayLadies = ylList.filter((y: any) => y.tglLahir && y.tglLahir.endsWith(todayMonthDay) && y.status !== "Resign" && y.status !== "nonaktif");
           
-          if (birthdayLadies.length === 0) return null;
-          
+          if (birthdayLadies.length === 0 || bdayClosed) return null;
+
           return (
-            <div className="bg-gradient-to-r from-rose-500 to-pink-600 rounded-2xl p-3 sm:p-4 mb-4 shadow-lg text-white border border-rose-400 flex items-center justify-between animate-fade-in relative overflow-hidden">
-              <div className="absolute -right-4 -top-4 opacity-10">
-                <Sparkles className="w-24 h-24" />
-              </div>
-              <div className="flex items-center gap-3 relative z-10">
-                <div className="bg-white/20 p-2.5 rounded-full backdrop-blur-sm animate-bounce">
-                  <span className="text-xl sm:text-2xl leading-none block">🎂</span>
-                </div>
-                <div>
-                  <h3 className="text-sm sm:text-base font-bold uppercase tracking-wider text-white drop-shadow-md flex items-center gap-2">
-                    <Sparkles className="w-4 h-4 text-rose-200" />
-                    Notifikasi Ulang Tahun!
-                  </h3>
-                  <p className="text-rose-50 text-[11px] sm:text-xs font-medium mt-0.5 max-w-xl leading-snug">
-                    Hari ini adalah hari ulang tahun: <strong className="text-white font-bold text-xs sm:text-sm">{birthdayLadies.map((y:any) => cleanYlName(y.nama)).join(", ")}</strong>. Jangan lupa berikan ucapan selamat! 🎉
-                  </p>
-                </div>
-              </div>
+            <div className="bg-red-600 rounded-xl px-3 py-1.5 mb-2 text-white flex items-center gap-2 text-[11px] sm:text-xs">
+              <span className="text-base leading-none shrink-0">🎂</span>
+              <p className="flex-1 min-w-0 leading-snug">
+                Ulang tahun hari ini: <strong className="font-bold">{birthdayLadies.map((y:any) => cleanYlName(y.nama)).join(", ")}</strong>. Jangan lupa ucapan selamat!
+              </p>
+              <button
+                type="button"
+                onClick={() => setBdayClosed(true)}
+                aria-label="Tutup"
+                className="shrink-0 w-6 h-6 rounded-full bg-white/20 hover:bg-white/30 font-bold leading-none cursor-pointer"
+              >
+                ×
+              </button>
             </div>
           );
         })()}
@@ -3788,6 +3890,23 @@ export function ManagerView({
         )}
 
         {/* Tab Dashboard: Menampilkan Seluruh Grafik & Tren Penjualan Lengkap */}
+        {pengSub && (
+          <button
+            type="button"
+            onClick={() => { setPengSub(null); setActiveTab("pengaturan"); scrollManagerContentToTop(); }}
+            className="inline-flex items-center gap-1 text-xs font-bold text-brand-700 dark:text-brand-300 hover:underline cursor-pointer mb-2"
+          >
+            <ArrowLeft className="w-3.5 h-3.5" /> Pengaturan
+          </button>
+        )}
+        {activeTab === "pengaturan" && !pengSub && <PengaturanHub onOpen={openPengaturanSub} />}
+        {activeTab === "pengaturan" && pengSub === "konvensi" && (
+          <div className="bd-card p-6 text-center space-y-1">
+            <h2 className="bd-title">Konvensi</h2>
+            <p className="bd-sub">Segera hadir. Isinya menyusul.</p>
+          </div>
+        )}
+
         {(activeTab === "dashboard" || activeTab === "grafik") && (
           <React.Suspense fallback={<TabLoadingFallback />}>
             {activeTab === "dashboard" && (
@@ -3828,102 +3947,68 @@ export function ManagerView({
 
         {/* Tab Breakdown Plan & Realisasi */}
         {activeTab === "breakdown" && (
-          <div className="space-y-4">
-            {/* Header / Bulan & Mode */}
-            <div className="bd-card p-4 flex flex-col gap-4">
-              <div className="flex flex-col xl:flex-row xl:items-center justify-between gap-3">
-                <div className="flex items-center gap-3 min-w-0">
-                  <span className="bd-icon"><MenuTitleIcon id="breakdown" /></span>
-                  <div className="min-w-0">
-                    <h2 className="bd-title">Breakdown & Realisasi Harian</h2>
-                    <p className="bd-sub">Input rencana harian (BD) & realisasi harian per Yakult Lady</p>
-                  </div>
+          <div className="space-y-2 -mx-2 sm:mx-0">
+            {/* Kontrol ringkas: mode, periode (dropdown), pembagi, simpan */}
+            <div className="bd-card p-2 flex flex-col gap-2">
+              <div className="flex items-center gap-2 flex-wrap">
+                <div className="bd-seg" role="tablist">
+                  <button role="tab" data-active={gridSubMode === "Realisasi"} onClick={() => setGridSubMode("Realisasi")}>Realisasi</button>
+                  <button role="tab" data-active={gridSubMode === "BD"} onClick={() => setGridSubMode("BD")}>Breakdown</button>
                 </div>
 
-                <div className="flex items-center gap-2.5 flex-wrap">
-                  <label className="bd-field">
-                    <span className="bd-label">Bulan</span>
-                    <input
-                      type="month"
-                      value={globalMonth}
-                      onChange={(e) => {
-                        setGlobalMonth(e.target.value);
-                        fetchBreakdownPlan(e.target.value);
-                      }}
-                      className="bd-input"
+                <select
+                  value={bdSelEff}
+                  onChange={(e) => setBdSel(e.target.value)}
+                  className="bd-input"
+                  style={{ width: "auto", minWidth: 0, paddingTop: 6, paddingBottom: 6 }}
+                  aria-label="Periode"
+                >
+                  <option value="all">Bulan Utuh</option>
+                  {bdWeeks.map((w) => (
+                    <option key={w.label} value={w.label}>{w.label}</option>
+                  ))}
+                </select>
+
+                {gridSubMode === "BD" ? (
+                  <div className="bd-field" style={{ padding: "2px 8px" }}>
+                    <span className="bd-label">Pembagi</span>
+                    <PembagiInput
+                      value={getEffectivePembagi(activeGridMap)}
+                      onCommit={handleGlobalPembagiChange}
                     />
-                  </label>
-
-                  <div className="bd-seg" role="tablist">
-                    <button role="tab" data-active={gridSubMode === "Realisasi"} onClick={() => setGridSubMode("Realisasi")}>Realisasi (R)</button>
-                    <button role="tab" data-active={gridSubMode === "BD"} onClick={() => setGridSubMode("BD")}>Breakdown (BD)</button>
                   </div>
-
-                  <div className="bd-seg" role="tablist" style={{ overflowX: "auto", maxWidth: "100%" }}>
-                    {bdWeeks.map((w) => (
-                      <button key={w.label} role="tab" data-active={bdSelEff === w.label} onClick={() => setBdSel(w.label)}>{w.label}</button>
-                    ))}
-                    <button role="tab" data-active={bdSelEff === "all"} onClick={() => setBdSel("all")}>Bulan Utuh</button>
-                  </div>
-
-                  {gridSubMode === "BD" ? (
-                    <div className="bd-field">
-                      <span className="bd-label">Pembagi BD</span>
-                      <PembagiInput
-                        value={getEffectivePembagi(activeGridMap)}
-                        onCommit={handleGlobalPembagiChange}
+                ) : (
+                  <div className="bd-field" style={{ padding: "2px 8px" }} title="Otomatis mengikuti tanggal transaksi terakhir. Centang untuk memakai pembagi penuh satu bulan.">
+                    <span className="bd-label">Pembagi</span>
+                    <strong className="bd-num" style={{ minWidth: 18, textAlign: "center" }}>{getEffectivePembagi(activeBreakdownRealisasiMap)}</strong>
+                    <label className="inline-flex items-center gap-1 cursor-pointer select-none" style={{ fontSize: "0.75rem", fontWeight: 700 }}>
+                      <input
+                        type="checkbox"
+                        checked={bdFullMonth}
+                        onChange={(e) => setBdFullMonth(e.target.checked)}
+                        style={{ width: 16, height: 16 }}
                       />
-                    </div>
-                  ) : (
-                    <div className="bd-field" title="Otomatis mengikuti tanggal transaksi terakhir. Centang untuk memakai pembagi penuh satu bulan.">
-                      <span className="bd-label">Pembagi</span>
-                      <strong className="bd-num" style={{ minWidth: 18, textAlign: "center" }}>{getEffectivePembagi(activeBreakdownRealisasiMap)}</strong>
-                      <label className="inline-flex items-center gap-1 cursor-pointer select-none" style={{ fontSize: "0.75rem", fontWeight: 700 }}>
-                        <input
-                          type="checkbox"
-                          checked={bdFullMonth}
-                          onChange={(e) => setBdFullMonth(e.target.checked)}
-                          style={{ width: 16, height: 16 }}
-                        />
-                        <span>{bdDim}</span>
-                      </label>
-                    </div>
-                  )}
+                      <span>{bdDim}</span>
+                    </label>
+                  </div>
+                )}
 
-                  <button
-                    onClick={() => handleSaveBreakdownPlan(true)}
-                    disabled={isBreakdownSaving}
-                    className="bd-btn ml-auto"
-                  >
-                    {isBreakdownSaving ? (
-                      <>
-                        <div className="w-3 h-3 border-2 border-white border-t-transparent rounded-full animate-spin" />
-                        <span>Menyimpan...</span>
-                      </>
-                    ) : (
-                      <>
-                        <span>💾</span>
-                        <span>Simpan</span>
-                      </>
-                    )}
-                  </button>
-                </div>
               </div>
 
               {gridSubMode === "Realisasi" ? (
-                <div className="grid grid-cols-3 sm:grid-cols-4 lg:grid-cols-6 gap-1.5">
-                  <BdMini label="Akm" value={nf(rs.akm)} sub={`${rs.hari} hari transaksi`} />
-                  <BdMini label="Rata2 / hari" value={nf(rs.rata2)} sub={`pembagi ${rs.pembagi}`} />
+                <div className="grid grid-cols-4 lg:grid-cols-6 gap-1">
+                  <BdMini label="Akm" value={nf(rs.akm)} sub={`${rs.hari} hari`} />
+                  <BdMini label="Rata2/hari" value={nf(rs.rata2)} sub={`bagi ${rs.pembagi}`} />
                   <BdMini label="S/YL" value={nf(rs.sYl)} sub={`${rs.nYl} YL`} />
-                  <BdMini label="vs Target" value={rs.fmtDiff(rs.dTgt)} sub={`${formatTruncated(rs.pTgt, 1, false)}%`} tone={rs.dTgt >= 0 ? "ok" : "bad"} />
-                  <BdMini label="vs Bln Lalu" value={rs.fmtDiff(rs.dBl)} sub={`${formatTruncated(rs.pBl, 1, false)}%`} tone={rs.dBl >= 0 ? "ok" : "bad"} />
-                  <BdMini label="vs Thn Lalu" value={rs.fmtDiff(rs.dTl)} sub={`${formatTruncated(rs.pTl, 1, false)}%`} tone={rs.dTl >= 0 ? "ok" : "bad"} />
+                  <BdMini label="vs Tgt" value={rs.fmtDiff(rs.dTgt)} sub={`${formatTruncated(rs.pTgt, 1, false)}%`} tone={rs.dTgt >= 0 ? "ok" : "bad"} />
+                  <BdMini label="vs BL" value={rs.fmtDiff(rs.dBl)} sub={`${formatTruncated(rs.pBl, 1, false)}%`} tone={rs.dBl >= 0 ? "ok" : "bad"} />
+                  <BdMini label="vs TL" value={rs.fmtDiff(rs.dTl)} sub={`${formatTruncated(rs.pTl, 1, false)}%`} tone={rs.dTl >= 0 ? "ok" : "bad"} />
                   <BdMini label="Absensi" value={`${rs.ylAbsen} YL`} />
                   <BdMini label="Frekuensi" value={`${rs.frekAbsen}x`} />
-                  <BdMini label="Akm BB" value={nf(rs.bb)} />
-                  <BdMini label="% BB" value={`${formatTruncated(rs.pctBb, 1, false)}%`} tone={rs.pctBb > 10 ? "bad" : "ok"} />
-                  <BdMini label="Rata2 YL < 250" value={`${rs.u250} YL`} tone={rs.u250 > 0 ? "bad" : "ok"} />
-                  <BdMini label="Rata2 YL < 300" value={`${rs.u300} YL`} tone={rs.u300 > 0 ? "warn" : "ok"} />
+                  <BdMini label="Akm BB" value={nf(bdBbTotal > 0 ? bdBbTotal : rs.bb)} />
+                  <BdMini label="% BB" value={`${formatTruncated((() => { const b = bdBbTotal > 0 ? bdBbTotal : rs.bb; return rs.akm + b > 0 ? (b / (rs.akm + b)) * 100 : 0; })(), 1, false)}%`} tone={(() => { const b = bdBbTotal > 0 ? bdBbTotal : rs.bb; return rs.akm + b > 0 && (b / (rs.akm + b)) * 100 > 10 ? "bad" : "ok"; })()} />
+                  <BdMini label="Rata2<250" value={`${rs.u250} YL`} tone={rs.u250 > 0 ? "bad" : "ok"} />
+                  <BdMini label="Rata2<300" value={`${rs.u300} YL`} tone={rs.u300 > 0 ? "warn" : "ok"} />
                 </div>
               ) : (
               <div className="grid grid-cols-2 lg:grid-cols-4 gap-2.5">
@@ -3955,6 +4040,19 @@ export function ManagerView({
 
             {/* Tabel */}
             <div className="bd-card overflow-hidden">
+              {gridSubMode === "Realisasi" && (
+                <div className="flex items-center gap-2 px-2 pt-2 pb-1">
+                  <button
+                    type="button"
+                    onClick={() => setBdVarianOpen((v) => !v)}
+                    className="bd-btn"
+                    style={{ background: "transparent", color: "var(--ink)", border: "1px solid var(--line)" }}
+                  >
+                    {bdVarianOpen ? "▾ Tutup varian" : "▸ Buka varian"}
+                  </button>
+                  {!bdVarianOpen && <span className="bd-sub" style={{ fontSize: "0.6875rem" }}>Buka varian untuk mengedit</span>}
+                </div>
+              )}
               <div className="bd-table-wrap">
                 <table className="bd-table bd-table-breakdown">
                   <thead>
@@ -3963,7 +4061,7 @@ export function ManagerView({
                       {bdShownDays.map((d) => {
                         const isRealized = realizedDaysInfo.realizedDays.includes(d);
                         return (
-                          <th key={d} colSpan={4} className={`bd-grp ${isRealized ? "bd-grp-real" : "bd-grp-plan"}`} style={{ minWidth: 160 }}>
+                          <th key={d} colSpan={bdDaySpan} className={`bd-grp ${isRealized ? "bd-grp-real" : "bd-grp-plan"}`} style={{ minWidth: bdDaySpan === 4 ? 160 : bdCollapsed ? 104 : 200 }}>
                             <span className="inline-flex items-center justify-center gap-1.5">
                               <span>Tgl {d}</span>
                               {isRealized && <span className="bd-badge-ok">Riil</span>}
@@ -3980,10 +4078,20 @@ export function ManagerView({
                     <tr>
                       {bdShownDays.map((d) => (
                         <React.Fragment key={d}>
-                          <th className="bd-v bd-v-yo">YO</th>
-                          <th className="bd-v bd-v-om">OM</th>
-                          <th className="bd-v bd-v-os">OS</th>
-                          <th className="bd-v bd-v-yt">YT</th>
+                          {bdCollapsed ? (
+                            <>
+                              <th className="bd-v bd-v-yo" title="Jumlah YO + OM + OS">YO·OM·OS</th>
+                              <th className="bd-v bd-v-yt">YT</th>
+                            </>
+                          ) : (
+                            <>
+                              <th className="bd-v bd-v-yo">YO</th>
+                              <th className="bd-v bd-v-om">OM</th>
+                              <th className="bd-v bd-v-os">OS</th>
+                              <th className="bd-v bd-v-yt">YT</th>
+                              {bdDayTotalOn && <th className="bd-th-sub" style={{ color: "var(--ink)" }}>Total</th>}
+                            </>
+                          )}
                         </React.Fragment>
                       ))}
                       {bdIsWeek && (
@@ -4027,6 +4135,8 @@ export function ManagerView({
                         rangeEnd={bdWeek?.end}
                         visibleDays={bdShownDays}
                         showWeekAkm={bdIsWeek}
+                        collapsed={bdCollapsed}
+                        showDayTotal={bdDayTotalOn}
                         getCellProps={getBreakdownCellProps}
                         renderSelectionHandle={renderBreakdownSelectionHandle}
                         selectRow={selectBreakdownRow}
@@ -4041,9 +4151,19 @@ export function ManagerView({
                         const data = dailyGridTotals[d] || { yo: 0, om: 0, os: 0, yt: 0 };
                         return (
                           <React.Fragment key={d}>
-                            {(["yo", "om", "os", "yt"] as const).map((k) => (
-                              <td key={k} className={`bd-td ${data[k] ? "" : "bd-td-zero"}`}>{nf(data[k])}</td>
-                            ))}
+                            {bdCollapsed ? (
+                              <>
+                                <td className={`bd-td ${data.yo + data.om + data.os ? "" : "bd-td-zero"}`}>{nf(data.yo + data.om + data.os)}</td>
+                                <td className={`bd-td ${data.yt ? "" : "bd-td-zero"}`}>{nf(data.yt)}</td>
+                              </>
+                            ) : (
+                              <>
+                                {(["yo", "om", "os", "yt"] as const).map((k) => (
+                                  <td key={k} className={`bd-td ${data[k] ? "" : "bd-td-zero"}`}>{nf(data[k])}</td>
+                                ))}
+                                {bdDayTotalOn && <td className="bd-td">{nf(data.yo + data.om + data.os + data.yt)}</td>}
+                              </>
+                            )}
                           </React.Fragment>
                         );
                       })}
@@ -4118,12 +4238,12 @@ export function ManagerView({
                     </tr>
 
                     <tr className="bd-tfoot-all">
-                      <td className="bd-td-name bd-td">Total All</td>
+                      <td className="bd-td-name bd-td">Pjl YL</td>
                       {bdShownDays.map((d) => {
                         const data = dailyGridTotals[d] || { yo: 0, om: 0, os: 0, yt: 0 };
                         const sum = data.yo + data.om + data.os + data.yt;
                         return (
-                          <td key={d} colSpan={4} className="bd-td">{nf(sum)} btl</td>
+                          <td key={d} colSpan={bdDaySpan} className="bd-td">{nf(sum)} btl</td>
                         );
                       })}
                       {bdIsWeek && (() => {
@@ -4147,6 +4267,51 @@ export function ManagerView({
                       <td colSpan={6} className="bd-td"></td>
                       <td className="bd-td"></td>
                     </tr>
+
+                    {gridSubMode === "Realisasi" && (() => {
+                      const sisaCols = (bdIsWeek ? 5 : 0) + 5 + 5 + 6 + 1;
+                      const fmtD = (v: number) => `${v >= 0 ? "+" : "−"}${Math.abs(v).toLocaleString("id-ID")}`;
+                      const pctTxt = (v: number) => `${formatTruncated(v, 1, false)}%`;
+                      const posNeg = (ok: boolean) => (ok ? "bd-td-pos" : "bd-td-neg");
+                      type RR = { label: string; get: (r: any) => string; cls?: (r: any) => string };
+                      const rowsDef: RR[] = [
+                        { label: "Pjl TKU", get: (r) => nf(r.pjlTku) },
+                        { label: "Total Pjl", get: (r) => nf(r.totalHari), cls: () => "font-bold" },
+                        { label: "Akm", get: (r) => nf(r.akm), cls: () => "font-bold" },
+                        { label: "Rata2", get: (r) => nf(r.rata2) },
+                        { label: "% Tgt", get: (r) => pctTxt(r.pTgt), cls: (r) => posNeg(r.pTgt >= 100) },
+                        { label: "Sel Tgt", get: (r) => fmtD(r.dTgt), cls: (r) => posNeg(r.dTgt >= 0) },
+                        { label: "% BL", get: (r) => pctTxt(r.pBl), cls: (r) => posNeg(r.pBl >= 100) },
+                        { label: "Sel BL", get: (r) => fmtD(r.dBl), cls: (r) => posNeg(r.dBl >= 0) },
+                        { label: "% TL", get: (r) => pctTxt(r.pTl), cls: (r) => posNeg(r.pTl >= 100) },
+                        { label: "Sel TL", get: (r) => fmtD(r.dTl), cls: (r) => posNeg(r.dTl >= 0) },
+                        { label: "JWP", get: (r) => nf(r.jwp) },
+                        { label: "S/YL", get: (r) => nf(r.sYl) },
+                        { label: "Jml YL", get: (r) => nf(r.jmlYl) },
+                        { label: "YL Abs", get: (r) => nf(r.absen), cls: (r) => (r.absen > 0 ? "bd-td-neg" : "") },
+                        { label: "YL Del", get: (r) => nf(r.deliv) },
+                        { label: "BB", get: (r) => nf(r.bb) },
+                        { label: "Akm BB", get: (r) => nf(r.akmBb) },
+                      ];
+                      return (
+                        <>
+                          {rowsDef.map((rd) => (
+                            <tr key={rd.label}>
+                              <td className="bd-td-name bd-td">{rd.label}</td>
+                              {bdShownDays.map((d) => {
+                                const r = bdRingkas[d];
+                                return r ? (
+                                  <td key={d} colSpan={bdDaySpan} className={`bd-td ${rd.cls ? rd.cls(r) : ""}`}>{rd.get(r)}</td>
+                                ) : (
+                                  <td key={d} colSpan={bdDaySpan} className="bd-td bd-td-zero">–</td>
+                                );
+                              })}
+                              <td colSpan={sisaCols} className="bd-td"></td>
+                            </tr>
+                          ))}
+                        </>
+                      );
+                    })()}
                   </tfoot>
                 </table>
               </div>
@@ -4193,6 +4358,7 @@ export function ManagerView({
         {/* Tab Target & Kompensasi */}
         {activeTab === "target_kompensasi" && (
           <div className="space-y-4">
+            {showPengPart("target") && (<>
             {/* Target TKU Card */}
             <div className="bd-card p-3.5 sm:p-4 space-y-3">
               <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[var(--line)] pb-3">
@@ -4422,6 +4588,9 @@ export function ManagerView({
               </div>
             </div>
 
+            </>)}
+
+            {showPengPart("kompensasi") && (<>
             <SetoranHargaCard
               compConfig={compConfig}
               setCompConfig={setCompConfig}
@@ -4565,6 +4734,8 @@ export function ManagerView({
               })()}
             </div>
 
+            </>)}
+
             <GridSelectionToolbar
               selection={targetGridSelection}
               isMenuOpen={targetIsMenuOpen}
@@ -4634,9 +4805,11 @@ export function ManagerView({
             />
 
             {/* Jadwal Kunjungan YL (dipindah dari Pengaturan BK; BK hanya membaca) */}
-            <React.Suspense fallback={<TabLoadingFallback />}>
-              <JadwalKunjunganPanel managerPin={managerPin} bulan={globalMonth} onSaved={refreshBdJadwalMap} />
-            </React.Suspense>
+            {showPengPart("jadwal_kunjungan") && (
+              <React.Suspense fallback={<TabLoadingFallback />}>
+                <JadwalKunjunganPanel managerPin={managerPin} bulan={globalMonth} onSaved={refreshBdJadwalMap} />
+              </React.Suspense>
+            )}
           </div>
         )}
 

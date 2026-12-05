@@ -57,9 +57,6 @@ function ManagerLadyTabInner({
       <div className="bg-white dark:bg-neutral-900 rounded-2xl p-4 border border-neutral-200 dark:border-neutral-800 shadow-sm space-y-3">
         <div className="flex items-center justify-between">
           <div>
-            <h2 className="text-xs font-bold text-neutral-900 dark:text-white uppercase tracking-wider">
-              <span className="inline-flex items-center gap-1.5"><MenuTitleIcon id="lady" className="w-4 h-4 text-brand-600 dark:text-brand-400" />Kelola Profil & Status Yakult Lady (YL)</span>
-            </h2>
             <p className="text-[10px] text-neutral-500 dark:text-neutral-400 leading-relaxed font-bold">
               Kelola nama lengkap, PIN login, status keaktifan/resign, serta pendaftaran YL baru. Tombol Hapus akan menghapus YL secara permanen dari seluruh sistem.
             </p>

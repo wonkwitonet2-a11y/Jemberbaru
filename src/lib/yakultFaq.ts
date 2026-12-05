@@ -48,7 +48,7 @@ export const YAKULT_FAQ_ITEMS: FaqItem[] = [
   },
   {
     "q": "Apa beda Yakult dengan produk lain?",
-    "a": "Yakult yang saya tahu:\n1. Mengandung lebih dari 6,5 milyar bakteri L. casei Shirota strain yang mampu hidup sampai usus kita.\n2. Terbukti aman & bermanfaat memperbaiki sistem pencernaan.\n3. Tanpa bahan pengawet dan pewarna.\n4. Minuman Internasional yang sudah ada di 40 negara dan wilayah di dunia, diminum oleh lebih dari 40 juta orang setiap hari.",
+    "a": "Yakult yang saya tahu:\n1. Mengandung lebih dari 6,5 milyar bakteri L. casei Shirota strain yang mampu hidup sampai usus kita.\n2. Terbukti aman & bermanfaat memperbaiki sistem pencernaan.\n3. Tanpa bahan pengawet dan pewarna.\n4. Minuman Internasional yang sudah ada di 40 negara di dunia dan diminum oleh lebih dari 40 juta orang setiap harinya.",
     "keywords": [
       "beda yakult",
       "keunggulan yakult",
@@ -153,12 +153,12 @@ export const YAKULT_FAQ_ITEMS: FaqItem[] = [
     "keywords": []
   },
   {
-    "q": "Mengapa dengan minum Yakult 1 botol sudah cukup?",
+    "q": "Mengapa botol Yakult kecil?",
     "a": "Karena dengan minum Yakult 1 botol setiap hari sudah cukup untuk menjaga kesehatan kita. Di dalam 1 botol Yakult terdapat lebih dari 6,5 milyar bakteri L. casei Shirota strain yang jumlahnya sudah cukup untuk dapat memperoleh manfaatnya.",
     "keywords": []
   },
   {
-    "q": "Mengapa masa kedaluwarsa Yakult hanya 40 hari?",
+    "q": "Mengapa masa kedaluwarsa Yakult singkat?",
     "a": "Karena Yakult itu adalah minuman kesehatan yang dibuat secara higienis tanpa pengawet. Dalam 1 botol Yakult mengandung lebih dari 6,5 milyar bakteri hidup L. casei Shirota strain yang bermanfaat untuk kesehatan. Jika disimpan dalam keadaan dingin, masa kedaluwarsanya hanya 40 hari sejak tanggal produksi.",
     "keywords": [
       "kedaluwarsa",
@@ -225,7 +225,7 @@ export const YAKULT_FAQ_ITEMS: FaqItem[] = [
   },
   {
     "q": "Bagaimana warna Yakult terbentuk?",
-    "a": "Warna Yakult terbentuk dari proses produksi, pada tahap pemanasan susu bubuk skim (tanpa lemak) dan dekstrosa (sari pati singkong) yang bertujuan untuk menumbuhkan kuman dari luar.",
+    "a": "Warna Yakult terbentuk dari proses produksi, pada tahap pemanasan susu bubuk skim (tanpa lemak) dan dekstrosa (sari pati singkong) yang bertujuan untuk membunuh kuman dari luar.",
     "keywords": []
   },
   {
@@ -476,12 +476,12 @@ const KEYWORD_OVERRIDES: { qContains: string; keywords: string[]; replace?: bool
   { qContains: "apakah yakult itu", keywords: ["apa itu yakult", "yakult itu apa", "pengertian yakult"] },
   { qContains: "usus itu penting", keywords: ["usus penting", "pentingnya usus"] },
   { qContains: "rasanya asam", keywords: ["rasa asam", "kenapa asam", "yakult asam"] },
-  { qContains: "bentuk botol", keywords: ["bentuk botol", "botol unik", "botol kecil"] },
+  { qContains: "bentuk botol", keywords: ["bentuk botol", "botol unik"] },
   { qContains: "warna yakult", keywords: ["warna yakult", "kenapa warna", "warna kuning"] },
   { qContains: "vitamin d dan e", keywords: ["vitamin d", "vitamin e"] },
   { qContains: "minum obat", keywords: ["minum obat", "sedang berobat", "konsumsi obat"] },
   { qContains: "orang dewasa perlu", keywords: ["orang dewasa", "dewasa perlu"] },
-  { qContains: "1 botol sudah cukup", keywords: ["1 botol cukup", "satu botol cukup", "kenapa 1 botol"] }
+  { qContains: "botol yakult kecil", keywords: ["botol kecil", "kenapa botol kecil", "ukuran botol", "1 botol cukup", "satu botol cukup", "kenapa 1 botol"] }
 ];
 
 const STOPWORDS = new Set([

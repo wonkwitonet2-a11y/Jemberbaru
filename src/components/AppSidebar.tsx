@@ -1,5 +1,5 @@
 import React from 'react';
-import { BarChart3, CalendarCheck, TrendingUp, Target, Users, Archive, Settings, GitCompare, LayoutGrid, FileSpreadsheet, Award, Shirt, BookOpen, Monitor, Bot, X, ChevronRight, MapPin, Trophy } from 'lucide-react';
+import { BarChart3, CalendarCheck, TrendingUp, Target, Users, Archive, Settings, GitCompare, FileSpreadsheet, Award, Shirt, BookOpen, Monitor, Bot, X, ChevronRight, MapPin, Trophy } from 'lucide-react';
 
 export interface AppMenuItem {
   id: string;
@@ -9,28 +9,38 @@ export interface AppMenuItem {
   group: string;
 }
 
+// Menu utama admin: hanya 6 (sidebar tablet/desktop & menu bawah HP).
+// Menu lain (Seragam, Pelanggan, Sesi, Kontes, Target, Profil YL, Arsip, Presentasi, Tanya AI)
+// ada di dalam Pengaturan.
 export const MANAGER_MENUS: AppMenuItem[] = [
-  // Pantau (sama dengan menu bawah)
-  { id: 'dashboard', label: 'Dashboard', short: 'Dasbor', icon: BarChart3, group: 'Pantau' },
-  { id: 'input_realisasi', label: 'Penjualan', short: 'Penjualan', icon: FileSpreadsheet, group: 'Pantau' },
-  { id: 'breakdown', label: 'Breakdown & Realisasi', short: 'BD & Real', icon: GitCompare, group: 'Pantau' },
-  { id: 'evaluasi', label: 'Evaluasi', short: 'Evaluasi', icon: Award, group: 'Pantau' },
-  { id: 'seragam', label: 'Seragam & Logistik', short: 'Seragam', icon: Shirt, group: 'Pantau' },
-  { id: 'product_knowledge', label: 'Product Knowledge', short: 'PK', icon: BookOpen, group: 'Pantau' },
-
-  // Kelola
-  { id: 'plg_pjl', label: 'Pelanggan & Penjualan', short: 'Pelanggan', icon: Users, group: 'Kelola' },
-  { id: 'sesi_kerja', label: 'Sesi Kerja & Jejak', short: 'Sesi', icon: MapPin, group: 'Kelola' },
-  { id: 'kontes', label: 'Kontes YL', short: 'Kontes', icon: Trophy, group: 'Kelola' },
-  { id: 'target_kompensasi', label: 'Target & Kompensasi', short: 'Target', icon: Target, group: 'Kelola' },
-  { id: 'lady', label: 'Profil & Status YL', short: 'Profil YL', icon: Users, group: 'Kelola' },
-  { id: 'archive', label: 'Arsip Bulanan', short: 'Arsip', icon: Archive, group: 'Kelola' },
-  { id: 'setting', label: 'Pengaturan', short: 'Setting', icon: Settings, group: 'Kelola' },
-
-  // Fitur Tambahan
-  { id: 'presentasi', label: 'Alat Presentasi', short: 'Presentasi', icon: Monitor, group: 'Fitur Tambahan' },
-  { id: 'ai_chat', label: 'Tanya AI', short: 'Tanya AI', icon: Bot, group: 'Fitur Tambahan' },
+  { id: 'dashboard', label: 'Dashboard', short: 'Dasbor', icon: BarChart3, group: 'Menu Utama' },
+  { id: 'input_realisasi', label: 'Penjualan', short: 'Penjualan', icon: FileSpreadsheet, group: 'Menu Utama' },
+  { id: 'breakdown', label: 'BD & Realisasi', short: 'BD&Real', icon: GitCompare, group: 'Menu Utama' },
+  { id: 'evaluasi', label: 'Evaluasi', short: 'Evaluasi', icon: Award, group: 'Menu Utama' },
+  { id: 'product_knowledge', label: 'Product Knowledge', short: 'PK', icon: BookOpen, group: 'Menu Utama' },
+  { id: 'pengaturan', label: 'Pengaturan', short: 'Pengaturan', icon: Settings, group: 'Menu Utama' },
 ];
+
+// Hanya untuk ikon judul halaman (MenuTitleIcon): menu lama yang sekarang berada di dalam Pengaturan.
+const MANAGER_ICON_EXTRA: AppMenuItem[] = [
+  { id: 'seragam', label: 'Seragam & Logistik', short: 'Seragam', icon: Shirt, group: 'Pengaturan' },
+  { id: 'plg_pjl', label: 'Pelanggan & Penjualan', short: 'Pelanggan', icon: Users, group: 'Pengaturan' },
+  { id: 'sesi_kerja', label: 'Sesi Kerja & Jejak', short: 'Sesi', icon: MapPin, group: 'Pengaturan' },
+  { id: 'kontes', label: 'Kontes YL', short: 'Kontes', icon: Trophy, group: 'Pengaturan' },
+  { id: 'target_kompensasi', label: 'Target & Kompensasi', short: 'Target', icon: Target, group: 'Pengaturan' },
+  { id: 'lady', label: 'Profil & Status YL', short: 'Profil YL', icon: Users, group: 'Pengaturan' },
+  { id: 'archive', label: 'Arsip Bulanan', short: 'Arsip', icon: Archive, group: 'Pengaturan' },
+  { id: 'presentasi', label: 'Alat Presentasi', short: 'Presentasi', icon: Monitor, group: 'Pengaturan' },
+  { id: 'ai_chat', label: 'Tanya AI', short: 'Tanya AI', icon: Bot, group: 'Pengaturan' },
+];
+
+// Id tab internal -> id menu utama. Tab yang tidak dikenal (menu lama di dalam Pengaturan)
+// otomatis menyorot "Pengaturan".
+const NAV_ALIAS: Record<string, string> = { grafik: 'dashboard', lhpp_realisasi: 'input_realisasi', setting: 'pengaturan' };
+export const resolveManagerNavId = (id: string): string => {
+  const key = NAV_ALIAS[id] || id;
+  return MANAGER_MENUS.some((m) => m.id === key) ? key : 'pengaturan';
+};
 
 export const YL_MENUS: AppMenuItem[] = [
   // Menu Utama YL
@@ -57,8 +67,10 @@ export const MenuTitleIcon: React.FC<{ id: string; role?: 'manager' | 'yl'; clas
   role = 'manager',
   className = 'w-5 h-5 text-brand-600 dark:text-brand-400',
 }) => {
-  const list = role === 'yl' ? [...YL_MENUS, ...MANAGER_MENUS] : [...MANAGER_MENUS, ...YL_MENUS];
-  const alias: Record<string, string> = { grafik: 'dashboard', lhpp_realisasi: 'input_realisasi' };
+  const list = role === 'yl'
+    ? [...YL_MENUS, ...MANAGER_MENUS, ...MANAGER_ICON_EXTRA]
+    : [...MANAGER_MENUS, ...MANAGER_ICON_EXTRA, ...YL_MENUS];
+  const alias: Record<string, string> = { grafik: 'dashboard', lhpp_realisasi: 'input_realisasi', setting: 'pengaturan' };
   const key = alias[id] || id;
   const found = list.find((m) => m.id === key);
   if (!found) return null;
@@ -66,7 +78,7 @@ export const MenuTitleIcon: React.FC<{ id: string; role?: 'manager' | 'yl'; clas
   return <Icon className={`${className} shrink-0`} />;
 };
 
-const MANAGER_BOTTOM_IDS = ['dashboard', 'input_realisasi', 'breakdown', 'evaluasi', 'seragam', 'product_knowledge'];
+const MANAGER_BOTTOM_IDS = ['dashboard', 'input_realisasi', 'breakdown', 'evaluasi', 'product_knowledge', 'pengaturan'];
 const YL_BOTTOM_IDS = ['input', 'ringkasan', 'breakdown', 'evaluasi'];
 
 interface AppSidebarProps {
@@ -100,7 +112,7 @@ export const AppSidebar: React.FC<AppSidebarProps> = ({
   const isManager = role === 'manager';
   const menus = isManager ? MANAGER_MENUS : YL_MENUS;
   const bottomIds = isManager ? MANAGER_BOTTOM_IDS : YL_BOTTOM_IDS;
-  const inMore = !bottomIds.includes(currentMenu);
+  const activeId = isManager ? resolveManagerNavId(currentMenu) : currentMenu;
 
   const groups = Array.from(new Set(menus.map((m) => m.group)));
 
@@ -113,15 +125,17 @@ export const AppSidebar: React.FC<AppSidebarProps> = ({
     <nav className="flex-1 overflow-y-auto px-3 py-4 space-y-5">
       {groups.map((group) => (
         <div key={group}>
-           <p className="px-3 mb-1.5 text-xs font-bold uppercase tracking-wider text-brand-700 dark:text-brand-300">
-            {group}
-          </p>
+          {groups.length > 1 && (
+            <p className="px-3 mb-1.5 text-xs font-bold uppercase tracking-wider text-brand-700 dark:text-brand-300">
+              {group}
+            </p>
+          )}
           <div className="space-y-0.5">
             {menus
               .filter((m) => m.group === group)
               .map((item) => {
                 const Icon = item.icon;
-                const active = currentMenu === item.id;
+                const active = activeId === item.id;
                 return (
                   <button
                     key={item.id}
@@ -209,41 +223,27 @@ export const AppSidebar: React.FC<AppSidebarProps> = ({
           className="md:hidden order-last w-full shrink-0 bg-white dark:bg-neutral-900 border-t border-neutral-200 dark:border-neutral-800"
           style={{ paddingBottom: 'env(safe-area-inset-bottom, 0px)' }}
         >
-          <div className={`grid ${isManager ? 'grid-cols-7' : 'grid-cols-5'} h-16`}>
+          <div className="grid grid-cols-6 h-16 divide-x divide-neutral-200 dark:divide-neutral-800">
             {bottomIds.map((id) => {
               const item = menus.find((m) => m.id === id);
               if (!item) return null;
               const Icon = item.icon;
-              const active = currentMenu === id;
+              const active = activeId === id;
               return (
                 <button
                   key={id}
                   onClick={() => onSelectMenu(id)}
                   aria-current={active ? 'page' : undefined}
-                  className={`flex flex-col items-center justify-center gap-1 min-w-0 px-0.5 ${isManager ? 'text-[10px]' : 'text-[11px]'} leading-none font-semibold transition-colors cursor-pointer ${
-                    active ? 'text-brand-600 dark:text-brand-400' : 'text-neutral-500 dark:text-neutral-400'
+                  className={`relative flex flex-col items-center justify-center gap-1 min-w-0 px-0.5 text-[10px] leading-none font-semibold transition-colors cursor-pointer ${
+                    active ? 'bg-brand-50 dark:bg-brand-950/40 text-brand-600 dark:text-brand-400' : 'text-neutral-500 dark:text-neutral-400 active:bg-neutral-50 dark:active:bg-neutral-800/50'
                   }`}
                 >
-                  <span className={`${isManager ? 'px-2' : 'px-3'} py-1 rounded-full transition-colors ${active ? 'bg-brand-50 dark:bg-brand-950/50' : ''}`}>
-                    <Icon className="w-5 h-5" />
-                  </span>
+                  {active && <span className="absolute inset-x-0 top-0 h-0.5 bg-brand-600 dark:bg-brand-400" />}
+                  <Icon className="w-5 h-5" />
                   <span className="max-w-full truncate">{item.short}</span>
                 </button>
               );
             })}
-
-            {/* 5th Button: 'Lainnya' which slides open the full Drawer */}
-            <button
-              onClick={onOpenDrawer}
-              className={`flex flex-col items-center justify-center gap-1 min-w-0 px-0.5 ${isManager ? 'text-[10px]' : 'text-[11px]'} leading-none font-semibold transition-colors cursor-pointer ${
-                inMore ? 'text-brand-600 dark:text-brand-400' : 'text-neutral-500 dark:text-neutral-400'
-              }`}
-            >
-              <span className={`${isManager ? 'px-2' : 'px-3'} py-1 rounded-full transition-colors ${inMore ? 'bg-brand-50 dark:bg-brand-950/50' : ''}`}>
-                <LayoutGrid className="w-5 h-5" />
-              </span>
-              Lainnya
-            </button>
           </div>
         </nav>
       )}

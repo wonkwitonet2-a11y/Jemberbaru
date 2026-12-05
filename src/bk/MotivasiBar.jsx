@@ -38,7 +38,7 @@ function MotivasiBarImpl({ mot }) {
       aria-label="Kalimat motivasi"
       className="shrink-0 bg-[#fef2f2] border-b border-[#fecaca] text-[#991b1b]"
     >
-      <div className="min-h-[44px] px-3 py-1 flex items-center justify-center gap-1.5 min-w-0">
+      <div className="min-h-[34px] px-3 py-1 flex items-center justify-center gap-1.5 min-w-0">
         <span aria-hidden="true" className="shrink-0 text-[13px] leading-none text-[#dc2626]">✦</span>
         <span
           title={text}
