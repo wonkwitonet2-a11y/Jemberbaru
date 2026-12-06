@@ -14,6 +14,7 @@ import {
   getFallbackEvaluasiData,
 } from "./lib/fallbackData";
 import { resetSupabaseClient } from "./lib/supabaseClient";
+import { useTbQueueSync } from "./lib/tbQueueSync";
 
 const ManagerView = lazy(() =>
   import("./components/ManagerView")
@@ -192,6 +193,7 @@ async function findOfflineYl(pin: string): Promise<YlSession | null> {
 
 
 export default function App() {
+  useTbQueueSync(); // antrean Tukar Botol dari aplikasi Android -> server Joss
   const [session, setSession] = useState<AppSession | null>(() => readSavedSession());
   const [embedBkYl, setEmbedBkYl] = useState<BkYlSummary | null>(null);
   const [pinInput, setPinInput] = useState<string>("");

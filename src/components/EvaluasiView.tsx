@@ -139,6 +139,8 @@ export function EvaluasiView({
   const [prevMonthArchive, setPrevMonthArchive] = useState<any>(null);
   // Data BK per tanggal (Rumah, PLG, RB, PB, Sampah) untuk Evaluasi Harian YL — sumber sama dengan Evaluasi Manager
   const [bkDaily, setBkDaily] = useState<{ found: boolean; days: Record<string, any> } | null>(null);
+  // Tukar Botol (TB) milik YL yang login pada bulan aktif; dikelompokkan ke tanggal kunjungan di tabel harian
+  const [tbEntries, setTbEntries] = useState<{ ts: number; jml: number }[]>([]);
   // Diagnostik: alasan SPESIFIK kenapa tiap sumber (API/Supabase/localStorage)
   // gagal, plus host Supabase yang dipakai runtime ini. Sebelumnya semua
   // kegagalan diringkas jadi satu kalimat generik "semua gagal" — itu yang
@@ -161,6 +163,19 @@ export function EvaluasiView({
       .catch(() => { if (!cancelled) setBkDaily(null); });
     return () => { cancelled = true; };
   }, [role, globalMonth, selectedDate, currentYlArea, currentYlName]);
+
+  useEffect(() => {
+    if (role !== "yl") return;
+    let sesi: any = null;
+    try { sesi = JSON.parse(localStorage.getItem("yakult_session") || "null"); } catch { /* sesi rusak */ }
+    if (!sesi || sesi.role !== "yl" || !sesi.yl_id || !sesi.sessionToken) { setTbEntries([]); return; }
+    const m = globalMonth || (selectedDate ? selectedDate.substring(0, 7) : new Date().toISOString().substring(0, 7));
+    let cancelled = false;
+    safeFetchJson<any>(`/api/getTukarBotol?month=${m}&yl_id=${encodeURIComponent(sesi.yl_id)}&token=${encodeURIComponent(sesi.sessionToken)}`)
+      .then((r) => { if (!cancelled) setTbEntries(r && r.ok && Array.isArray(r.entries) ? r.entries : []); })
+      .catch(() => { if (!cancelled) setTbEntries([]); });
+    return () => { cancelled = true; };
+  }, [role, globalMonth, selectedDate]);
 
   // Load previous month archive for accurate beginning-of-month H-7 comparison
   //
@@ -486,6 +501,15 @@ export function EvaluasiView({
     // Filter HANYA HARI KUNJUNGAN (Data yang bukan kunjungan dihapus dari tabel)
     const visitDays = candidateDays.filter((cd) => cd.isKunjungan);
 
+    // Tukar Botol: tiap penukaran masuk ke kunjungan pertama yang batas sore-pagi-nya (14.30) belum lewat.
+    // Contoh: kunjungan tgl 2 dan 4 -> input tgl 3 dan tgl 4 (sampai 14.30) masuk ke tgl 4; input setelah 14.30 masuk kunjungan berikutnya.
+    const tbByDay: Record<number, number> = {};
+    tbEntries.forEach((e) => {
+      const waktu = new Date(e.ts + 7 * 3600 * 1000).toISOString().slice(0, 16); // WIB, YYYY-MM-DDTHH:MM
+      const v = visitDays.find((x) => waktu <= `${x.dateStr}T14:30`);
+      if (v) tbByDay[v.d] = (tbByDay[v.d] || 0) + (Number(e.jml) || 0);
+    });
+
     let maxSales = 0;
     visitDays.forEach((v) => {
       if (v.total > maxSales) maxSales = v.total;
@@ -666,6 +690,7 @@ export function EvaluasiView({
     let sumPbPagi = 0, sumPbSore = 0;
     let sumSampahHari = 0;
     let sumBbHari = 0;
+    let sumTbHari = 0;
 
     let runYo = 0, runOm = 0, runOs = 0, runYt = 0, runAll = 0;
     let runRumahAkm = 0;
@@ -822,6 +847,8 @@ export function EvaluasiView({
       sumBbHari += bbHari;
       const bbPctHari = todayTotal + bbHari > 0 ? Math.trunc((bbHari / (todayTotal + bbHari)) * 100) : 0;
       const bbPctAkm = runAll + runBbAkm > 0 ? Math.trunc((runBbAkm / (runAll + runBbAkm)) * 100) : 0;
+      const tbHari = tbByDay[d] || 0;
+      sumTbHari += tbHari;
 
       return [
         `Tgl ${d}`,        // 0
@@ -855,7 +882,8 @@ export function EvaluasiView({
         bbHari,            // 28
         bbPctHari,         // 29
         runBbAkm,          // 30
-        bbPctAkm           // 31
+        bbPctAkm,          // 31
+        tbHari             // 32 Tukar Botol
       ];
     });
 
@@ -912,7 +940,8 @@ export function EvaluasiView({
       sumBbHari,
       totBbPctHari,
       runBbAkm,
-      totBbPctAkm
+      totBbPctAkm,
+      sumTbHari
     ];
 
     return { rows, totalRow, maxSales, totalKunjungan, debugPrevMonth };
@@ -925,6 +954,7 @@ export function EvaluasiView({
     currentYlName,
     activeEvaluasiData,
     bkDaily,
+    tbEntries,
     // BUGFIX: prevMonthArchive sebelumnya TIDAK ADA di sini. fetchPrevMonth()
     // sukses set prevMonthArchive lewat setState, tapi karena bukan dependency
     // useMemo ini, seluruh tabel (termasuk RATA MGG LALU & debugPrevMonth) tetap
@@ -1388,6 +1418,11 @@ export function EvaluasiView({
                       <th colSpan={4} className="py-1 px-1 text-rose-800 dark:text-rose-300">
                         Barang Kembali (BB)
                       </th>
+                      {role === "yl" && (
+                        <th rowSpan={3} className="py-1 px-1 border-l border-brand-200 dark:border-brand-800 text-cyan-800 dark:text-cyan-300">
+                          Tukar Botol
+                        </th>
+                      )}
                     </>
                   ) : (
                     <>
@@ -1597,7 +1632,7 @@ export function EvaluasiView({
                     return (
                       <tr>
                         <td
-                          colSpan={isFullCols ? 32 : visibleCols.length}
+                          colSpan={isFullCols ? (role === "yl" ? 33 : 32) : visibleCols.length}
                           className="py-8 text-center text-xs font-semibold text-neutral-500 dark:text-neutral-400"
                         >
                           {role === "yl"

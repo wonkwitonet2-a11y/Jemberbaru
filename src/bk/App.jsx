@@ -1176,12 +1176,16 @@ function App({viewerState=null,readOnly=false,embedMode=false,initialPage="Beran
  const say=(m,ok=true)=>{setToast({m,ok});setTimeout(()=>setToast(null),3000)};
  // Tukar Botol: data dari aplikasi Android (TbQueue). Hanya di HP YL (bukan tampilan admin/baca-saja).
  useEffect(()=>{if(noLocal||readOnly||embedMode)return;
-  const take=js=>{try{const e=typeof js==="string"?JSON.parse(js):js;if(!e||!e.id||!(+e.jml>0))return false;const ts=+e.ts||Date.now(),cut=iso(new Date(new Date().getFullYear(),new Date().getMonth()-4,1));let added=false;
+  const take=js=>{try{const e=typeof js==="string"?JSON.parse(js):js;if(!e||!e.id)return false;if(e.yl_id&&ylId&&e.yl_id!==ylId)return false;const ts=+e.ts||Date.now(),cut=iso(new Date(new Date().getFullYear(),new Date().getMonth()-4,1));let added=false;
+   if(e.type==="reg"){upd(n=>{const a=Array.isArray(n.tbReg)?n.tbReg:[];if(a.some(x=>x.id===String(e.id)))return;a.push({id:String(e.id).slice(0,40),ts,tgl:iso(new Date(ts)),telp:String(e.telp||"").slice(0,30),nama:String(e.nama||"").slice(0,120),jenis:e.jenis==="FS"?"FS":"Biasa"});n.tbReg=a.filter(x=>x.tgl>=cut).slice(-500);added=true});
+    if(added)say("Pelanggan baru dari Register TB: "+String(e.nama||"-")+" tersimpan");return true}
+   if(!(+e.jml>0))return false;
    upd(n=>{const a=Array.isArray(n.tb)?n.tb:[];if(a.some(x=>x.id===String(e.id)))return;a.push({id:String(e.id).slice(0,40),ts,tgl:iso(new Date(ts)),telp:String(e.telp||"").slice(0,30),nama:String(e.nama||"").slice(0,120),alamat:String(e.alamat||"").slice(0,120),jenis:String(e.jenis||"").slice(0,10),jml:Math.round(+e.jml)});n.tb=a.filter(x=>x.tgl>=cut).slice(-1500);added=true});
    if(added)say("Tukar Botol: "+Math.round(+e.jml)+" botol a.n. "+String(e.nama||"-")+" tersimpan");return true}catch(_){return false}};
-  const pull=()=>{try{const q=window.TbQueue;if(!q)return;const arr=JSON.parse(q.ambil()||"[]");arr.forEach(e=>{if(take(e))q.hapus(String(e.id))})}catch(_){}};
-  window.__tbPing=pull;pull();const iv=setInterval(pull,10000),vis=()=>{if(!document.hidden)pull()};document.addEventListener("visibilitychange",vis);
-  return()=>{clearInterval(iv);document.removeEventListener("visibilitychange",vis);if(window.__tbPing===pull)delete window.__tbPing}},[noLocal,readOnly,embedMode]);
+  // Sumber data: salinan lokal "tb_entries_v1" yang diisi Joss (useTbQueueSync) setelah data terkirim ke server
+  const pull=()=>{try{const arr=JSON.parse(localStorage.getItem("tb_entries_v1")||"[]");if(Array.isArray(arr))arr.forEach(e=>take(e))}catch(_){}};
+  pull();window.addEventListener("tb-mirror",pull);window.addEventListener("storage",pull);const iv=setInterval(pull,10000);
+  return()=>{clearInterval(iv);window.removeEventListener("tb-mirror",pull);window.removeEventListener("storage",pull)}},[noLocal,readOnly,embedMode]);
  const tbIds=useMemo(()=>{const st=new Set();(Array.isArray(S.tb)?S.tb:[]).forEach(e=>{const c=tbMatch(S,e);if(c)st.add(c.id)});return st},[S.tb,S.tbLink,S.customers]);
  const upd=fn=>{if(readOnly)return;setS(s=>{const n=cloneBkState(s);fn(n);sRef.current=n;return n})};
  const TD=today(),actYm=S.activeYm||TD.slice(0,7),D=getD(S,date),run=!!(S.days[TD]&&S.days[TD].session&&S.days[TD].session.on),blk=slot,sesi=slot.split(" ")[1],allPdms=manualPdmList(S),cy=cyc(S,sk(date,sesi)),CS=cycSales(S,cy,true),SV=cycSales(S,cy),pdmInfo=lhppPdmOf(S,cy,date,actYm,jossOn),pdmAcuan=pdmInfo.pdm,pdmFromLhpp=pdmInfo.src==="lhpp_sebelum"||pdmInfo.src==="lhpp_hari_ini",RC={reg:SV.reg,ib:SV.ib,pdm:pdmAcuan,bb:cy?cy.rec.bb:z()},RL={...RC,reg:CS.reg,ib:CS.ib},
@@ -1572,6 +1576,7 @@ function App({viewerState=null,readOnly=false,embedMode=false,initialPage="Beran
   mv=d=>{const[y,m]=tbYm.split("-").map(Number);setTbYm(iso(new Date(y,m-1+d,1)).slice(0,7))},
   [yy,mo]=tbYm.split("-").map(Number),
   cs=Array.isArray(S.customers)?S.customers:[],
+  rg=(Array.isArray(S.tbReg)?S.tbReg:[]).filter(x=>(x.tgl||"").slice(0,7)===tbYm).slice().sort((a,b)=>b.ts-a.ts),
   pk=tbPick?all.find(x=>tbKey(x)===tbPick):null,
   qn=tbNorm(tbQ),cands=pk?cs.filter(c=>!qn||tbNorm(c.name).includes(qn)||qn.split(" ").every(w=>tbNorm(c.name).includes(w))).slice(0,25):[];
  return<div className="space-y-2">
@@ -1587,6 +1592,7 @@ function App({viewerState=null,readOnly=false,embedMode=false,initialPage="Beran
     <div className="text-[13px] text-slate-600">{ds(x.tgl)} · {x.jenis||"Jenis ?"}{x.telp?" · "+x.telp:""}</div>
     {!c&&<div className="text-[13px] text-amber-800 mt-0.5">Belum jadi plg PJL <button type="button" onClick={()=>{setTbPick(tbKey(x));setTbQ(x.nama||"")}} className="ml-1 underline font-semibold text-amber-900">Tautkan</button></div>}</div>
    <div className="shrink-0 text-right"><b className="text-lg text-slate-900 tabular-nums">{x.jml}</b><div><button type="button" onClick={()=>setAsk({t:"Hapus penukaran "+x.jml+" botol a.n. "+(x.nama||"-")+" ("+ds(x.tgl)+")?",okLabel:"Hapus",ok:()=>{upd(n=>{n.tb=(n.tb||[]).filter(y=>y.id!==x.id)});say("Penukaran dihapus")}})} className="text-[13px] text-red-700 underline">Hapus</button></div></div></div>})}</div>}
+  {rg.length>0&&<div className={cardCls+" !p-0 overflow-hidden"}><div className="px-3 py-2 text-[13px] font-bold uppercase tracking-wide text-slate-500 border-b border-slate-100">Pelanggan baru (Register TB)</div>{rg.map(x=>{const c=tbMatch(S,x);return<div key={x.id} className="px-3 py-2.5 border-b border-slate-100 last:border-b-0"><div className="flex items-center gap-1.5 flex-wrap"><b className="text-[15px] text-slate-900 break-words">{x.nama}</b>{c&&<span className="shrink-0 text-[13px] font-bold px-1 py-0.5 rounded bg-emerald-100 text-emerald-800" title="Ada di BK">A</span>}</div><div className="text-[13px] text-slate-600">{ds(x.tgl)} · {x.telp} · Pelanggan {x.jenis}</div></div>})}</div>}
   {pk&&<div className="fixed inset-0 z-50 bg-black/50 flex items-end sm:items-center justify-center" onClick={()=>setTbPick(null)}><div className="w-full sm:max-w-md bg-white rounded-t-2xl sm:rounded-2xl shadow-xl max-h-[80vh] flex flex-col" onClick={e=>e.stopPropagation()}>
    <div className="px-4 py-3 border-b border-slate-200"><b className="text-base text-slate-900">Tautkan ke pelanggan BK</b><div className="text-[13px] text-slate-600 mt-0.5">TB: {pk.nama}{pk.telp?" · "+pk.telp:""}</div>
     <input value={tbQ} onChange={e=>setTbQ(e.target.value)} placeholder="Cari nama pelanggan BK" className="mt-2 w-full rounded-lg border border-slate-300 px-3 py-2 text-[15px]"/></div>

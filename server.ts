@@ -1933,6 +1933,7 @@ app.post("/api/saveMonthlyArchive", async (req, res) => {
   const db = loadData();
   if (!db.monthlyArchives) db.monthlyArchives = {};
   db.monthlyArchives[month] = snapshot;
+  archiveTukarBotol(db, String(month));
   await saveData(db);
 
   res.json({ ok: true });
@@ -5258,6 +5259,130 @@ app.get("/api/getMonthlyArchive", async (req, res) => {
   }
 });
 
+
+// ---------------------------------------------------------------------------
+// Tukar Botol (TB): dicatat dari aplikasi Android (YLM JOSS TB), disimpan di db.tukarBotol
+// (ikut tersimpan ke Supabase lewat mekanisme db yang sudah ada).
+// ---------------------------------------------------------------------------
+// Setiap catatan TB membawa yl_id pemiliknya (YL yang login di Joss pada HP itu), diverifikasi
+// dengan sessionToken login. Dua jenis data: "tb" (penukaran botol) dan "reg" (pelanggan baru
+// dari menu Register Pelanggan situs TB). Saat arsip bulan disimpan, data bulan itu dipindah ke
+// db.tukarBotolArsip[bulan] sehingga daftar aktif mulai kosong lagi.
+const WIB_MS = 7 * 3600 * 1000;
+const wibYm = (ms: number = Date.now()) => new Date(ms + WIB_MS).toISOString().slice(0, 7);
+
+function tbMonthData(db: any, month: string): { entries: any[]; plgBaru: any[]; arsip: boolean } {
+  const arc = db.tukarBotolArsip && db.tukarBotolArsip[month];
+  if (arc) return { entries: arc.entries || [], plgBaru: arc.plgBaru || [], arsip: true };
+  const inMonth = (x: any) => x && String(x.tgl).startsWith(month);
+  return {
+    entries: (Array.isArray(db.tukarBotol) ? db.tukarBotol : []).filter(inMonth),
+    plgBaru: (Array.isArray(db.tbPlgBaru) ? db.tbPlgBaru : []).filter(inMonth),
+    arsip: false,
+  };
+}
+
+function archiveTukarBotol(db: any, month: string) {
+  const inMonth = (x: any) => x && String(x.tgl).startsWith(month);
+  const tb: any[] = Array.isArray(db.tukarBotol) ? db.tukarBotol : [];
+  const reg: any[] = Array.isArray(db.tbPlgBaru) ? db.tbPlgBaru : [];
+  if (!db.tukarBotolArsip) db.tukarBotolArsip = {};
+  const old = db.tukarBotolArsip[month] || { entries: [], plgBaru: [] };
+  const ids = new Set(old.entries.map((x: any) => x.id));
+  const rids = new Set(old.plgBaru.map((x: any) => x.id));
+  db.tukarBotolArsip[month] = {
+    savedAt: new Date().toISOString(),
+    entries: old.entries.concat(tb.filter((x) => inMonth(x) && !ids.has(x.id))),
+    plgBaru: old.plgBaru.concat(reg.filter((x) => inMonth(x) && !rids.has(x.id))),
+  };
+  db.tukarBotol = tb.filter((x) => !inMonth(x));
+  db.tbPlgBaru = reg.filter((x) => !inMonth(x));
+}
+
+app.post("/api/tbPush", async (req, res) => {
+  const body = req.body || {};
+  const e = body.entry || null;
+  const ylId = String(body.yl_id || "").trim();
+  if (!ylId || !verifyBkSessionToken(ylId, String(body.sessionToken || ""))) {
+    return res.status(401).json({ ok: false, error: "Login YL tidak valid." });
+  }
+  const id = String((e && e.id) || "").slice(0, 60);
+  if (!e || !id) return res.status(400).json({ ok: false, error: "Data Tukar Botol tidak valid." });
+  const ts = Number(e.ts) > 0 ? Number(e.ts) : Date.now();
+  const tgl = new Date(ts + WIB_MS).toISOString().slice(0, 10);
+  const ylNama = cleanYlName(String(body.name || ylId)).slice(0, 80);
+  const db = loadData();
+
+  if (e.type === "reg") {
+    const telp = String(e.telp || "").replace(/\D/g, "").slice(0, 20);
+    const nama = String(e.nama || "").trim().slice(0, 120);
+    if (telp.length < 8 || !nama) return res.status(400).json({ ok: false, error: "Data pelanggan baru tidak valid." });
+    const reg: any[] = Array.isArray(db.tbPlgBaru) ? db.tbPlgBaru : [];
+    if (!reg.some((x: any) => x && x.id === id)) {
+      reg.push({ id, ts, tgl, yl_id: ylId, yl_nama: ylNama, telp, nama, jenis: e.jenis === "FS" ? "FS" : "Biasa" });
+      db.tbPlgBaru = reg.slice(-20000);
+      await saveData(db);
+    }
+    return res.json({ ok: true });
+  }
+
+  const jml = Math.round(Number(e.jml));
+  if (!(jml > 0 && jml < 100000)) return res.status(400).json({ ok: false, error: "Data Tukar Botol tidak valid." });
+  const list: any[] = Array.isArray(db.tukarBotol) ? db.tukarBotol : [];
+  if (!list.some((x: any) => x && x.id === id)) {
+    list.push({
+      id, ts, tgl, yl_id: ylId, yl_nama: ylNama,
+      telp: String(e.telp || "").slice(0, 30),
+      nama: String(e.nama || "").slice(0, 120),
+      alamat: String(e.alamat || "").slice(0, 120),
+      jenis: String(e.jenis || "").slice(0, 10),
+      jml,
+    });
+    db.tukarBotol = list.slice(-20000);
+    await saveData(db);
+  }
+  res.json({ ok: true });
+});
+
+// Admin: tanpa yl_id = semua YL + total per YL. YL: yl_id + token = hanya miliknya sendiri.
+app.get("/api/getTukarBotol", (req, res) => {
+  const db = loadData();
+  const month = typeof req.query.month === "string" && /^\d{4}-\d{2}$/.test(req.query.month) ? req.query.month : wibYm();
+  const ylId = typeof req.query.yl_id === "string" ? req.query.yl_id.trim() : "";
+  if (ylId && !verifyBkSessionToken(ylId, String(req.query.token || ""))) {
+    return res.status(401).json({ ok: false, error: "Login YL tidak valid." });
+  }
+  const d = tbMonthData(db, month);
+  const mine = (x: any) => !ylId || x.yl_id === ylId;
+  const entries = d.entries.filter(mine);
+  const perYl: Record<string, { nama: string; jml: number }> = {};
+  entries.forEach((x: any) => {
+    const k = x.yl_nama || "";
+    const o = perYl[k] || (perYl[k] = { nama: k || "Belum diketahui", jml: 0 });
+    o.jml += Number(x.jml) || 0;
+  });
+  // Daftar YL aktif untuk dropdown admin (supaya semua YL tampil, juga yang belum punya data)
+  const yls = (db.ylList || INITIAL_YL_LIST)
+    .filter((y: any) => !y.status || y.status === "Aktif")
+    .map((y: any) => cleanYlName(y.nama || ""))
+    .filter(Boolean);
+  res.json({
+    ok: true, month, arsip: d.arsip, entries,
+    plgBaru: d.plgBaru.filter(mine),
+    perYl: Object.values(perYl),
+    yls: ylId ? [] : yls,
+    total: entries.reduce((a: number, x: any) => a + (Number(x.jml) || 0), 0),
+  });
+});
+
+app.post("/api/tbDelete", async (req, res) => {
+  const id = String((req.body && req.body.id) || "");
+  if (!id) return res.status(400).json({ ok: false, error: "ID kosong." });
+  const db = loadData();
+  db.tukarBotol = (Array.isArray(db.tukarBotol) ? db.tukarBotol : []).filter((x: any) => x && x.id !== id);
+  await saveData(db);
+  res.json({ ok: true });
+});
 
 app.get("/api/getPlgPjlData", async (req, res) => {
   const db = loadData();

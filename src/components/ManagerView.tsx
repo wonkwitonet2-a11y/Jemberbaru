@@ -10,6 +10,7 @@ import { Sparkles, CheckCircle, Pin, ArrowLeft } from "lucide-react";
 import { NumberInput } from "./NumberInput";
 import { SetoranHargaCard } from "./SetoranHargaCard";
 import { PengaturanHub, PENGATURAN_ITEMS, type PengaturanItemId } from "./PengaturanHub";
+import { TukarBotolView } from "./TukarBotolView";
 import { KompensasiSettingsCard } from "./KompensasiSettingsCard";
 import { DEFAULT_COMP_CONFIG, normalizeCompConfig, calcCompensation } from "../lib/compensation";
 import { BreakdownGridRow, getWeekRanges } from "./BreakdownGridRow";
@@ -3900,6 +3901,7 @@ export function ManagerView({
           </button>
         )}
         {activeTab === "pengaturan" && !pengSub && <PengaturanHub onOpen={openPengaturanSub} />}
+        {activeTab === "pengaturan" && pengSub === "tukar_botol" && <TukarBotolView />}
         {activeTab === "pengaturan" && pengSub === "konvensi" && (
           <div className="bd-card p-6 text-center space-y-1">
             <h2 className="bd-title">Konvensi</h2>

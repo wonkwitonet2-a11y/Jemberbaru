@@ -1,13 +1,13 @@
 import React, { useMemo, useState } from "react";
 import {
   Target, Shirt, CalendarDays, Trophy, Flag, MapPin, Wallet, UserCog,
-  Database, Archive, Monitor, Bot, Settings, ChevronRight, Search,
+  Database, Archive, Monitor, Bot, Settings, ChevronRight, Search, Recycle,
 } from "lucide-react";
 
 // Pusat semua pengaturan admin. Setiap item membuka komponen yang SUDAH ADA (tidak ditulis ulang).
 export type PengaturanItemId =
   | "target" | "jadwal_seragam" | "jadwal_kunjungan" | "kontes" | "konvensi" | "sesi_kerja"
-  | "kompensasi" | "profil_yl" | "rekap" | "arsip" | "presentasi" | "tanya_ai" | "umum";
+  | "kompensasi" | "profil_yl" | "rekap" | "tukar_botol" | "arsip" | "presentasi" | "tanya_ai" | "umum";
 
 interface Item {
   id: PengaturanItemId;
@@ -26,6 +26,7 @@ export const PENGATURAN_ITEMS: Item[] = [
   { id: "kompensasi", label: "Kompensasi & Harga Setoran", desc: "Rumus kompensasi, harga setoran, estimasi per YL", icon: Wallet },
   { id: "profil_yl", label: "Profil & Status YL", desc: "Data, PIN, dan status aktif Yakult Lady", icon: UserCog },
   { id: "rekap", label: "Rekap (PLG PJL, RRK, KP)", desc: "Pelanggan, penjualan, dan rekap kunjungan", icon: Database },
+  { id: "tukar_botol", label: "Pelanggan Tukar Botol", desc: "Penukaran botol dari aplikasi TB: nama, tanggal, jumlah, total bulanan", icon: Recycle },
   { id: "arsip", label: "Arsip", desc: "Arsip bulanan dan tahunan", icon: Archive },
   { id: "presentasi", label: "Presentasi", desc: "Alat presentasi dan slide", icon: Monitor },
   { id: "tanya_ai", label: "Tanya AI", desc: "Asisten AI untuk analisa data", icon: Bot },
