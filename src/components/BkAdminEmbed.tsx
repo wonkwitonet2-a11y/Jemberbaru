@@ -179,6 +179,42 @@ export function BkAdminEmbed({
         (normalized as any).pk = { v: Number(pkJson.pk.v) || 0, items: pkJson.pk.items };
       }
 
+      // Tukar Botol: tampilan admin tidak punya salinan lokal HP, jadi ambil langsung dari server (3 bulan terakhir)
+      try {
+        const wib = new Date(Date.now() + 7 * 3600 * 1000);
+        const months = [0, 1, 2].map((k) => new Date(Date.UTC(wib.getUTCFullYear(), wib.getUTCMonth() - k, 1)).toISOString().slice(0, 7));
+        const lists = await Promise.all(months.map((m) =>
+          fetch(`/api/getTukarBotol?month=${m}`).then((r) => r.json()).catch(() => null)));
+        const cur: any[] = Array.isArray(normalized.tb) ? normalized.tb : [];
+        const ids = new Set(cur.map((x: any) => x && String(x.id)));
+        const mine = (x: any) => x && (x.yl_id === ylId || (resolvedNama && x.yl_nama === resolvedNama));
+        for (const j of lists) {
+          if (!j || !j.ok || !Array.isArray(j.entries)) continue;
+          for (const e of j.entries) {
+            if (!mine(e) || ids.has(String(e.id))) continue;
+            ids.add(String(e.id));
+            cur.push({ id: String(e.id), ts: e.ts, tgl: e.tgl, telp: e.telp || "", nama: e.nama || "", alamat: e.alamat || "", jenis: e.jenis || "", jml: e.jml });
+          }
+        }
+        normalized.tb = cur;
+        // Plg apk baru (register) + daftar plg apk botol milik YL ini
+        const curReg: any[] = Array.isArray((normalized as any).tbReg) ? (normalized as any).tbReg : [];
+        const regIds = new Set(curReg.map((x: any) => x && String(x.id)));
+        for (const j of lists) {
+          if (!j || !j.ok || !Array.isArray(j.plgBaru)) continue;
+          for (const e of j.plgBaru) {
+            if (!mine(e) || regIds.has(String(e.id))) continue;
+            regIds.add(String(e.id));
+            curReg.push({ id: String(e.id), ts: e.ts, tgl: e.tgl, telp: e.telp || "", nama: e.nama || "", jenis: e.jenis || "" });
+          }
+        }
+        (normalized as any).tbReg = curReg;
+        const jd = lists.find((j) => j && j.ok && Array.isArray(j.plgDaftar));
+        (normalized as any).tbDaftar = jd ? jd.plgDaftar.filter(mine).map((x: any) => ({ id: String(x.id), tgl: x.tgl, nama: x.nama || "" })) : [];
+      } catch {
+        // gagal ambil Tukar Botol: tampilan lain tetap jalan
+      }
+
       setViewerState(normalized);
     } catch (e: any) {
       setErrorMsg(e?.message || "Tidak dapat menghubungi server.");
@@ -204,7 +240,7 @@ export function BkAdminEmbed({
           body: JSON.stringify({
             data: (() => {
               // PK datang dari Joss, tidak perlu ikut tersimpan di salinan BK
-              const { pk: _pk, ...rest } = (nextState && typeof nextState === "object" ? nextState : {}) as Record<string, unknown>;
+              const { pk: _pk, tbDaftar: _tbDaftar, ...rest } = (nextState && typeof nextState === "object" ? nextState : {}) as Record<string, unknown>;
               return rest;
             })(),
             rekap: Array.isArray(rekapRows) ? rekapRows : [],

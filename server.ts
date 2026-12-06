@@ -5318,7 +5318,14 @@ app.post("/api/tbPush", async (req, res) => {
     const nama = String(e.nama || "").trim().slice(0, 120);
     if (telp.length < 8 || !nama) return res.status(400).json({ ok: false, error: "Data pelanggan baru tidak valid." });
     const reg: any[] = Array.isArray(db.tbPlgBaru) ? db.tbPlgBaru : [];
-    if (!reg.some((x: any) => x && x.id === id)) {
+    const oldReg = reg.find((x: any) => x && x.id === id);
+    if (oldReg && (!oldReg.yl_id || !oldReg.yl_nama)) {
+      // Catatan lama tanpa pemilik: lengkapi dari YL yang mengirim ulang
+      oldReg.yl_id = oldReg.yl_id || ylId;
+      oldReg.yl_nama = oldReg.yl_nama || ylNama;
+      db.tbPlgBaru = reg;
+      await saveData(db);
+    } else if (!oldReg) {
       reg.push({ id, ts, tgl, yl_id: ylId, yl_nama: ylNama, telp, nama, jenis: e.jenis === "FS" ? "FS" : "Biasa" });
       db.tbPlgBaru = reg.slice(-20000);
       await saveData(db);
@@ -5329,7 +5336,16 @@ app.post("/api/tbPush", async (req, res) => {
   const jml = Math.round(Number(e.jml));
   if (!(jml > 0 && jml < 100000)) return res.status(400).json({ ok: false, error: "Data Tukar Botol tidak valid." });
   const list: any[] = Array.isArray(db.tukarBotol) ? db.tukarBotol : [];
-  if (!list.some((x: any) => x && x.id === id)) {
+  const oldTb = list.find((x: any) => x && x.id === id);
+  if (oldTb) {
+    // Catatan lama tanpa pemilik (dikirim versi lama): lengkapi supaya masuk ke total YL yang benar
+    let changed = false;
+    if (!oldTb.yl_id) { oldTb.yl_id = ylId; changed = true; }
+    if (!oldTb.yl_nama) { oldTb.yl_nama = ylNama; changed = true; }
+    if (!oldTb.jenis && e.jenis) { oldTb.jenis = String(e.jenis).slice(0, 10); changed = true; }
+    if (!oldTb.telp && e.telp) { oldTb.telp = String(e.telp).slice(0, 30); changed = true; }
+    if (changed) { db.tukarBotol = list; await saveData(db); }
+  } else {
     list.push({
       id, ts, tgl, yl_id: ylId, yl_nama: ylNama,
       telp: String(e.telp || "").slice(0, 30),
@@ -5345,8 +5361,452 @@ app.post("/api/tbPush", async (req, res) => {
 });
 
 // Admin: tanpa yl_id = semua YL + total per YL. YL: yl_id + token = hanya miliknya sendiri.
-app.get("/api/getTukarBotol", (req, res) => {
+// Impor satu kali: daftar penukaran Desember 2026 dari situs TB (dimasukkan admin atas nama tiap YL).
+// [tanggal, pelanggan, botol, kata pertama nama YL]. Id tetap, jadi aman dijalankan berulang (tidak menggandakan).
+// Mitha 6 Des (Suyik, 5 botol) sengaja tidak ada di sini karena sudah masuk lewat aplikasi.
+const TB_IMPORT_DES: Array<[string, string, number, string]> = [
+  ["2026-12-06", "Dr Hadi", 5, "GUSRINA"],
+  ["2026-12-05", "Bu Guru Tutuk", 50, "GUSRINA"],
+  ["2026-12-05", "Mas Gio", 20, "UMI"],
+  ["2026-12-05", "Mas Gio", 100, "UMI"],
+  ["2026-12-04", "Mbak naima", 45, "UMI"],
+  ["2026-12-04", "Ayuk", 23, "RIA"],
+  ["2026-12-04", "B.laila", 65, "DEWI"],
+  ["2026-12-04", "Bunda uul", 60, "GUSRINA"],
+  ["2026-12-04", "Bu hesty", 35, "RIA"],
+  ["2026-12-04", "B.ervi", 32, "DEWI"],
+  ["2026-12-04", "B.jawawi/lut", 27, "DEWI"],
+  ["2026-12-04", "Bu Mamik", 50, "WAKIAH"],
+  ["2026-12-04", "Mbak naima", 70, "UMI"],
+  ["2026-12-04", "B.seh", 74, "DEWI"],
+  ["2026-12-04", "B.sri", 40, "DEWI"],
+  ["2026-12-04", "Mas Rizky", 70, "GUSRINA"],
+  ["2026-12-04", "Pak nanang", 12, "RIA"],
+  ["2026-12-02", "B iwan", 55, "DEWI"],
+  ["2026-12-02", "B.ida puskesmas", 75, "DEWI"],
+  ["2026-12-02", "Ayuk", 25, "RIA"],
+  ["2026-12-02", "B.kum", 77, "DEWI"],
+  ["2026-12-02", "B jumainah", 16, "SUYIK"],
+  ["2026-12-02", "Bu sudarsih", 85, "TITIS"],
+  ["2026-12-02", "Dr Hadi", 30, "GUSRINA"],
+  ["2026-12-02", "Sholeh", 20, "ENI"],
+  ["2026-12-02", "ERIK", 32, "SUYIK"],
+  ["2026-12-02", "Mbk.ela", 15, "DEWI"],
+  ["2026-12-02", "Wati", 20, "ENI"],
+  ["2026-12-02", "Bu risa", 25, "RIA"],
+  ["2026-12-02", "Bu lucky", 50, "WAKIAH"],
+  ["2026-12-02", "Dr Hadi", 25, "GUSRINA"],
+  ["2026-12-02", "Mas Rizky", 50, "GUSRINA"],
+  ["2026-12-02", "Nisa", 25, "ENI"],
+  ["2026-12-02", "Mitha", 13, "SUYIK"],
+  ["2026-12-02", "Zulha", 8, "SUYIK"],
+  ["2026-12-01", "Anggi", 50, "GUSRINA"],
+  ["2026-12-01", "Mbak Unum", 60, "GUSRINA"],
+  ["2026-12-06","Selisih rekap TB (cek)",10,"GUSRINA"]
+];
+async function importTbDesember(db: any): Promise<void> {
+  if (db.tbImportDes2026v2) return;
+  const repo = bkAdminHandle?.repo;
+  if (!repo?.listYl) return;
+  let yls: any[] = [];
+  try { yls = (await repo.listYl({})) || []; } catch { return; }
+  const first = (n: any) => cleanYlName(String(n || "")).trim().split(/\s+/)[0].toUpperCase();
+  const list: any[] = Array.isArray(db.tukarBotol) ? db.tukarBotol : [];
+  const ids = new Set(list.map((x: any) => x && x.id));
+  let done = true;
+  let added = 0;
+  TB_IMPORT_DES.forEach((r, i) => {
+    const [tgl, nama, jml, key] = r;
+    const id = "imp2612-" + String(i + 1).padStart(2, "0");
+    if (ids.has(id)) return;
+    const y = yls.find((v: any) => first(v.nama) === key);
+    if (!y) { done = false; return; }
+    const dup = list.some((x: any) => x && x.yl_id === y.yl_id && x.tgl === tgl
+      && String(x.nama || "").trim().toLowerCase() === nama.toLowerCase() && Number(x.jml) === jml);
+    if (dup) return;
+    const [yy, mm, dd] = tgl.split("-").map(Number);
+    list.push({
+      id, ts: Date.UTC(yy, mm - 1, dd, 5, 0, 0), tgl, yl_id: y.yl_id,
+      yl_nama: cleanYlName(y.nama || "") || String(y.yl_id),
+      telp: "", nama, alamat: "", jenis: "", jml, impor: true,
+    });
+    added++;
+  });
+  if (added) db.tukarBotol = list;
+  if (done) db.tbImportDes2026v2 = true;
+  if (added || done) await saveData(db);
+}
+
+// ===== Admin: scan foto tabel Tukar Botol (situs TB) -> baca datanya saja, foto TIDAK disimpan =====
+// Aturan: nama + tanggal + jumlah botol yang SAMA PERSIS dengan data TB yang sudah ada (aplikasi / impor / scan sebelumnya) dilewati.
+// Kalau salah satunya beda (mis. jumlah botol), data tetap masuk.
+// Data yang masuk tersimpan di db.tukarBotol dengan yl_id, jadi otomatis ikut tersinkron ke BK tiap YL (syncDown).
+const tbNormNama = (s: any) => String(s || "").toLowerCase().replace(/[^a-z0-9]+/g, "");
+async function tbYlLookup(db: any): Promise<Array<{ yl_id: string; nama: string }>> {
+  let yls: any[] = [];
+  try { yls = (await bkAdminHandle?.repo?.listYl?.({})) || []; } catch { /* pakai daftar lokal */ }
+  if (!yls.length) yls = (db.ylList || INITIAL_YL_LIST).map((y: any) => ({ yl_id: y.kodeYl || y.nik || y.yl_id || "", nama: y.nama }));
+  return yls.map((y: any) => ({ yl_id: String(y.yl_id || ""), nama: cleanYlName(y.nama || "") })).filter((y) => y.nama);
+}
+function tbMatchYl(list: Array<{ yl_id: string; nama: string }>, teks: string): { yl_id: string; nama: string } | null {
+  const t = cleanYlName(String(teks || "")).trim().toUpperCase();
+  if (!t) return null;
+  const ex = list.find((y) => y.nama.toUpperCase() === t);
+  if (ex) return ex;
+  const pre = list.filter((y) => y.nama.toUpperCase().startsWith(t) || t.startsWith(y.nama.toUpperCase().split(/\s+/)[0] + " ") || t === y.nama.toUpperCase().split(/\s+/)[0]);
+  return pre.length === 1 ? pre[0] : null;
+}
+const tbKey3 = (nama: any, tgl: string, jml: number) => tbNormNama(nama) + "|" + tgl + "|" + Math.round(Number(jml));
+// Hitung berapa kali tiap kombinasi (nama|tgl|jml) sudah ada. Tiap baris foto yang cocok memakai satu jatah,
+// jadi dua baris kembar di foto dengan satu data lama -> satu dilewati, satu masuk.
+function tbExistingKeys(db: any): Map<string, number> {
+  const keys = new Map<string, number>();
+  const add = (x: any) => { if (x && x.nama && x.tgl) { const k = tbKey3(x.nama, x.tgl, x.jml); keys.set(k, (keys.get(k) || 0) + 1); } };
+  (Array.isArray(db.tukarBotol) ? db.tukarBotol : []).forEach(add);
+  const arc = db.tukarBotolArsip && typeof db.tukarBotolArsip === "object" ? db.tukarBotolArsip : {};
+  Object.keys(arc).forEach((m) => (Array.isArray(arc[m]?.entries) ? arc[m].entries : []).forEach(add));
+  return keys;
+}
+
+app.post("/api/tbScanFoto", async (req, res) => {
+  try {
+    let img = String((req.body && req.body.image) || "");
+    let mime = String((req.body && req.body.mime) || "image/jpeg");
+    const m = img.match(/^data:([\w/+.-]+);base64,(.*)$/s);
+    if (m) { mime = m[1]; img = m[2]; }
+    if (!img || img.length < 100) return res.status(400).json({ ok: false, error: "Foto tidak terbaca." });
+    if (img.length > 14 * 1024 * 1024) return res.status(413).json({ ok: false, error: "Foto terlalu besar." });
+    const thisYear = new Date(Date.now() + WIB_MS).getUTCFullYear();
+    const prompt =
+      "Ini foto/screenshot tabel Tukar Botol dengan kolom: Pelanggan, Tgl_Terima, Botol(pcs), YL. " +
+      "Baca SEMUA baris data (jangan baca judul kolom). Balas HANYA JSON array tanpa teks lain, tiap baris: " +
+      '{"nama":"teks kolom Pelanggan persis seperti tertulis","tgl":"YYYY-MM-DD","jml":angka bulat,"yl":"teks kolom YL persis"}. ' +
+      "Bulan bahasa Inggris (Dec=12, Jan=01, dst). Jika tahun tidak terlihat pakai " + thisYear + ". " +
+      "Baris yang terpotong atau tidak jelas dilewati. Jangan menggabungkan atau membuang baris yang namanya sama.";
+    const txt = await generateGeminiWithRetry({
+      contents: [{ role: "user", parts: [{ inlineData: { mimeType: mime, data: img } }, { text: prompt }] }],
+      temperature: 0, thinkingBudget: 0, maxOutputTokens: 16000,
+    });
+    const js = String(txt || "").replace(/```json|```/g, "").trim();
+    const a = js.indexOf("["), b = js.lastIndexOf("]");
+    let arr: any[] = [];
+    try { arr = JSON.parse(a >= 0 && b > a ? js.slice(a, b + 1) : "[]"); } catch { arr = []; }
+    const db = loadData();
+    const yls = await tbYlLookup(db);
+    const keys = tbExistingKeys(db);
+    const pakai = (k: string) => { const n = keys.get(k) || 0; if (n > 0) { keys.set(k, n - 1); return true; } return false; };
+    const rows = (Array.isArray(arr) ? arr : []).map((r: any, i: number) => {
+      const nama = String(r && r.nama || "").trim().slice(0, 120);
+      const tgl = String(r && r.tgl || "").trim();
+      const jml = Math.round(Number(r && r.jml));
+      if (!nama || !/^\d{4}-\d{2}-\d{2}$/.test(tgl) || !(jml > 0 && jml < 100000)) return null;
+      const yl = tbMatchYl(yls, String(r && r.yl || ""));
+      return { i, nama, tgl, jml, yl_teks: String(r && r.yl || "").trim().slice(0, 80), yl_nama: yl ? yl.nama : "", sudah: pakai(tbKey3(nama, tgl, jml)) };
+    }).filter(Boolean);
+    res.json({ ok: true, rows, yls: yls.map((y) => y.nama).sort() });
+  } catch (err: any) {
+    console.warn("[tbScanFoto]", err?.message || err);
+    res.status(500).json({ ok: false, error: "Foto gagal dibaca. Coba foto yang lebih jelas." });
+  }
+});
+
+app.post("/api/tbScanSimpan", async (req, res) => {
+  const inRows: any[] = Array.isArray(req.body && req.body.rows) ? req.body.rows.slice(0, 500) : [];
+  if (!inRows.length) return res.status(400).json({ ok: false, error: "Tidak ada data." });
   const db = loadData();
+  const yls = await tbYlLookup(db);
+  const keys = tbExistingKeys(db);
+  const pakai = (k: string) => { const n = keys.get(k) || 0; if (n > 0) { keys.set(k, n - 1); return true; } return false; };
+  const list: any[] = Array.isArray(db.tukarBotol) ? db.tukarBotol : [];
+  const stamp = Date.now().toString(36);
+  let added = 0, dup = 0, tanpaYl = 0;
+  inRows.forEach((r, i) => {
+    const nama = String(r && r.nama || "").trim().slice(0, 120);
+    const tgl = String(r && r.tgl || "").trim();
+    const jml = Math.round(Number(r && r.jml));
+    if (!nama || !/^\d{4}-\d{2}-\d{2}$/.test(tgl) || !(jml > 0 && jml < 100000)) return;
+    if (pakai(tbKey3(nama, tgl, jml))) { dup++; return; }
+    const yl = tbMatchYl(yls, String(r && r.yl_nama || ""));
+    if (!yl) tanpaYl++;
+    const [yy, mm, dd] = tgl.split("-").map(Number);
+    const e = {
+      id: "scan" + stamp + "_" + String(i + 1).padStart(3, "0"), ts: Date.UTC(yy, mm - 1, dd, 5, 0, 0), tgl,
+      yl_id: yl ? yl.yl_id : "", yl_nama: yl ? yl.nama : "", telp: "", nama, alamat: "", jenis: "", jml, scan: true,
+    };
+    const arc = db.tukarBotolArsip && db.tukarBotolArsip[tgl.slice(0, 7)];
+    if (arc) { arc.entries = (arc.entries || []).concat([e]); } else { list.push(e); }
+    added++;
+  });
+  if (added) { db.tukarBotol = list.slice(-20000); await saveData(db); }
+  res.json({ ok: true, added, dup, tanpaYl });
+});
+
+// Otomatis: catatan TB tanpa pemilik dicocokkan ke YL lewat salinan BK di cloud (bk_state.data.tb / tbReg),
+// karena BK tiap YL menyimpan catatan TB yang masuk ke HP-nya. Hasilnya disimpan permanen di db.
+let tbOwnerResolveAt = 0;
+async function resolveTbOrphans(db: any): Promise<void> {
+  const noOwner = (x: any) => x && x.id && (!x.yl_id || !x.yl_nama);
+  const tbO: any[] = (Array.isArray(db.tukarBotol) ? db.tukarBotol : []).filter(noOwner);
+  const regO: any[] = (Array.isArray(db.tbPlgBaru) ? db.tbPlgBaru : []).filter(noOwner);
+  if (!tbO.length && !regO.length) return;
+  if (Date.now() - tbOwnerResolveAt < 5000) return;
+  tbOwnerResolveAt = Date.now();
+  const h: any = bkAdminHandle;
+  const listRepo = h?.repo;
+  if (!listRepo?.listYl || typeof listRepo.getYlState !== "function") return;
+  let changed = false;
+  try {
+    const yls: any[] = (await listRepo.listYl({})) || [];
+    for (const y of yls) {
+      if (!tbO.some(noOwner) && !regO.some(noOwner)) break;
+      let st: any = null;
+      try { st = await listRepo.getYlState(y.yl_id); } catch { continue; }
+      const data = st && st.data;
+      if (!data) continue;
+      const nama = cleanYlName(y.nama || "") || String(y.yl_id);
+      const fill = (list: any[], src: any) => {
+        if (!Array.isArray(src)) return;
+        const ids = new Set(src.map((e: any) => e && String(e.id)));
+        list.forEach((x: any) => {
+          if (!noOwner(x) || !ids.has(String(x.id))) return;
+          if (!x.yl_id) x.yl_id = y.yl_id;
+          if (!x.yl_nama) x.yl_nama = nama;
+          const e = src.find((r: any) => r && String(r.id) === String(x.id));
+          if (e && !x.jenis && e.jenis) x.jenis = String(e.jenis).slice(0, 10);
+          if (e && !x.telp && e.telp) x.telp = String(e.telp).slice(0, 30);
+          changed = true;
+        });
+      };
+      fill(tbO, data.tb);
+      fill(regO, data.tbReg);
+    }
+  } catch (err: any) {
+    console.error("[tb] resolve pemilik gagal:", err?.message || err);
+  }
+  if (changed) await saveData(db);
+}
+
+// Impor satu kali: daftar pelanggan apk botol (situs TB "YES Everyday") per YL, disalin dari layar situs TB.
+// [nama pelanggan, tanggal pendaftaran, 4 digit terakhir HP]. Yang mendaftar sejak 1 Des 2026 TIDAK masuk sini, tapi ke "plg apk baru" (db.tbPlgBaru).
+const TB_PLG_APK: Record<string, Array<[string, string, string]>> = {
+  DEWI: [
+    ["B iwan", "2025-08-25", "7247"], ["B vita", "2025-07-01", "8597"], ["B yuli/tomi", "2025-07-07", "6062"],
+    ["B.aan", "2025-07-14", "4300"], ["B.ali", "2025-07-01", "4243"], ["B.andre", "2025-07-01", "8556"],
+    ["B.arin", "2026-08-04", "3203"], ["B.asih", "2025-07-07", "0117"], ["B.bibah", "2025-07-01", "7770"],
+    ["B.cholis", "2025-09-04", "9585"], ["B.Devi", "2025-08-10", "0375"], ["B.diah", "2025-07-06", "6612"],
+    ["B.erna", "2025-12-04", "3584"], ["B.ervi", "2025-07-01", "0214"], ["B.faris lojejer", "2026-11-05", "2187"],
+    ["B.febri", "2026-08-10", "2181"], ["B.findi", "2025-07-01", "3048"], ["B.icha", "2025-07-01", "2696"],
+    ["B.ida puskesmas", "2025-10-29", "6570"], ["B.jawawi/lut", "2025-07-07", "8399"], ["B.jefri", "2025-07-01", "5767"],
+    ["B.kum", "2025-07-01", "8590"], ["B.laila", "2025-07-01", "8664"], ["B.may", "2025-07-01", "0129"],
+    ["B.mira", "2025-07-01", "6745"], ["B.nab", "2025-07-01", "2497"], ["B.nita tamansari", "2026-10-13", "8669"],
+    ["B.ririn", "2026-10-19", "9919"], ["B.seh", "2025-08-15", "9637"], ["B.setia tamansari", "2026-10-30", "0111"],
+    ["B.sri", "2025-07-29", "4509"], ["B.sri ampel", "2026-10-30", "9448"], ["B.sulis", "2026-04-07", "3384"],
+    ["B.tri", "2025-10-29", "2172"], ["B.wiji", "2026-05-18", "8805"], ["B.yayuk bidan", "2025-08-21", "1765"],
+    ["B.yuyun", "2025-07-01", "3761"], ["Bunda kevin", "2026-10-13", "3653"], ["Erli", "2026-10-13", "9296"],
+    ["Findi", "2026-09-21", "7809"], ["Mama zaki", "2026-10-19", "1504"], ["Mbk farid", "2026-10-05", "3539"],
+    ["Mbk.alfia", "2026-08-13", "0310"], ["Mbk.ela", "2026-08-13", "4687"], ["Mbk.eni grobyok", "2026-10-19", "6717"],
+    ["Mbk.fitri", "2026-08-10", "7834"], ["Mbk.tutik", "2026-08-04", "6232"], ["Tante.indah", "2026-08-10", "7123"],
+    ["Wati ibu", "2026-11-04", "7380"],
+  ],
+  ENDANG: [
+    ["B wawa jtsari", "2026-05-31", "5368"], ["Bu Aris sma pancasila", "2025-11-24", "8675"], ["Bu eka jtsari", "2025-07-13", "3913"],
+    ["Bu Zahro sruni", "2026-06-04", "2408"], ["bunda eri", "2025-08-14", "7802"], ["Mbk ani", "2025-07-01", "1407"],
+    ["Mbk dwi krempyeng", "2025-08-01", "0228"], ["mbk eni duta", "2025-08-06", "4061"], ["Mbk evi jm", "2025-07-05", "0386"],
+    ["mbk lia jtsari", "2025-08-22", "2573"], ["Mbk martha", "2026-11-13", "6978"], ["Mbk mut maysaroh", "2025-07-11", "4358"],
+    ["Mbk nia", "2025-07-01", "5149"], ["Mbk ningsih jajan", "2025-11-03", "2691"], ["mbk niroh", "2026-05-21", "3668"],
+    ["Mbk rahma", "2025-07-01", "7357"], ["Mbk titania jatimulyo", "2026-11-07", "1734"], ["Mbk vivi", "2026-03-30", "6172"],
+    ["Mbk watik", "2025-07-03", "6373"], ["Mbk Yetik Rom", "2026-02-04", "4811"], ["Mbk yul nuris", "2025-07-03", "0983"],
+  ],
+  ENI: [
+    ["Elok", "2025-07-05", "0277"], ["Ema", "2025-07-14", "6270"], ["Intan", "2025-07-05", "2785"],
+    ["Intan", "2025-12-22", "2783"], ["Lastri", "2025-12-22", "0890"], ["Leni", "2025-12-22", "2562"],
+    ["Lia", "2026-10-09", "5313"], ["Malfa", "2025-12-22", "5213"], ["Nanik", "2026-10-09", "1027"],
+    ["Nisa", "2025-07-05", "9744"], ["Nunun", "2025-07-05", "5084"], ["Rini", "2025-12-22", "6266"],
+    ["Sholeh", "2025-08-06", "7618"], ["Sista", "2026-10-09", "2737"], ["Tatik", "2025-07-07", "7187"],
+    ["Ten", "2026-10-09", "5901"], ["Vivi", "2025-07-05", "6693"], ["Wati", "2025-12-22", "0010"],
+    ["Yayuk", "2025-07-05", "2577"], ["Yuni", "2025-12-15", "0866"],
+  ],
+  GUSRINA: [
+    ["Bu Badriyah, mangaran", "2025-07-01", "7131"], ["Anggi", "2026-08-03", "3885"], ["Anni Hendra", "2026-11-16", "3564"],
+    ["Bengkel Diki Tempurejo", "2026-08-30", "9101"], ["Bpk Sahri", "2025-07-08", "4175"], ["Bu Abdan", "2025-07-04", "7835"],
+    ["Bu Amalia", "2025-07-02", "7108"], ["Bu Fahira", "2025-12-16", "9097"], ["Bu Gema", "2025-07-23", "2916"],
+    ["Bu guru Watul", "2025-07-10", "9400"], ["Bu Ho", "2025-07-01", "5504"], ["Bu Ita", "2025-12-17", "3763"],
+    ["Bu Ita TK temourejo", "2026-06-19", "3763"], ["Bu Khotifa", "2025-07-08", "3472"], ["Bu Siti Hotijah", "2025-07-17", "6051"],
+    ["Bu Viroh", "2025-07-01", "2893"], ["Bu Wiwit", "2025-07-07", "4443"], ["Bu. Ho. Jamu", "2026-04-24", "1078"],
+    ["Dr Hadi", "2025-07-01", "7136"], ["Dwi", "2025-07-14", "5338"], ["Ibu Rika", "2025-07-01", "3312"],
+    ["Ibu Sulis", "2025-08-27", "5988"], ["Ibu Sulis", "2026-10-13", "5988"], ["Mas Rizky", "2025-07-01", "5247"],
+    ["Mbak Dewi", "2025-12-14", "4341"], ["Mbak Dira", "2026-01-16", "1349"], ["Mbak Ela", "2026-09-08", "6956"],
+    ["Mbak Evi", "2026-11-30", "2220"], ["Mbak Unum", "2026-11-30", "6579"], ["Mbk Della", "2025-07-01", "1303"],
+    ["Mbk Erlin Cangkring", "2026-01-29", "0000"], ["Mbk Jannah", "2025-07-18", "7754"], ["Mbk Nayla", "2025-07-02", "0819"],
+    ["Mbk Nita", "2025-07-01", "4146"], ["Mbk Nur", "2025-12-18", "9953"], ["Mbk Rosita", "2025-07-18", "4756"],
+    ["Pak Jon", "2026-05-20", "2169"], ["Pelanggn ikan pasar", "2026-07-10", "6207"], ["Pk Isgiyanto", "2025-07-01", "4449"],
+    ["Pk Untung", "2025-07-04", "0414"], ["UMI BUNGA", "2026-01-12", "5953"],
+  ],
+  GUSRINI: [
+    ["B Alfiah", "2025-07-23", "6569"], ["B dwi", "2025-08-06", "5909"], ["B fifin", "2025-07-02", "6160"],
+    ["B fifin", "2025-07-04", "3785"], ["B sri", "2026-07-15", "9563"], ["Bayu", "2026-04-24", "1154"],
+    ["Bu Uun sumberjo", "2026-10-05", "0440"], ["Cikita", "2025-07-02", "8669"], ["Cikita", "2025-07-17", "8669"],
+    ["Endang", "2025-07-18", "4066"], ["Endang sumber", "2025-07-18", "0252"], ["Fatimah", "2026-11-11", "3474"],
+    ["Feni", "2025-07-01", "6556"], ["Fika", "2025-11-07", "3988"], ["Giani", "2026-05-17", "6208"],
+    ["MB LULUK SUMBEREJO", "2026-01-21", "6599"], ["Mbk Alfiah", "2025-07-18", "6161"], ["Mbk enik", "2025-08-06", "3218"],
+    ["Mbk Giani", "2025-07-17", "6208"], ["Mbk Kom sumberjo", "2026-11-24", "2255"], ["Mbk Lutfi", "2025-08-13", "5698"],
+    ["Mbk Sol pasar", "2026-06-17", "7399"], ["Nita", "2025-08-06", "9440"], ["Purnomo", "2025-07-04", "3124"],
+    ["Purnomo", "2025-07-17", "3124"], ["Rima", "2025-07-01", "3160"], ["Rom curnong", "2025-11-28", "0056"],
+    ["Sujarwo", "2025-07-18", "0313"], ["Yuyun", "2025-07-01", "4210"],
+  ],
+  RIA: [
+    ["Ayuk", "2026-10-15", "9792"], ["Bu al", "2026-08-12", "4097"], ["Bu ana", "2025-07-01", "4441"],
+    ["Bu anis", "2025-07-01", "1647"], ["Bu eni", "2025-07-17", "1500"], ["Bu hesty", "2025-07-01", "9027"],
+    ["Bu ida", "2025-07-01", "5876"], ["Bu ika", "2025-07-01", "6306"], ["Bu im", "2025-07-03", "7292"],
+    ["Bu ina", "2025-07-01", "5955"], ["Bu naning", "2026-08-13", "8715"], ["Bu niken", "2025-07-03", "9328"],
+    ["Bu partini", "2025-07-16", "7657"], ["Bu pur", "2025-07-01", "5510"], ["Bu rina", "2025-07-01", "3139"],
+    ["Bu risa", "2025-07-01", "8148"], ["Bu utami", "2025-07-01", "1588"], ["Bu yayuk", "2025-07-01", "5249"],
+    ["Ibu hajar", "2026-08-14", "9081"], ["Mas raka", "2025-07-01", "1909"], ["Mb latif", "2026-11-06", "1827"],
+    ["Mb wiwit", "2026-11-06", "4999"], ["Mbak chua", "2025-07-01", "4349"], ["Pak hendrik", "2025-07-01", "7592"],
+    ["Pak nanang", "2025-07-01", "4684"],
+  ],
+  SUYIK: [
+    ["Ajeng", "2025-07-06", "9762"], ["Ayu", "2026-11-13", "3918"], ["B ainun", "2025-07-05", "8999"],
+    ["B amini", "2026-10-28", "3542"], ["B erlin", "2025-07-30", "5784"], ["B ju", "2025-07-16", "0831"],
+    ["B jumainah", "2025-07-03", "6787"], ["B mimit", "2025-07-11", "7176"], ["B neng", "2025-07-03", "0434"],
+    ["B Rida", "2025-07-16", "9800"], ["B sol", "2025-09-07", "9846"], ["B suryani", "2025-07-03", "3585"],
+    ["B sus", "2025-07-05", "2408"], ["B tri", "2025-07-03", "3485"], ["Badriyah", "2025-07-02", "7818"],
+    ["Dartik", "2025-10-01", "9193"], ["Hj anik", "2025-07-25", "1960"], ["Hj tik", "2025-07-16", "1376"],
+    ["Hofi", "2025-08-18", "7452"], ["Ifa", "2025-07-02", "1164"], ["Koko hariyono", "2025-07-09", "7288"],
+    ["Laili", "2025-07-05", "2429"], ["Lilik", "2025-07-03", "2429"], ["Lilis", "2026-11-04", "1461"],
+    ["Live", "2025-07-05", "2346"], ["Mama alan", "2025-08-04", "5952"], ["Marema", "2025-07-21", "3964"],
+    ["Mas jun", "2025-07-16", "2999"], ["Mbak farida", "2025-07-11", "0623"], ["Mbak i id", "2025-08-01", "1111"],
+    ["Mbak ainul", "2025-10-01", "6306"], ["Mbak dewi", "2025-12-30", "7878"], ["Mbak fiya", "2025-07-16", "1822"],
+    ["Mbak mia", "2025-08-19", "3600"], ["Mbak saropah", "2025-08-14", "8299"], ["Mbak wiwik", "2025-07-03", "6600"],
+    ["Mitha", "2025-07-21", "3330"], ["Nurfiqoh", "2026-05-31", "7145"], ["Nuryatima", "2025-10-17", "6609"],
+    ["Rani", "2025-09-04", "8880"], ["Rini puji astuti", "2026-10-23", "0414"], ["Ririn", "2025-07-01", "0659"],
+    ["Roni", "2025-07-29", "2946"], ["Sana", "2025-09-10", "9185"], ["Sarep", "2025-07-18", "1203"],
+    ["Siti mariyam", "2026-05-31", "1271"], ["Siti zaenab", "2025-12-30", "3338"], ["St aisyah", "2026-06-04", "5824"],
+    ["Sujai", "2026-10-23", "3190"], ["Suja'i", "2026-10-16", "4360"], ["Sulastri", "2025-07-09", "3964"],
+    ["Sulis", "2025-07-02", "1696"], ["Sumaida", "2026-05-31", "5032"], ["Sumiati", "2025-07-01", "2404"],
+    ["Sumiati", "2025-07-10", "9156"], ["Susana", "2026-05-31", "2022"], ["Umi kulsum", "2026-07-09", "4278"],
+    ["Wati", "2025-07-05", "9993"], ["Zulha", "2025-07-03", "7077"],
+  ],
+  TITIS: [
+    ["Attan", "2026-01-28", "3087"], ["Bu hera", "2026-01-23", "8579"], ["Bu hoo", "2025-07-04", "6404"],
+    ["Bu kj.rohmah", "2026-07-30", "1928"], ["Bu nadia", "2025-07-01", "3309"], ["Bu nanik", "2025-07-01", "2529"],
+    ["Bu sokik", "2025-07-07", "8870"], ["Bu sudarsih", "2026-01-16", "6278"], ["Mas fahri", "2026-01-16", "5091"],
+    ["Mb dini", "2025-07-14", "1950"], ["Mb eki", "2026-01-16", "9652"], ["Mb indah", "2026-01-16", "1593"],
+    ["Mb INDAH (PASAR BUAH BALUNG)", "2026-04-27", "5367"], ["Mb kholip", "2026-01-16", "0896"], ["Mb nayla", "2026-01-16", "2332"],
+    ["Mb nita", "2026-01-16", "5385"], ["Mb titin nasi jagung", "2026-02-06", "1281"], ["Mb tiwi", "2026-01-19", "4299"],
+    ["Pak bayu", "2025-07-16", "3554"], ["Pak jefri", "2026-01-16", "9527"], ["Pak Joko curle", "2026-01-23", "0639"],
+    ["Salman curle", "2026-02-11", "1276"], ["Subhan persil", "2026-09-16", "2087"],
+  ],
+  WAKIAH: [
+    ["Bu atim", "2026-10-24", "7926"], ["Bu elfarida", "2025-08-15", "2771"], ["Bu febi", "2026-11-18", "9331"],
+    ["Bu las", "2025-07-01", "2847"], ["Bu lilik", "2025-08-15", "8456"], ["Bu lilis", "2025-07-03", "6514"],
+    ["Bu lin", "2025-07-01", "3881"], ["Bu lis/herlin", "2026-10-24", "0193"], ["Bu lutfi", "2025-07-06", "9889"],
+    ["Bu Mamik", "2026-09-08", "1733"], ["Bu min", "2026-11-06", "7206"], ["Bu sri", "2026-06-01", "1519"],
+    ["Bu Sri Sidodadi", "2026-10-31", "3924"], ["Bu sus", "2025-07-01", "8660"], ["Lusi", "2025-07-01", "3437"],
+    ["Maryam", "2026-10-29", "7482"], ["Mb amanda", "2025-07-02", "5612"], ["Mb ana", "2026-10-29", "1749"],
+    ["Mb asih", "2026-01-16", "9028"], ["Mb ayu", "2026-01-18", "7644"], ["Mb dwi", "2025-09-01", "0742"],
+    ["Mb eni", "2025-07-01", "0339"], ["Mb eri", "2025-12-05", "4386"], ["Mb evi", "2026-10-28", "4237"],
+    ["Mb heni", "2025-07-03", "5919"], ["Mb lestari", "2026-04-11", "0792"], ["Mb maya", "2025-07-01", "2294"],
+    ["Mb rima", "2025-07-01", "7670"], ["Mb risa", "2025-07-01", "6004"], ["Mb ulum", "2025-07-01", "4125"],
+    ["Mb umi", "2025-07-01", "1767"], ["Mb Vera bap", "2026-10-26", "8398"], ["Mb yanti", "2025-07-01", "2382"],
+    ["Mb yola", "2025-07-01", "9496"], ["Mb yuli", "2026-10-24", "3845"], ["Mb zakiah", "2026-01-16", "8826"],
+    ["Nonik", "2025-07-01", "9090"], ["Oktavia", "2025-07-07", "2317"], ["Sofi", "2026-04-06", "9891"],
+  ],
+  UMI: [
+    ["Bu Ayu", "2026-05-14", "9156"], ["Bu Domo", "2026-11-20", "1829"], ["Bu hamidah", "2026-10-26", "1176"],
+    ["Bu saropah", "2026-05-14", "6296"], ["Bu sri", "2026-05-18", "0179"], ["Mas Fauzi", "2026-11-07", "7869"],
+    ["Mas Gio", "2026-05-22", "8205"], ["Mbak Dian", "2025-07-23", "8841"], ["Mbak Dian Vino", "2025-08-05", "5324"],
+    ["Mbak Dona", "2025-07-01", "2522"], ["Mbak Ida", "2025-07-03", "7126"], ["Mbak iin", "2025-07-01", "4229"],
+    ["Mbak kasih", "2026-09-14", "5046"], ["Mbak Lia", "2025-07-01", "2527"], ["Mbak naima", "2026-08-31", "1384"],
+    ["Mbak nia", "2026-10-19", "0817"], ["Mbak Retno", "2025-07-01", "3626"], ["Mbak siti", "2025-09-18", "7490"],
+    ["Mbak Tika", "2025-07-01", "6314"], ["Mbak Tina", "2025-07-01", "7400"], ["Mbak Waroh", "2025-07-01", "4139"],
+    ["Pak Hafid", "2025-08-04", "2956"], ["Pak Imam", "2025-08-10", "1264"], ["Pak mat", "2026-11-27", "7210"],
+    ["Pak samsul", "2026-11-30", "0459"],
+  ],
+};
+// Pendaftar apk botol bulan Desember 2026 -> masuk "plg apk baru" (Register TB). [kunci YL, nama, tanggal, 4 digit HP]
+const TB_PLG_BARU_DES: Array<[string, string, string, string]> = [
+  ["GUSRINA", "Bu Guru Tutuk", "2026-12-05", "3514"],
+  ["GUSRINA", "Bunda uul", "2026-12-04", "3111"],
+  ["RIA", "Tria", "2026-12-02", "4791"],
+  ["SUYIK", "ERIK", "2026-12-02", "9328"],
+  ["WAKIAH", "Bu lucky", "2026-12-02", "8653"],
+];
+
+async function importPlgApk(db: any): Promise<void> {
+  if (db.tbPlgApkImport1) return;
+  const repo = bkAdminHandle?.repo;
+  if (!repo?.listYl) return;
+  let yls: any[] = [];
+  try { yls = (await repo.listYl({})) || []; } catch { return; }
+  const first = (n: any) => cleanYlName(String(n || "")).trim().split(/\s+/)[0].toUpperCase();
+  const tsOf = (tgl: string) => { const [yy, mm, dd] = tgl.split("-").map(Number); return Date.UTC(yy, mm - 1, dd, 5, 0, 0); };
+  const daftar: any[] = Array.isArray(db.tbPlgDaftar) ? db.tbPlgDaftar : [];
+  const dIds = new Set(daftar.map((x: any) => x && x.id));
+  const reg: any[] = Array.isArray(db.tbPlgBaru) ? db.tbPlgBaru : [];
+  const rIds = new Set(reg.map((x: any) => x && x.id));
+  let done = true;
+  let added = 0;
+  for (const key of Object.keys(TB_PLG_APK)) {
+    const y = yls.find((v: any) => first(v.nama) === key);
+    if (!y) { done = false; continue; }
+    TB_PLG_APK[key].forEach((r, i) => {
+      const id = "plgapk-" + key.toLowerCase() + "-" + String(i + 1).padStart(3, "0");
+      if (dIds.has(id)) return;
+      daftar.push({
+        id, ts: tsOf(r[1]), tgl: r[1], yl_id: y.yl_id,
+        yl_nama: cleanYlName(y.nama || "") || String(y.yl_id),
+        nama: r[0], telp4: r[2], impor: true,
+      });
+      added++;
+    });
+  }
+  TB_PLG_BARU_DES.forEach((r, i) => {
+    const [key, nama, tgl, l4] = r;
+    const id = "impbaru2612-" + String(i + 1).padStart(2, "0");
+    if (rIds.has(id)) return;
+    const y = yls.find((v: any) => first(v.nama) === key);
+    if (!y) { done = false; return; }
+    // jangan dobel kalau YL sudah memasukkannya lewat aplikasi Register TB
+    const dup = reg.some((x: any) => x && x.yl_id === y.yl_id && x.tgl === tgl
+      && String(x.nama || "").trim().toLowerCase() === nama.toLowerCase());
+    if (dup) return;
+    reg.push({
+      id, ts: tsOf(tgl), tgl, yl_id: y.yl_id,
+      yl_nama: cleanYlName(y.nama || "") || String(y.yl_id),
+      telp: "", telp4: l4, nama, jenis: "", impor: true,
+    });
+    added++;
+  });
+  if (added) { db.tbPlgDaftar = daftar; db.tbPlgBaru = reg; }
+  if (done) db.tbPlgApkImport1 = true;
+  if (added || done) await saveData(db);
+}
+
+// Daftar plg apk botol = daftar impor + pendaftar baru dari bulan-bulan yang sudah diarsipkan.
+// Pendaftar bulan berjalan tampil di "plg apk baru" (db.tbPlgBaru), jadi tidak diulang di sini.
+function tbDaftarAll(db: any): any[] {
+  const out: any[] = Array.isArray(db.tbPlgDaftar) ? db.tbPlgDaftar.slice() : [];
+  const seen = new Set(out.map((x: any) => String(x.yl_id || x.yl_nama || "") + "|" + String(x.nama || "").trim().toLowerCase() + "|" + x.tgl));
+  const arc = db.tukarBotolArsip && typeof db.tukarBotolArsip === "object" ? db.tukarBotolArsip : {};
+  Object.keys(arc).forEach((m) => {
+    (Array.isArray(arc[m]?.plgBaru) ? arc[m].plgBaru : []).forEach((x: any) => {
+      if (!x || !x.nama) return;
+      const k = String(x.yl_id || x.yl_nama || "") + "|" + String(x.nama || "").trim().toLowerCase() + "|" + x.tgl;
+      if (seen.has(k)) return;
+      seen.add(k);
+      out.push({ id: x.id, ts: x.ts, tgl: x.tgl, yl_id: x.yl_id, yl_nama: x.yl_nama, nama: x.nama, telp4: x.telp4 || String(x.telp || "").slice(-4) });
+    });
+  });
+  return out.sort((a, b) => String(b.tgl).localeCompare(String(a.tgl)) || String(a.nama).localeCompare(String(b.nama)));
+}
+
+
+app.get("/api/getTukarBotol", async (req, res) => {
+  const db = loadData();
+  await importTbDesember(db);
+  await importPlgApk(db);
+  await resolveTbOrphans(db);
   const month = typeof req.query.month === "string" && /^\d{4}-\d{2}$/.test(req.query.month) ? req.query.month : wibYm();
   const ylId = typeof req.query.yl_id === "string" ? req.query.yl_id.trim() : "";
   if (ylId && !verifyBkSessionToken(ylId, String(req.query.token || ""))) {
@@ -5354,7 +5814,15 @@ app.get("/api/getTukarBotol", (req, res) => {
   }
   const d = tbMonthData(db, month);
   const mine = (x: any) => !ylId || x.yl_id === ylId;
-  const entries = d.entries.filter(mine);
+  const ylListAll: any[] = db.ylList || INITIAL_YL_LIST;
+  const nameOf = (x: any): string => {
+    if (x.yl_nama) return x.yl_nama;
+    const id = String(x.yl_id || "");
+    if (!id) return "";
+    const y = ylListAll.find((r: any) => r && (r.kodeYl === id || r.nik === id || r.yl_id === id));
+    return y ? cleanYlName(y.nama || "") : "";
+  };
+  const entries = d.entries.filter(mine).map((x: any) => (x.yl_nama ? x : { ...x, yl_nama: nameOf(x) }));
   const perYl: Record<string, { nama: string; jml: number }> = {};
   entries.forEach((x: any) => {
     const k = x.yl_nama || "";
@@ -5368,11 +5836,34 @@ app.get("/api/getTukarBotol", (req, res) => {
     .filter(Boolean);
   res.json({
     ok: true, month, arsip: d.arsip, entries,
-    plgBaru: d.plgBaru.filter(mine),
+    plgBaru: d.plgBaru.filter(mine).map((x: any) => (x.yl_nama ? x : { ...x, yl_nama: nameOf(x) })),
+    plgDaftar: tbDaftarAll(db).filter(mine).map((x: any) => ({ id: x.id, tgl: x.tgl, nama: x.nama, telp4: x.telp4 || "", yl_id: x.yl_id, yl_nama: x.yl_nama || nameOf(x) })),
     perYl: Object.values(perYl),
     yls: ylId ? [] : yls,
     total: entries.reduce((a: number, x: any) => a + (Number(x.jml) || 0), 0),
   });
+});
+
+// Admin: tetapkan YL secara manual untuk catatan TB yang pemiliknya belum diketahui
+app.post("/api/tbAssign", async (req, res) => {
+  const id = String((req.body && req.body.id) || "");
+  const nama = cleanYlName(String((req.body && req.body.yl_nama) || "")).slice(0, 80);
+  if (!id || !nama) return res.status(400).json({ ok: false, error: "Data tidak lengkap." });
+  const db = loadData();
+  let ylId = "";
+  try {
+    const yls: any[] = (await bkAdminHandle?.repo?.listYl?.({})) || [];
+    const m = yls.find((y: any) => cleanYlName(y.nama || "") === nama);
+    if (m) ylId = String(m.yl_id);
+  } catch { /* tanpa yl_id: cukup nama */ }
+  let hit = 0;
+  const apply = (arr: any) => (Array.isArray(arr) ? arr : []).forEach((x: any) => {
+    if (x && x.id === id) { x.yl_nama = nama; if (ylId) x.yl_id = ylId; hit++; }
+  });
+  apply(db.tukarBotol); apply(db.tbPlgBaru);
+  if (!hit) return res.status(404).json({ ok: false, error: "Catatan tidak ditemukan." });
+  await saveData(db);
+  res.json({ ok: true });
 });
 
 app.post("/api/tbDelete", async (req, res) => {

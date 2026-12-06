@@ -674,7 +674,59 @@ function bkCycSlots(c, maxD) {
   return out;
 }
 
-function computeBkStateMonthMetrics(stateData, ym, targetDate) {
+/* ---- Sampah botol: bersumber dari data aplikasi Tukar Botol (TB), BUKAN ketikan manual ---- */
+let _tbDbGetter = null;
+const TB_WIB_MS = 7 * 3600 * 1000;
+
+/** Daftar penukaran TB satu bulan (arsip bila bulan sudah diarsipkan). null = sumber TB tidak tersedia. */
+async function loadTbMonth(ym) {
+  if (typeof _tbDbGetter !== "function") return null;
+  try {
+    const db = await _tbDbGetter();
+    if (!db) return null;
+    const arc = db.tukarBotolArsip && db.tukarBotolArsip[ym];
+    const list = arc
+      ? (Array.isArray(arc.entries) ? arc.entries : [])
+      : (Array.isArray(db.tukarBotol) ? db.tukarBotol : []).filter((x) => x && String(x.tgl).startsWith(`${ym}-`));
+    return list.filter((x) => x && Number(x.jml) > 0);
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * Penukaran TB milik satu YL -> {tanggal: botol}. Aturan tanggal sama dengan Evaluasi Harian YL:
+ * penukaran sampai pukul 14.30 WIB dicatat di tanggal itu, setelah 14.30 dicatat di tanggal berikutnya.
+ * Tanggal di luar bulan ym dijepit ke hari terakhir bulan tsb.
+ */
+function tbBucketsFor(list, yl, ym) {
+  if (!Array.isArray(list)) return null;
+  const wantId = String(yl?.yl_id || "").trim();
+  const wantNm = cleanYlDisplayName(yl?.nama || "").toLowerCase();
+  const [y, m] = ym.split("-").map(Number);
+  const last = `${ym}-${String(new Date(y, m, 0).getDate()).padStart(2, "0")}`;
+  const out = {};
+  for (const e of list) {
+    const okId = wantId && e.yl_id && String(e.yl_id) === wantId;
+    const okNm = wantNm && cleanYlDisplayName(e.yl_nama || "").toLowerCase() === wantNm;
+    if (!okId && !okNm) continue;
+    const ts = Number(e.ts);
+    let d;
+    if (Number.isFinite(ts) && ts > 0) {
+      const w = new Date(ts + TB_WIB_MS).toISOString();
+      d = w.slice(0, 10);
+      if (w.slice(11, 16) > "14:30") d = addDaysIso(d, 1);
+    } else {
+      d = String(e.tgl || "").slice(0, 10);
+    }
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(d)) continue;
+    if (!d.startsWith(`${ym}-`)) d = last;
+    out[d] = (out[d] || 0) + Math.round(Number(e.jml) || 0);
+  }
+  return out;
+}
+
+function computeBkStateMonthMetrics(stateData, ym, targetDate, tbBuckets = null) {
   const catTotals = { Rumah: 0, Pasar: 0, Sekolah: 0, Kantor: 0, Ruko: 0, Toko: 0, Lain: 0, IB: 0 };
   if (!stateData || typeof stateData !== "object") {
     return {
@@ -731,14 +783,25 @@ function computeBkStateMonthMetrics(stateData, ym, targetDate) {
     }
   }
 
-  const evMap = stateData.ev && typeof stateData.ev === "object" ? stateData.ev : {};
+  // Sampah botol = data Tukar Botol (tbBuckets). Ketikan manual lama (ev[d].sb) hanya dipakai bila sumber TB tidak tersedia.
   let sampahAkm = 0;
-  for (const d of Object.keys(evMap)) {
-    if (d.startsWith(ymPrefix)) {
-      sampahAkm += Math.max(0, Number(evMap[d]?.sb) || 0);
+  let sampahHariIni = 0;
+  if (tbBuckets && typeof tbBuckets === "object") {
+    for (const [d, v] of Object.entries(tbBuckets)) {
+      if (!d.startsWith(ymPrefix)) continue;
+      if (targetDate && d > targetDate) continue;
+      sampahAkm += Math.max(0, Number(v) || 0);
     }
+    sampahHariIni = targetDate ? Math.max(0, Number(tbBuckets[targetDate]) || 0) : 0;
+  } else {
+    const evMap = stateData.ev && typeof stateData.ev === "object" ? stateData.ev : {};
+    for (const d of Object.keys(evMap)) {
+      if (d.startsWith(ymPrefix)) {
+        sampahAkm += Math.max(0, Number(evMap[d]?.sb) || 0);
+      }
+    }
+    sampahHariIni = targetDate && evMap[targetDate] ? Math.max(0, Number(evMap[targetDate].sb) || 0) : 0;
   }
-  const sampahHariIni = targetDate && evMap[targetDate] ? Math.max(0, Number(evMap[targetDate].sb) || 0) : 0;
 
   const rumahAkm = catTotals.Rumah;
   const allSektorAkm = Object.values(catTotals).reduce((a, b) => a + b, 0);
@@ -861,6 +924,7 @@ export async function computeBkMetricsForMonth(repo, ym, { targetDateStr = null,
   const perYlEval = {};
   let hasSales = false;
 
+  const tbList = await loadTbMonth(ym);
   for (const row of stateRows || []) {
     const yl = row.yl || {};
     const areaKey = String(yl.area || yl.yl_id || "").trim();
@@ -873,7 +937,7 @@ export async function computeBkMetricsForMonth(repo, ym, { targetDateStr = null,
       targetDateStr ||
       `${ym}-15`;
 
-    const met = computeBkStateMonthMetrics(row.data, ym, resolvedDate);
+    const met = computeBkStateMonthMetrics(row.data, ym, resolvedDate, tbBucketsFor(tbList, yl, ym));
     const rk = rekapById.get(yl.yl_id);
 
     // Fallback to bk_rekap.pjl if state has no sv data for this month yet
@@ -1126,13 +1190,14 @@ export async function computeBkDailyEvalForYl(repo, ym, { area = "", name = "" }
   const nDays = new Date(y, m, 0).getDate();
   const days = {};
   let hasBkData = false;
+  const tbBuckets = tbBucketsFor(await loadTbMonth(ym), row.yl, ym);
   for (let i = 1; i <= nDays; i++) {
     const date = `${ym}-${String(i).padStart(2, "0")}`;
-    const met = computeBkStateMonthMetrics(row.data, ym, date);
+    const met = computeBkStateMonthMetrics(row.data, ym, date, tbBuckets);
     if (met.hasBkData) hasBkData = true;
     // Seri harian hanya mencatat TANGGAL AKHIR siklus (sama dengan Evaluasi di BK), supaya tidak dihitung ganda
     // dengan tanggal kunjungan aslinya.
-    // Sampah botol diketik per tanggal di tabel Evaluasi BK, jadi selalu ikut walau bukan tanggal akhir siklus.
+    // Sampah botol bersumber dari data Tukar Botol per tanggal, jadi selalu ikut walau bukan tanggal akhir siklus.
     const entry = met.viaCycle
       ? {
           rumah: met.rumahHariIni,
@@ -1156,13 +1221,15 @@ export async function computeBkDailyEvalAll(repo, ym) {
   const rows = (await repo.listAllStates({ aktif: true })) || [];
   const [y, m] = ym.split("-").map(Number);
   const nDays = new Date(y, m, 0).getDate();
+  const tbList = await loadTbMonth(ym);
   for (const row of rows) {
     const area = normAreaDigits(row?.yl?.area || row?.yl?.yl_id || "");
     if (!area || !row?.data) continue;
     const days = {};
+    const tbBuckets = tbBucketsFor(tbList, row.yl, ym);
     for (let i = 1; i <= nDays; i++) {
       const date = `${ym}-${String(i).padStart(2, "0")}`;
-      const met = computeBkStateMonthMetrics(row.data, ym, date);
+      const met = computeBkStateMonthMetrics(row.data, ym, date, tbBuckets);
       const entry = met.viaCycle
         ? { pbPagi: met.pbPagi, pbSore: met.pbSore, sampah: met.sampahHariIni }
         : { pbPagi: 0, pbSore: 0, sampah: met.sampahHariIni };
@@ -3713,6 +3780,7 @@ export function isMissingTableError(err) {
  */
 export async function mountBkAdminApi(app, express, options = {}) {
   let repo = options.repo || null;
+  _tbDbGetter = typeof options.getJossDb === "function" ? options.getJossDb : null;
 
   if (!repo) {
     let sbClient = options.supabaseClient || null;

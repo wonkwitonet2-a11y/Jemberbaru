@@ -100,8 +100,15 @@ const clipStr=(v,max=240)=>typeof v==="string"?v.slice(0,max):v;
 /* ---- Tukar Botol (TB): pencocokan pelanggan TB dengan pelanggan BK ---- */
 const TB_BLN=["Januari","Februari","Maret","April","Mei","Juni","Juli","Agustus","September","Oktober","November","Desember"];
 const tbNorm=s=>String(s||"").toLowerCase().replace(/\b(bu|ibu|bpk|bapak|pak|mbak|mas|kak|hj|haji|hajjah|dr|drs|ny|nyonya)\b\.?/g," ").replace(/[^a-z0-9 ]/g," ").replace(/\s+/g," ").trim();
+const tbTgl=d=>new Date(d+"T00:00:00").toLocaleDateString("id-ID",{day:"numeric",month:"short",year:"numeric"});
+const readTbDaftar=()=>{try{const a=JSON.parse(localStorage.getItem("tb_daftar_v1")||"[]");return Array.isArray(a)?a:[]}catch(_){return[]}};
 const tbKey=e=>{const t=String(e.telp||"").replace(/\D/g,"");return t.length>=8?t:"n:"+tbNorm(e.nama)};
-const tbMatch=(S,e)=>{const cs=Array.isArray(S.customers)?S.customers:[],lk=(S.tbLink||{})[tbKey(e)];if(lk){const c=cs.find(x=>x.id===lk);if(c)return c}const n=tbNorm(e.nama);if(!n)return null;return cs.find(c=>tbNorm(c.name)===n)||null};
+const tbNk=e=>"n:"+tbNorm(e&&e.nama);
+const tbToks=s=>tbNorm(s).split(" ").filter(w=>w&&w!=="b"&&w!=="bun"&&w!=="bunda");
+/* kandidat pelanggan BK yang namanya memuat semua kata nama TB (tanpa sapaan Bu/B/Mbak/Pak dst) */
+const tbCands=(S,e)=>{const cs=Array.isArray(S.customers)?S.customers:[],t=tbToks(e.nama);if(!t.length)return[];return cs.filter(c=>{const w=tbToks(c.name);return t.every(x=>w.includes(x))})};
+/* Tanda A: dicentang manual (tbLink = id BK), atau otomatis jika hanya ada 1 nama cocok. tbLink "-" = dicentang "bukan". */
+const tbMatch=(S,e)=>{const cs=Array.isArray(S.customers)?S.customers:[],lk=(S.tbLink||{})[tbKey(e)]||(S.tbLink||{})[tbNk(e)];if(lk==="-")return null;if(lk){const c=cs.find(x=>x.id===lk);if(c)return c}const k=tbCands(S,e);return k.length===1?k[0]:null};
 const normalizeViewerState=raw=>{
   const base=seedFull();
   if(!raw||typeof raw!=="object"||Array.isArray(raw))return base;
@@ -648,11 +655,18 @@ const weekEval=(S,ym,weeks,wIdx)=>{
  return{w,wIdx,isPartial,hasSameCmp,scopeLbl,activeDays,emptyDays,matchedDays,daily,curFull:curFullAcc,cur:curAcc,prev:prevAcc,prevFull:prevFullAcc,diff,pct,catDiffs,stops,downs,ups,insights};
 };
 const dashDiv=ym=>{const[y,m]=ym.split("-").map(Number),nD=new Date(y,m,0).getDate(),nowYm=today().slice(0,7);if(ym>nowYm)return 0;if(ym<nowYm)return nD;return Math.min(nD,+today().slice(8))};
+/* Sampah botol = data Tukar Botol (S.tb), bukan ketikan manual. Penukaran sampai 14.30 WIB dicatat di tanggal itu, setelah 14.30 di tanggal berikutnya (sama dengan server). */
+const tbBuckets=(S,ym)=>{const out={},last=ym+"-"+String(new Date(+ym.slice(0,4),+ym.slice(5,7),0).getDate()).padStart(2,"0");
+ (Array.isArray(S.tb)?S.tb:[]).forEach(e=>{const q=Math.round(+e.jml)||0;if(q<=0)return;let d;const ts=+e.ts;
+  if(ts>0){const w=new Date(ts+25200000).toISOString();d=w.slice(0,10);if(d.slice(0,7)!==ym)return;if(w.slice(11,16)>"14:30")d=addDays(d,1)}
+  else{d=String(e.tgl||"").slice(0,10);if(d.slice(0,7)!==ym)return}
+  if(!/^\d{4}-\d{2}-\d{2}$/.test(d))return;if(d.slice(0,7)!==ym)d=last;out[d]=(out[d]||0)+q});return out};
+const tbTotal=(S,ym)=>Object.values(tbBuckets(S,ym)).reduce((a,b)=>a+b,0);
 const evBuild=(S,ym,jossOn)=>{const[y,m]=ym.split("-").map(Number),n=new Date(y,m,0).getDate(),T0=today(),cm={},ev=S.ev||{},rows=[],cv=z();S.customers.forEach(c=>{cm[c.id]=c});
  /* HARI INI mengikuti BD&Real: total siklus PDM dicatat di tanggal terakhir PDM (bulan ini + bulan lalu untuk pembanding minggu lalu) */
  const bdv={},bdb={};[iso(new Date(y,m-2,1)).slice(0,7),ym].forEach(mm=>bdBuild(S,mm,false,jossOn).rows.forEach(x=>{if(x.real||x.hasLhpBb){bdv[x.d]=x.v;bdb[x.d]=x.bb}}));
  const endMap={};pdmList(S).forEach(c=>{let any=false,last=null;Object.keys(S.days).sort().forEach(d=>["Pagi","Sore"].forEach(se=>{if(inCyc(c,sk(d,se))&&(S.days[d].sv||{})[se]){any=true;last=d}}));if(!any)return;const ed=c.toDate||(c.to!=="~"?c.to.slice(0,10):last);if(ed)(endMap[ed]=endMap[ed]||[]).push(c)});
- let ak=0,cnt=0,ra=0,sa=0,ba=0,pa=0;
+ let ak=0,cnt=0,ra=0,sa=0,ba=0,pa=0,prevD=ym+"-00";const tbB=tbBuckets(S,ym),tbSum=(f,t)=>Object.entries(tbB).reduce((a,[k,v])=>k>f&&k<=t?a+v:a,0);
  for(let i=1;i<=n;i++){const d=ym+"-"+String(i).padStart(2,"0");if(!bdv[d])continue; /* hanya tanggal realisasi (tanggal akhir periode) yang tampil */
   const v=z();let rh=0,rb=0,apbp=0,apbs=0;
   (endMap[d]||[]).forEach(c=>{cycSlots(c,d).forEach(sx=>{const x=((S.days[sx.d]||{}).sv||{})[sx.se];if(!x)return;Object.entries(x.data.tx).forEach(([id,t])=>{const q=sum(t);if(q>0&&t.pb){if(sx.se==="Pagi")apbp++;else apbs++}})})});
@@ -662,7 +676,7 @@ const evBuild=(S,ym,jossOn)=>{const[y,m]=ym.split("-").map(Number),n=new Date(y,
   const all=sum(v);cnt++;ak+=all;P.forEach(p=>{cv[p]+=v[p]});ra+=rh;
   const wd=HARI[new Date(d+"T00:00:00").getDay()],plg=cplg,
    pdmBB=bdb[d]?sum(bdb[d]):0,
-   e=ev[d]||{},bbd=pdmBB,pbp=apbp,pbs=apbs,sb=+e.sb||0;
+   bbd=pdmBB,pbp=apbp,pbs=apbs,sb=tbSum(prevD,d);prevD=d;
   sa+=sb;ba+=bbd;pa+=pbp+pbs;
   /* RT2 = akumulasi dibagi ANGKA TANGGAL (sama dengan Evaluasi admin), dibulatkan ke bawah */const rt={};P.forEach(p=>{rt[p]=Math.trunc(cv[p]/i)});const rta=Math.trunc(ak/i);
   const pbv=bdv[addDays(d,-7)],ml=pbv?sum(pbv):0;
@@ -1103,7 +1117,7 @@ function App({viewerState=null,readOnly=false,embedMode=false,initialPage="Beran
  const bkKey=ylId?(KEY+"-"+ylId):KEY;
  const fotoKey=ylId?(FOTO_KEY+"-"+ylId):FOTO_KEY;
  const jossKey=ylId?jKeyFor(ylId):JKEY;
- const[vw,setVw]=useState(typeof window!=="undefined"?window.innerWidth:400);useEffect(()=>{const f=()=>setVw(window.innerWidth);window.addEventListener("resize",f);window.addEventListener("orientationchange",f);return()=>{window.removeEventListener("resize",f);window.removeEventListener("orientationchange",f)}},[]);const wide=vw>=768,desk=vw>=1024;const[moreOpen,setMoreOpen]=useState(false),[tbYm,setTbYm]=useState(()=>today().slice(0,7)),[tbPick,setTbPick]=useState(null),[tbQ,setTbQ]=useState("");
+ const[vw,setVw]=useState(typeof window!=="undefined"?window.innerWidth:400);useEffect(()=>{const f=()=>setVw(window.innerWidth);window.addEventListener("resize",f);window.addEventListener("orientationchange",f);return()=>{window.removeEventListener("resize",f);window.removeEventListener("orientationchange",f)}},[]);const wide=vw>=768,desk=vw>=1024;const[moreOpen,setMoreOpen]=useState(false),[tbYm,setTbYm]=useState(()=>today().slice(0,7)),[tbPick,setTbPick]=useState(null),[tbQ,setTbQ]=useState(""),[tbDq,setTbDq]=useState(""),[tbSub,setTbSub]=useState("btl"),[tbDn,setTbDn]=useState(30),[tbDl,setTbDl]=useState(readTbDaftar);
  const bkBoxRef=React.useRef(null),rbBoxRef=React.useRef(null),rbTouch=React.useRef(null);const[bkW,setBkW]=useState(0);
  const[S,setS]=useState(()=>{if(noLocal)return applyViewerKoreksi(normalizeViewerState(viewerState),koreksiList);try{const j=localStorage.getItem(bkKey);if(j){const o=JSON.parse(j);if(!o.noDummyV1){const ref=new Set();Object.values(o.days||{}).forEach(d=>{Object.keys(d.tx||{}).forEach(k=>ref.add(k.split("|")[1]));Object.values(d.sv||{}).forEach(v=>Object.keys((v&&v.data&&v.data.tx)||{}).forEach(k=>ref.add(k)))});o.customers=(o.customers||[]).filter(c=>!(/^(c[1-8]|d\d+)$/.test(c.id)&&!ref.has(c.id)));Object.entries(o.pdms||{}).forEach(([k,r])=>{const q=r.pdm||{},b=r.bb||{};if(q.YO===100&&q.OM===60&&q.OS===40&&q.YT===30&&b.YO===30&&b.OM===10&&b.OS===5&&b.YT===5&&r.fromSesi==="Sore"&&r.toSesi==="Pagi"&&!Object.keys(o.days||{}).some(d=>d>=r.fromDate&&d<=r.toDate&&Object.keys((o.days[d]||{}).sv||{}).length))delete o.pdms[k]});o.noDummyV1=1}if(!o.radV2){if(!o.radius||o.radius<=3)o.radius=15;o.radV2=1}if(!o.capV1){const U=v=>typeof v==="string"?v.toUpperCase():v;(o.customers||[]).forEach(c=>{c.name=U(c.name);c.grp=U(c.grp);c.street=U(c.street)});o.capV1=1}if(!o.noInstIbV1)stripInstIb(o);return o}}catch(e){}const base=seedFull();if(ylId){base.kp={...KPDEF,nama:(ylAccount&&ylAccount.name)||KPDEF.nama,kode:ylId,area:(ylAccount&&ylAccount.area)||KPDEF.area}}return base});
  const[cloudRev,setCloudRev]=useState(initialRev||0);
@@ -1177,7 +1191,7 @@ function App({viewerState=null,readOnly=false,embedMode=false,initialPage="Beran
  // Tukar Botol: data dari aplikasi Android (TbQueue). Hanya di HP YL (bukan tampilan admin/baca-saja).
  useEffect(()=>{if(noLocal||readOnly||embedMode)return;
   const take=js=>{try{const e=typeof js==="string"?JSON.parse(js):js;if(!e||!e.id)return false;if(e.yl_id&&ylId&&e.yl_id!==ylId)return false;const ts=+e.ts||Date.now(),cut=iso(new Date(new Date().getFullYear(),new Date().getMonth()-4,1));let added=false;
-   if(e.type==="reg"){upd(n=>{const a=Array.isArray(n.tbReg)?n.tbReg:[];if(a.some(x=>x.id===String(e.id)))return;a.push({id:String(e.id).slice(0,40),ts,tgl:iso(new Date(ts)),telp:String(e.telp||"").slice(0,30),nama:String(e.nama||"").slice(0,120),jenis:e.jenis==="FS"?"FS":"Biasa"});n.tbReg=a.filter(x=>x.tgl>=cut).slice(-500);added=true});
+   if(e.type==="reg"){upd(n=>{const a=Array.isArray(n.tbReg)?n.tbReg:[];if(a.some(x=>x.id===String(e.id)))return;a.push({id:String(e.id).slice(0,40),ts,tgl:iso(new Date(ts)),telp:String(e.telp||"").slice(0,30),nama:String(e.nama||"").slice(0,120),jenis:e.jenis==="FS"?"FS":(e.impor?"":"Biasa")});n.tbReg=a.filter(x=>x.tgl>=cut).slice(-500);added=true});
     if(added)say("Pelanggan baru dari Register TB: "+String(e.nama||"-")+" tersimpan");return true}
    if(!(+e.jml>0))return false;
    upd(n=>{const a=Array.isArray(n.tb)?n.tb:[];if(a.some(x=>x.id===String(e.id)))return;a.push({id:String(e.id).slice(0,40),ts,tgl:iso(new Date(ts)),telp:String(e.telp||"").slice(0,30),nama:String(e.nama||"").slice(0,120),alamat:String(e.alamat||"").slice(0,120),jenis:String(e.jenis||"").slice(0,10),jml:Math.round(+e.jml)});n.tb=a.filter(x=>x.tgl>=cut).slice(-1500);added=true});
@@ -1186,6 +1200,7 @@ function App({viewerState=null,readOnly=false,embedMode=false,initialPage="Beran
   const pull=()=>{try{const arr=JSON.parse(localStorage.getItem("tb_entries_v1")||"[]");if(Array.isArray(arr))arr.forEach(e=>take(e))}catch(_){}};
   pull();window.addEventListener("tb-mirror",pull);window.addEventListener("storage",pull);const iv=setInterval(pull,10000);
   return()=>{clearInterval(iv);window.removeEventListener("tb-mirror",pull);window.removeEventListener("storage",pull)}},[noLocal,readOnly,embedMode]);
+ useEffect(()=>{if(readOnly||embedMode)return;const f=()=>setTbDl(readTbDaftar());f();window.addEventListener("tb-mirror",f);window.addEventListener("storage",f);return()=>{window.removeEventListener("tb-mirror",f);window.removeEventListener("storage",f)}},[readOnly,embedMode]);
  const tbIds=useMemo(()=>{const st=new Set();(Array.isArray(S.tb)?S.tb:[]).forEach(e=>{const c=tbMatch(S,e);if(c)st.add(c.id)});return st},[S.tb,S.tbLink,S.customers]);
  const upd=fn=>{if(readOnly)return;setS(s=>{const n=cloneBkState(s);fn(n);sRef.current=n;return n})};
  const TD=today(),actYm=S.activeYm||TD.slice(0,7),D=getD(S,date),run=!!(S.days[TD]&&S.days[TD].session&&S.days[TD].session.on),blk=slot,sesi=slot.split(" ")[1],allPdms=manualPdmList(S),cy=cyc(S,sk(date,sesi)),CS=cycSales(S,cy,true),SV=cycSales(S,cy),pdmInfo=lhppPdmOf(S,cy,date,actYm,jossOn),pdmAcuan=pdmInfo.pdm,pdmFromLhpp=pdmInfo.src==="lhpp_sebelum"||pdmInfo.src==="lhpp_hari_ini",RC={reg:SV.reg,ib:SV.ib,pdm:pdmAcuan,bb:cy?cy.rec.bb:z()},RL={...RC,reg:CS.reg,ib:CS.ib},
@@ -1461,7 +1476,7 @@ function App({viewerState=null,readOnly=false,embedMode=false,initialPage="Beran
   return{
    actYm,monthLabel:BLN[m-1],yearNum:y,todayStr:TD,readOnly,
    storageWarn,dirty,dirtyN,gps,sesiNowStr:sesiNow(),
-   akm,dD,mxRaw,mxLbl,realTot,realDiv,hasReal,avgR,avgD,bbTot:R.bb,bbp,pAvg,tgD,lyA,admTargetMode:adm,jossBanner,
+   akm,dD,mxRaw,mxLbl,realTot,realDiv,hasReal,avgR,avgD,bbTot:R.bb,sampahTot:tbTotal(S,actYm),bbp,pAvg,tgD,lyA,admTargetMode:adm,jossBanner,
    plgN,rk:R.rk,ra:R.ra,rb:R.rb,plgSch:R.plg,rbp,
    komp:{pg:KD.pg,net:komp,bruto:lt,lbt,nonTokoBtl:sum(lbN)},
    chartSpan,setChartSpan,chartDay,setChartDay,chartRows,selDayDetail,catRows,variantRows,
@@ -1572,31 +1587,46 @@ function App({viewerState=null,readOnly=false,embedMode=false,initialPage="Beran
     <button type="button" onClick={()=>{const dr=srgD;upd(n=>{n.seragam=n.seragam||{v:0,items:{}};n.seragam.items=n.seragam.items||{};Object.entries(dr).forEach(([d,t])=>{const x=String(t||"").trim();if(x)n.seragam.items[d]=x;else delete n.seragam.items[d]});Object.keys(n.seragam.items).forEach(d=>{if(d<addDays(TD,-14))delete n.seragam.items[d]})});setSrgD(null);say("Jadwal seragam disimpan")}} className={btn+"w-full bg-[#047857] hover:bg-[#065f46] text-white"}>Simpan</button></div>}</div>};
  const TBView=()=>{
  const all=Array.isArray(S.tb)?S.tb:[],mm=all.filter(x=>(x.tgl||"").slice(0,7)===tbYm).slice().sort((a,b)=>b.ts-a.ts),
-  sm=j=>mm.filter(x=>x.jenis===j).reduce((a,x)=>a+x.jml,0),tot=mm.reduce((a,x)=>a+x.jml,0),ori=sm("Ori"),lt=sm("Light"),
+  sm=j=>mm.filter(x=>x.jenis===j).reduce((a,x)=>a+x.jml,0),tot=mm.reduce((a,x)=>a+x.jml,0),
   mv=d=>{const[y,m]=tbYm.split("-").map(Number);setTbYm(iso(new Date(y,m-1+d,1)).slice(0,7))},
   [yy,mo]=tbYm.split("-").map(Number),
   cs=Array.isArray(S.customers)?S.customers:[],
   rg=(Array.isArray(S.tbReg)?S.tbReg:[]).filter(x=>(x.tgl||"").slice(0,7)===tbYm).slice().sort((a,b)=>b.ts-a.ts),
-  pk=tbPick?all.find(x=>tbKey(x)===tbPick):null,
-  qn=tbNorm(tbQ),cands=pk?cs.filter(c=>!qn||tbNorm(c.name).includes(qn)||qn.split(" ").every(w=>tbNorm(c.name).includes(w))).slice(0,25):[];
- return<div className="space-y-2">
+  pk=tbPick?(all.find(x=>tbNk(x)===tbPick)||(Array.isArray(S.tbReg)?S.tbReg:[]).find(x=>tbNk(x)===tbPick)||(Array.isArray(S.tbDaftar)&&S.tbDaftar.length?S.tbDaftar:tbDl).find(x=>tbNk(x)===tbPick)||null):null,
+  qn=tbNorm(tbQ),cands=pk?(qn?cs.filter(c=>tbNorm(c.name).includes(qn)||qn.split(" ").every(w=>tbNorm(c.name).includes(w))):tbCands(S,pk)).slice(0,25):[],
+  pkSel=pk?tbMatch(S,pk):null,
+  nmCell=(x,edit)=>{const c=tbMatch(S,x),k=tbCands(S,x),lk=(S.tbLink||{})[tbKey(x)]||(S.tbLink||{})[tbNk(x)],can=!!edit&&(k.length>0||!!c);
+   return<>{can?<button type="button" onClick={()=>{setTbPick(tbNk(x));setTbQ("")}} className="text-left font-semibold break-words">{x.nama||"-"}</button>:(x.nama||"-")}{c?<span className="ml-1 align-middle text-[10px] font-bold px-1 rounded bg-emerald-100 text-emerald-800" title="Ada di BK">A</span>:(edit&&k.length>1&&lk!=="-"&&<span className="ml-1 align-middle text-[10px] font-bold px-1 rounded bg-amber-100 text-amber-800" title="Ada beberapa nama mirip di BK, ketuk nama untuk memilih">A?</span>)}</>};
+ const dl=(Array.isArray(S.tbDaftar)&&S.tbDaftar.length?S.tbDaftar:tbDl),dq=String(tbDq||"").trim().toLowerCase(),dr=dl.filter(x=>!dq||String(x.nama||"").toLowerCase().includes(dq)).slice().sort((a,b)=>String(b.tgl).localeCompare(String(a.tgl))||String(a.nama).localeCompare(String(b.nama))),
+  thc="px-2 py-2 text-[12px] uppercase tracking-wide font-bold text-slate-600 bg-slate-100",tdc="px-2 py-2 border-t border-slate-200 align-top",
+  tabs=[["btl","Apk Btl "+TB_BLN[mo-1],tot,"text-red-700"],["plg","Total Plg Apk",dl.length,"text-sky-700"],["baru","Plg Apk Baru",rg.length,"text-emerald-700"]];
+ return<div className="space-y-2 w-full max-w-4xl mx-auto">
   <div className={cardCls+" !p-3"}><div className="flex items-center justify-between gap-2">
    <button type="button" onClick={()=>mv(-1)} className="w-10 h-10 rounded-lg bg-slate-100 active:bg-slate-200 text-xl font-bold text-slate-700" aria-label="Bulan sebelumnya">‹</button>
    <b className="text-lg text-slate-900">{TB_BLN[mo-1]} {yy}</b>
    <button type="button" onClick={()=>mv(1)} className="w-10 h-10 rounded-lg bg-slate-100 active:bg-slate-200 text-xl font-bold text-slate-700" aria-label="Bulan berikutnya">›</button></div>
-   <div className="grid grid-cols-3 gap-2 mt-3 text-center"><div className="rounded-lg bg-red-50 py-2"><div className="text-[13px] text-slate-600">Total</div><b className="text-xl text-red-700 tabular-nums">{tot}</b><div className="text-[13px] text-slate-600">botol</div></div><div className="rounded-lg bg-slate-50 py-2"><div className="text-[13px] text-slate-600">Ori</div><b className="text-xl text-slate-900 tabular-nums">{ori}</b></div><div className="rounded-lg bg-slate-50 py-2"><div className="text-[13px] text-slate-600">Light</div><b className="text-xl text-slate-900 tabular-nums">{lt}</b></div></div>
-   <div className="text-[13px] text-slate-600 mt-2">{mm.length} penukaran bulan ini</div></div>
-  {mm.length===0?<div className={cardCls+" text-[15px] text-slate-700"}>Belum ada penukaran Tukar Botol di bulan ini. Data masuk otomatis setelah kamu menekan Submit di tab TB dan botol berhasil diserahkan.</div>:
-  <div className={cardCls+" !p-0 overflow-hidden"}>{mm.map(x=>{const c=tbMatch(S,x);return<div key={x.id} className="flex items-start gap-3 px-3 py-2.5 border-b border-slate-100 last:border-b-0">
-   <div className="min-w-0 flex-1"><div className="flex items-center gap-1.5 flex-wrap"><b className="text-[15px] text-slate-900 break-words">{x.nama||"-"}</b>{c&&<span className="shrink-0 text-[13px] font-bold px-1 py-0.5 rounded bg-emerald-100 text-emerald-800" title="Ada di BK">A</span>}</div>
-    <div className="text-[13px] text-slate-600">{ds(x.tgl)} · {x.jenis||"Jenis ?"}{x.telp?" · "+x.telp:""}</div>
-    {!c&&<div className="text-[13px] text-amber-800 mt-0.5">Belum jadi plg PJL <button type="button" onClick={()=>{setTbPick(tbKey(x));setTbQ(x.nama||"")}} className="ml-1 underline font-semibold text-amber-900">Tautkan</button></div>}</div>
-   <div className="shrink-0 text-right"><b className="text-lg text-slate-900 tabular-nums">{x.jml}</b><div><button type="button" onClick={()=>setAsk({t:"Hapus penukaran "+x.jml+" botol a.n. "+(x.nama||"-")+" ("+ds(x.tgl)+")?",okLabel:"Hapus",ok:()=>{upd(n=>{n.tb=(n.tb||[]).filter(y=>y.id!==x.id)});say("Penukaran dihapus")}})} className="text-[13px] text-red-700 underline">Hapus</button></div></div></div>})}</div>}
-  {rg.length>0&&<div className={cardCls+" !p-0 overflow-hidden"}><div className="px-3 py-2 text-[13px] font-bold uppercase tracking-wide text-slate-500 border-b border-slate-100">Pelanggan baru (Register TB)</div>{rg.map(x=>{const c=tbMatch(S,x);return<div key={x.id} className="px-3 py-2.5 border-b border-slate-100 last:border-b-0"><div className="flex items-center gap-1.5 flex-wrap"><b className="text-[15px] text-slate-900 break-words">{x.nama}</b>{c&&<span className="shrink-0 text-[13px] font-bold px-1 py-0.5 rounded bg-emerald-100 text-emerald-800" title="Ada di BK">A</span>}</div><div className="text-[13px] text-slate-600">{ds(x.tgl)} · {x.telp} · Pelanggan {x.jenis}</div></div>})}</div>}
+   <div className="grid grid-cols-3 gap-2 mt-3">{tabs.map(([k,lb,n,cl])=><button key={k} type="button" onClick={()=>setTbSub(k)} className={"rounded-xl border px-1.5 py-2 text-center leading-tight active:scale-[.98] "+(tbSub===k?"border-slate-800 bg-slate-50 ring-1 ring-slate-800":"border-slate-200 bg-white")}><div className="text-[12px] font-semibold text-slate-600">{lb}</div><b className={"text-xl tabular-nums "+cl}>{n}</b></button>)}</div></div>
+  {tbSub==="btl"&&<div className={cardCls+" !p-0 overflow-hidden"}>
+   <div className="px-3 py-2 text-[13px] font-bold uppercase tracking-wide text-slate-500 border-b border-slate-200">Apk botol {TB_BLN[mo-1]} {yy} · {mm.length} penukaran</div>
+   {mm.length===0?<div className="p-3 text-[14px] text-slate-700">Belum ada penukaran Tukar Botol di bulan ini. Data masuk otomatis setelah kamu menekan Submit di tab TB dan botol berhasil diserahkan.</div>:
+   <div className="overflow-x-auto"><table className="w-full text-left border-collapse"><thead><tr><th className={thc}>Nama plg</th><th className={thc+" whitespace-nowrap"}>Tgl kumpul</th><th className={thc+" text-right"}>Botol</th><th className={thc+" w-12"}/></tr></thead>
+   <tbody>{mm.map((x,i)=>{return<tr key={x.id} className={i%2?"bg-slate-50":"bg-white"}>
+    <td className={tdc}><div className="text-[15px] font-semibold text-slate-900 break-words">{nmCell(x)}</div></td>
+    <td className={tdc+" text-[13px] text-slate-700 whitespace-nowrap tabular-nums"}>{tbTgl(x.tgl)}</td>
+    <td className={tdc+" text-right text-[16px] font-bold text-slate-900 tabular-nums"}>{x.jml}</td>
+    <td className={tdc+" text-center"}><button type="button" onClick={()=>setAsk({t:"Hapus penukaran "+x.jml+" botol a.n. "+(x.nama||"-")+" ("+ds(x.tgl)+")?",okLabel:"Hapus",ok:()=>{upd(n=>{n.tb=(n.tb||[]).filter(y=>y.id!==x.id)});try{const d0=JSON.parse(localStorage.getItem("tb_deleted_v1")||"[]");d0.push(String(x.id));localStorage.setItem("tb_deleted_v1",JSON.stringify(d0.slice(-1500)));const mr=JSON.parse(localStorage.getItem("tb_entries_v1")||"[]");localStorage.setItem("tb_entries_v1",JSON.stringify(mr.filter(y=>y&&String(y.id)!==String(x.id))))}catch(_){}say("Penukaran dihapus")}})} className="text-[12px] text-red-700 underline">Hapus</button></td></tr>})}</tbody>
+   <tfoot><tr className="bg-slate-200"><td className="px-2 py-2 font-bold text-slate-900" colSpan={2}>Total</td><td className="px-2 py-2 text-right font-black text-red-700 tabular-nums text-[16px]">{tot}</td><td/></tr></tfoot></table></div>}</div>}
+  {tbSub==="plg"&&<div className={cardCls+" !p-0 overflow-hidden"}>
+   <div className="p-2.5 border-b border-slate-200"><div className="text-[13px] font-bold uppercase tracking-wide text-slate-500 mb-1.5">Total plg apk botol · {dl.length}</div><div className="text-[12px] text-slate-500 mb-1.5 -mt-1">Ketuk nama plg untuk menandai A (ada di plg BK).</div><input value={tbDq} onChange={e=>{setTbDq(e.target.value);setTbDn(30)}} placeholder="Cari nama pelanggan" className="w-full rounded-lg border border-slate-300 px-3 py-2 text-[15px]"/></div>
+   {dr.length===0?<div className="p-3 text-[14px] text-slate-600">{dl.length===0?"Belum ada data daftar plg apk botol.":"Tidak ada nama yang cocok."}</div>:<div className="overflow-x-auto"><table className="w-full text-left border-collapse"><thead><tr><th className={thc+" w-10 text-center"}>No</th><th className={thc}>Nama plg</th><th className={thc+" text-right whitespace-nowrap"}>Tgl daftar</th></tr></thead><tbody>{dr.slice(0,tbDn).map((x,i)=><tr key={x.id} className={i%2?"bg-slate-50":"bg-white"}><td className={tdc+" text-center text-[13px] text-slate-500 tabular-nums"}>{i+1}</td><td className={tdc+" text-[15px] font-semibold text-slate-900 break-words"}>{nmCell(x,true)}</td><td className={tdc+" text-right text-[13px] text-slate-700 whitespace-nowrap tabular-nums"}>{tbTgl(x.tgl)}</td></tr>)}</tbody></table></div>}
+   {dr.length>tbDn&&<button type="button" onClick={()=>setTbDn(n=>n+50)} className="w-full py-2.5 text-[14px] font-semibold text-slate-700 bg-slate-50 active:bg-slate-100">Tampilkan lebih banyak ({dr.length-tbDn})</button>}</div>}
+  {tbSub==="baru"&&<div className={cardCls+" !p-0 overflow-hidden"}>
+   <div className="px-3 py-2 text-[13px] font-bold uppercase tracking-wide text-slate-500 border-b border-slate-200">Plg apk baru (register) {TB_BLN[mo-1]} {yy} · {rg.length}</div>
+   {rg.length===0?<div className="p-3 text-[14px] text-slate-600">Belum ada register baru bulan ini.</div>:<div className="overflow-x-auto"><table className="w-full text-left border-collapse"><thead><tr><th className={thc+" w-10 text-center"}>No</th><th className={thc}>Nama plg</th><th className={thc+" whitespace-nowrap"}>Tgl daftar</th><th className={thc}>No. HP</th></tr></thead><tbody>{rg.map((x,i)=>{return<tr key={x.id} className={i%2?"bg-slate-50":"bg-white"}><td className={tdc+" text-center text-[13px] text-slate-500 tabular-nums"}>{i+1}</td><td className={tdc+" text-[15px] font-semibold text-slate-900 break-words"}>{nmCell(x,true)}{x.jenis&&<span className="ml-1 text-[12px] font-medium text-slate-500">{x.jenis}</span>}</td><td className={tdc+" text-[13px] text-slate-700 whitespace-nowrap tabular-nums"}>{tbTgl(x.tgl)}</td><td className={tdc+" text-[13px] text-slate-700 tabular-nums"}>{x.telp||"–"}</td></tr>})}</tbody></table></div>}</div>}
   {pk&&<div className="fixed inset-0 z-50 bg-black/50 flex items-end sm:items-center justify-center" onClick={()=>setTbPick(null)}><div className="w-full sm:max-w-md bg-white rounded-t-2xl sm:rounded-2xl shadow-xl max-h-[80vh] flex flex-col" onClick={e=>e.stopPropagation()}>
-   <div className="px-4 py-3 border-b border-slate-200"><b className="text-base text-slate-900">Tautkan ke pelanggan BK</b><div className="text-[13px] text-slate-600 mt-0.5">TB: {pk.nama}{pk.telp?" · "+pk.telp:""}</div>
-    <input value={tbQ} onChange={e=>setTbQ(e.target.value)} placeholder="Cari nama pelanggan BK" className="mt-2 w-full rounded-lg border border-slate-300 px-3 py-2 text-[15px]"/></div>
-   <div className="overflow-y-auto">{cands.length===0?<div className="p-4 text-[15px] text-slate-700">Tidak ada pelanggan BK yang cocok. Kalau memang belum jadi plg PJL, biarkan saja.</div>:cands.map(c=><button key={c.id} type="button" onClick={()=>{upd(n=>{n.tbLink={...(n.tbLink||{}),[tbPick]:c.id}});setTbPick(null);say("Ditautkan ke "+c.name)}} className="w-full text-left px-4 py-3 border-b border-slate-100 active:bg-slate-50"><b className="text-[15px] text-slate-900">{c.name}</b><div className="text-[13px] text-slate-600">{[c.street,c.desa,c.cats&&c.cats[0]].filter(Boolean).join(" · ")}</div></button>)}</div>
+   <div className="px-4 py-3 border-b border-slate-200"><b className="text-base text-slate-900">Pilih pelanggan BK yang sama</b><div className="text-[13px] text-slate-600 mt-0.5">TB: {pk.nama}{pk.telp?" · "+pk.telp:""}</div><div className="text-[12px] text-slate-500">Centang yang benar, nama plg akan diberi tanda A.</div>
+    <input value={tbQ} onChange={e=>setTbQ(e.target.value)} placeholder="Cari nama lain di BK (opsional)" className="mt-2 w-full rounded-lg border border-slate-300 px-3 py-2 text-[15px]"/></div>
+   <div className="overflow-y-auto">{cands.length===0?<div className="p-4 text-[15px] text-slate-700">Tidak ada nama yang mirip di BK. Artinya belum jadi plg BK, biarkan saja.</div>:cands.map(c=>{const on=!!pkSel&&pkSel.id===c.id;return<button key={c.id} type="button" onClick={()=>{upd(n=>{n.tbLink={...(n.tbLink||{}),[tbPick]:on?"-":c.id}});setTbPick(null);say(on?"Tanda A dilepas":"Ditandai A: "+c.name)}} className="w-full flex items-start gap-3 text-left px-4 py-3 border-b border-slate-100 active:bg-slate-50"><span className={"mt-0.5 w-6 h-6 shrink-0 rounded border-2 flex items-center justify-center text-[15px] font-bold "+(on?"bg-emerald-600 border-emerald-600 text-white":"border-slate-400 bg-white")}>{on?"✓":""}</span><span className="min-w-0"><b className="text-[15px] text-slate-900 block">{c.name}</b><span className="text-[13px] font-semibold text-red-700 block">{[c.block,c.cats&&c.cats[0]].filter(Boolean).join(" · ")||"-"}</span><span className="text-[13px] text-slate-600 block">{[c.street,c.desa].filter(Boolean).join(" · ")}</span></span></button>})}</div>
    <div className="p-3 border-t border-slate-200"><button type="button" onClick={()=>setTbPick(null)} className="w-full rounded-lg bg-slate-100 py-2.5 font-semibold text-slate-800">Tutup</button></div></div></div>}
  </div>};
  const PKView=()=>{const PK_DATA=(S.pk&&Array.isArray(S.pk.items))?S.pk.items:[];return<div className="space-y-2">{PK_DATA.length===0?<div className={cardCls+" text-[15px] text-slate-700"}>Product Knowledge belum diisi admin. Isinya diatur admin di Joss dan akan muncul di sini setelah sinkron.</div>:PK_DATA.map((x,i)=><div key={i} className={cardCls+" !p-0 overflow-hidden"}><button type="button" onClick={()=>setPkOpen(pkOpen===i?-1:i)} className="w-full flex items-center justify-between gap-2 px-4 py-3.5 text-left font-bold text-lg leading-snug text-slate-900"><span>{x.judul}</span><span className="text-slate-500 text-2xl leading-none">{pkOpen===i?"−":"+"}</span></button>{pkOpen===i&&<div className="px-4 pb-4 space-y-2.5 text-[17px] leading-relaxed text-slate-800">{(()=>{let n=0;return(x.isi||[]).map((t,j)=>{const q=/^Tanya:/i.test(t);if(q)n++;return q?<div key={j} className="flex gap-2 pt-2 font-bold text-slate-900 border-t border-slate-100 first:border-t-0 first:pt-0"><span className="shrink-0 tabular-nums">{n}.</span><span>{t}</span></div>:<div key={j} className="pl-7 text-slate-800">{t}</div>})})()}</div>}</div>)}</div>};
@@ -1984,12 +2014,12 @@ const BKPick=()=><div className="flex-1 min-h-0 overflow-y-auto space-y-2.5 w-fu
        <td className={td}>{fmt(r.rh)}</td><td className={td}>{fmt(r.ra)}</td><td className={td}>{pt(r.rp)}</td>
        <td className={td}>{fmt(r.plg)}</td><td className={td}>{fmt(r.rb)}</td><td className={td}>{pt(r.rbp)}</td>
        <td className={td+" font-semibold"}>{fmt(r.pbp)}</td><td className={td+" font-semibold"}>{fmt(r.pbs)}</td><td className={td}>{fmt(r.pa)}</td>
-       <td className={td}>{In(r,"sb",r.sb)}</td><td className={td}>{fmt(r.sa)}</td><td className={td+" font-semibold "+(r.sv9>=0?"text-emerald-700":"text-red-700")}>{sg(r.sv9)}</td>
+       <td className={td+" font-semibold text-emerald-800 bg-emerald-50/60"} title="Otomatis dari aplikasi Tukar Botol">{fmt(r.sb)}</td><td className={td}>{fmt(r.sa)}</td><td className={td+" font-semibold "+(r.sv9>=0?"text-emerald-700":"text-red-700")}>{sg(r.sv9)}</td>
        <td className={td+" font-semibold"}>{fmt(r.bb)}</td><td className={td}>{pt(r.bbp)}</td><td className={td}>{fmt(r.ba)}</td><td className={td}>{pt(r.bap)}</td></tr>)}</tbody>
      {rows.length>0&&<tfoot><tr className="font-bold">
       <td style={{...stk(0,20),bottom:0}} className={td+" text-left bg-slate-200 text-slate-900 border-t-2 border-slate-300"} colSpan="1">TOT</td><td style={{...stk(36,20),bottom:0}} className={td+" bg-slate-200 border-t-2 border-slate-300"}/>
       {[fmt(sm("ml")),...P.map(p=>fmt(smv(p))),fmt(sm("all")),fmt(Lr.ak),...P.map(p=>fmt(Lr.rt[p])),fmt(Lr.rta),fmt(sm("all")),pc(sm("ml")?sm("all")/sm("ml")*100:null),fmt(sm("rh")),fmt(Lr.ra),pt(Lr.rp),fmt(sm("plg")),fmt(sm("rb")),pt(sm("plg")?sm("rb")/sm("plg")*100:0),fmt(sm("pbp")),fmt(sm("pbs")),fmt(Lr.pa),fmt(sm("sb")),fmt(Lr.sa),sg(Lr.sv9),fmt(sm("bb")),pt((sm("all")+sm("bb"))?sm("bb")/(sm("all")+sm("bb"))*100:0),fmt(Lr.ba),pt(Lr.bap)].map((t,i)=><td key={i} style={{position:"sticky",bottom:0,zIndex:15}} className={td+" bg-slate-200 text-slate-900 border-t-2 border-slate-300"}>{t}</td>)}</tr></tfoot>}</table></div>
-   <div className="shrink-0 text-[13px] text-slate-600 px-1">Sel berwarna kuning lembut (Sampah Botol) dapat diketik langsung di tabel. Kolom Propaganda (PB) otomatis mengikuti BK tersimpan, dan kolom BB otomatis mengikuti BB di BD&amp;Real.</div></div>};
+   <div className="shrink-0 text-[13px] text-slate-600 px-1">Kolom Sampah Botol otomatis dari aplikasi Tukar Botol (tidak bisa diedit). Kolom Propaganda (PB) otomatis mengikuti BK tersimpan, dan kolom BB otomatis mengikuti BB di BD&amp;Real.</div></div>};
 
 
  const Peta=()=>{const blk=petaBlk||slot,[bh,bs]=blk.split(" "),wdOk=d=>HARI[new Date(d+"T00:00:00").getDay()]===bh,inS=t=>isPagiAt(t)===(bs==="Pagi"),
@@ -2820,6 +2850,6 @@ const BKPick=()=><div className="flex-1 min-h-0 overflow-y-auto space-y-2.5 w-fu
   </div>;
  }
  return innerShell;}
-export { P, BLN, BLS, KPDEF, lhpOf, kpBuild, KPGrid, kpXlsx, rkBuild, rkMet, rkSheet, rrkDay, rrkWeeks, rrkSheet, SheetView, monStats, bdBuild, evBuild, bkRekapRows, normalizeViewerState };
+export { tbBuckets, tbTotal, P, BLN, BLS, KPDEF, lhpOf, kpBuild, KPGrid, kpXlsx, rkBuild, rkMet, rkSheet, rrkDay, rrkWeeks, rrkSheet, SheetView, monStats, bdBuild, evBuild, bkRekapRows, normalizeViewerState };
 export default App;
 

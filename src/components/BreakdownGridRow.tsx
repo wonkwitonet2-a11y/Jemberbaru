@@ -191,35 +191,35 @@ function BreakdownGridRowInner({
         const wt = w.yo + w.om + w.os + w.yt;
         return (
           <>
-            <td className={numCls(w.yo, "bd-td-sum select-text cursor-text")}>{nf(w.yo)}</td>
-            <td className={numCls(w.om, "bd-td-sum select-text cursor-text")}>{nf(w.om)}</td>
-            <td className={numCls(w.os, "bd-td-sum select-text cursor-text")}>{nf(w.os)}</td>
-            <td className={numCls(w.yt, "bd-td-sum select-text cursor-text")}>{nf(w.yt)}</td>
-            <td className={numCls(wt, "bd-td-total select-text cursor-text")}>{nf(wt)}</td>
+            <td className={numCls(w.yo, "bd-td-sum bd-g-sum select-text cursor-text")}>{nf(w.yo)}</td>
+            <td className={numCls(w.om, "bd-td-sum bd-g-sum select-text cursor-text")}>{nf(w.om)}</td>
+            <td className={numCls(w.os, "bd-td-sum bd-g-sum select-text cursor-text")}>{nf(w.os)}</td>
+            <td className={numCls(w.yt, "bd-td-sum bd-g-sum select-text cursor-text")}>{nf(w.yt)}</td>
+            <td className={numCls(wt, "bd-td-total bd-g-sumt select-text cursor-text")}>{nf(wt)}</td>
           </>
         );
       })()}
 
       {/* Akumulasi 4 item + total */}
-      <td className={numCls(totYo, "bd-td-sum select-text cursor-text")}>{nf(totYo)}</td>
-      <td className={numCls(totOm, "bd-td-sum select-text cursor-text")}>{nf(totOm)}</td>
-      <td className={numCls(totOs, "bd-td-sum select-text cursor-text")}>{nf(totOs)}</td>
-      <td className={numCls(totYt, "bd-td-sum select-text cursor-text")}>{nf(totYt)}</td>
-      <td className={numCls(grandTotal, "bd-td-total select-text cursor-text")}>{nf(grandTotal)}</td>
+      <td className={numCls(totYo, "bd-td-sum bd-g-sum select-text cursor-text")}>{nf(totYo)}</td>
+      <td className={numCls(totOm, "bd-td-sum bd-g-sum select-text cursor-text")}>{nf(totOm)}</td>
+      <td className={numCls(totOs, "bd-td-sum bd-g-sum select-text cursor-text")}>{nf(totOs)}</td>
+      <td className={numCls(totYt, "bd-td-sum bd-g-sum select-text cursor-text")}>{nf(totYt)}</td>
+      <td className={numCls(grandTotal, "bd-td-total bd-g-sumt select-text cursor-text")}>{nf(grandTotal)}</td>
 
       {/* Rata-rata 4 item + total */}
-      <td className={numCls(avgYo, "bd-td-avg select-text cursor-text")}>{nf(avgYo)}</td>
-      <td className={numCls(avgOm, "bd-td-avg select-text cursor-text")}>{nf(avgOm)}</td>
-      <td className={numCls(avgOs, "bd-td-avg select-text cursor-text")}>{nf(avgOs)}</td>
-      <td className={numCls(avgYt, "bd-td-avg select-text cursor-text")}>{nf(avgYt)}</td>
-      <td className="bd-td bd-td-avgt select-text cursor-text">{nf(avgTotal)}</td>
+      <td className={numCls(avgYo, "bd-td-avg bd-g-avg select-text cursor-text")}>{nf(avgYo)}</td>
+      <td className={numCls(avgOm, "bd-td-avg bd-g-avg select-text cursor-text")}>{nf(avgOm)}</td>
+      <td className={numCls(avgOs, "bd-td-avg bd-g-avg select-text cursor-text")}>{nf(avgOs)}</td>
+      <td className={numCls(avgYt, "bd-td-avg bd-g-avg select-text cursor-text")}>{nf(avgYt)}</td>
+      <td className="bd-td bd-td-avgt bd-g-avgt select-text cursor-text">{nf(avgTotal)}</td>
 
       {/* Target & pembanding */}
-      <td className={numCls(targetTotal, "bd-td-cmp select-text cursor-text")}>{nf(targetTotal)}</td>
+      <td className={numCls(targetTotal, "bd-td-cmp bd-g-cmp select-text cursor-text")}>{nf(targetTotal)}</td>
       <td className={diffCls(diffTarget)}>{fmtDiff(diffTarget)}</td>
-      <td className={numCls(blnLaluTotal, "bd-td-cmp select-text cursor-text")}>{nf(blnLaluTotal)}</td>
+      <td className={numCls(blnLaluTotal, "bd-td-cmp bd-g-cmp select-text cursor-text")}>{nf(blnLaluTotal)}</td>
       <td className={diffCls(diffLM)}>{fmtDiff(diffLM)}</td>
-      <td className={numCls(thnLaluTotal, "bd-td-cmp select-text cursor-text")}>{nf(thnLaluTotal)}</td>
+      <td className={numCls(thnLaluTotal, "bd-td-cmp bd-g-cmp select-text cursor-text")}>{nf(thnLaluTotal)}</td>
       <td className={diffCls(diffLY)}>{fmtDiff(diffLY)}</td>
 
       {/* Kompensasi bersih (kotor − PPh − JKK/JKM − JHT) */}

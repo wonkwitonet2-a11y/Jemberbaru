@@ -1,6 +1,7 @@
 import React, { useState, useRef, useEffect, useMemo } from "react";
 import { X, Maximize2, Palette, Search } from "lucide-react";
 import { MenuTitleIcon } from "./AppSidebar";
+import { SampahBotolStrip } from "./SampahBotolCard";
 import {
   KomposisiProdukChart,
   SektorTimChart,
@@ -648,6 +649,9 @@ function ManagerDashboardTabInner({
                   </span>
                 </div>
               </div>
+
+              {/* Akumulasi sampah botol (Tukar Botol) + rata-rata per YL */}
+              <SampahBotolStrip month={month} />
             </div>
 
             {/* Kartu: vs Target, vs Bulan Lalu, vs Tahun Lalu (tepat di bawah Ringkasan Tim) */}

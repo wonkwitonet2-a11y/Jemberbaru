@@ -1888,6 +1888,34 @@ export function ManagerView({
     };
   }, [activeBreakdownRealisasiMap, activeYLsList, activeTargetYLMap, realizedDaysInfo]);
 
+  // Kartu ringkas mode Breakdown: rumus sama dengan Realisasi (rs), tetapi dihitung dari tabel Breakdown (activeGridMap) itu sendiri
+  const bdStats = useMemo(() => {
+    const pembagi = monthlyGridStats.pembagi || 0;
+    const akm = monthlyGridStats.grandTotal || 0;
+    const rows = activeYLsList.filter((y: any) => y.status !== "nonaktif");
+    const nYl = rows.length;
+    let u250 = 0, u300 = 0;
+    rows.forEach((yl: any) => {
+      const area = String(yl.area).substring(0, 3);
+      let tot = 0;
+      Object.values(activeGridMap?.[area]?.days || {}).forEach((d: any) => {
+        tot += (Number(d?.yo) || 0) + (Number(d?.om) || 0) + (Number(d?.os) || 0) + (Number(d?.yt) || 0);
+      });
+      const r = pembagi > 0 ? Math.trunc(tot / pembagi) : 0;
+      if (r < 250) u250++;
+      if (r < 300) u300++;
+    });
+    const hari = Object.values(dailyGridTotals || {}).filter((t: any) => (t?.yo || 0) + (t?.om || 0) + (t?.os || 0) + (t?.yt || 0) > 0).length;
+    return {
+      akm, pembagi, nYl, hari, u250, u300,
+      rata2: pembagi > 0 ? Math.trunc(akm / pembagi) : 0,
+      sYl: pembagi > 0 && nYl > 0 ? Math.trunc(akm / (pembagi * nYl)) : 0,
+      dTgt: monthlyGridStats.diffTarget, dBl: monthlyGridStats.diffBL, dTl: monthlyGridStats.diffTL,
+      pTgt: monthlyGridStats.pctTgt, pBl: monthlyGridStats.pctBL, pTl: monthlyGridStats.pctTL,
+      fmtDiff: (v: number) => `${v >= 0 ? "+" : "−"}${Math.abs(v).toLocaleString("id-ID")}`,
+    };
+  }, [monthlyGridStats, activeYLsList, activeGridMap, dailyGridTotals]);
+
   // === Tanggal kunjungan per YL (dari Jadwal Kunjungan admin) untuk menyaring kolom tanggal grid BD & Realisasi ===
   const [bdJadwalMap, setBdJadwalMap] = useState<Record<string, BdJadwal>>({});
   const refreshBdJadwalMap = useCallback(async () => {
@@ -4013,25 +4041,15 @@ export function ManagerView({
                   <BdMini label="Rata2<300" value={`${rs.u300} YL`} tone={rs.u300 > 0 ? "warn" : "ok"} />
                 </div>
               ) : (
-              <div className="grid grid-cols-2 lg:grid-cols-4 gap-2.5">
-                <BdCompareCard label="Target" color="var(--accent-ring)"
-                  diff={monthlyGridStats.diffTarget} pct={monthlyGridStats.pctTgt}
-                  total={monthlyGridStats.totalTarget} sisa={realizedDaysInfo.sisaTarget} />
-                <BdCompareCard label="Bulan Lalu" color="var(--info)"
-                  diff={monthlyGridStats.diffBL} pct={monthlyGridStats.pctBL}
-                  total={monthlyGridStats.totalBL} sisa={realizedDaysInfo.sisaBL} />
-                <BdCompareCard label="Tahun Lalu" color="var(--warn)"
-                  diff={monthlyGridStats.diffTL} pct={monthlyGridStats.pctTL}
-                  total={monthlyGridStats.totalTL} sisa={realizedDaysInfo.sisaTL} />
-
-                <div className="bd-subcard bd-stat" style={{ borderLeft: "3px solid var(--ok)" }}>
-                  <span className="bd-label truncate">Realisasi</span>
-                  <div className="flex-1 flex items-center">
-                    <span className="bd-stat-pct whitespace-nowrap" style={{ color: "var(--ink)", fontSize: "1.5rem", lineHeight: "2rem" }}>
-                      {realizedDaysInfo.totRealizedSales.toLocaleString("id-ID")}
-                    </span>
-                  </div>
-                </div>
+              <div className="grid grid-cols-4 lg:grid-cols-6 gap-1">
+                <BdMini label="Akm" value={nf(bdStats.akm)} sub={`${bdStats.hari} hari`} />
+                <BdMini label="Rata2/hari" value={nf(bdStats.rata2)} sub={`bagi ${bdStats.pembagi}`} />
+                <BdMini label="S/YL" value={nf(bdStats.sYl)} sub={`${bdStats.nYl} YL`} />
+                <BdMini label="vs Tgt" value={bdStats.fmtDiff(bdStats.dTgt)} sub={`${formatTruncated(bdStats.pTgt, 1, false)}%`} tone={bdStats.dTgt >= 0 ? "ok" : "bad"} />
+                <BdMini label="vs BL" value={bdStats.fmtDiff(bdStats.dBl)} sub={`${formatTruncated(bdStats.pBl, 1, false)}%`} tone={bdStats.dBl >= 0 ? "ok" : "bad"} />
+                <BdMini label="vs TL" value={bdStats.fmtDiff(bdStats.dTl)} sub={`${formatTruncated(bdStats.pTl, 1, false)}%`} tone={bdStats.dTl >= 0 ? "ok" : "bad"} />
+                <BdMini label="Rata2<250" value={`${bdStats.u250} YL`} tone={bdStats.u250 > 0 ? "bad" : "ok"} />
+                <BdMini label="Rata2<300" value={`${bdStats.u300} YL`} tone={bdStats.u300 > 0 ? "warn" : "ok"} />
               </div>
               )}
 
@@ -4185,11 +4203,11 @@ export function ManagerView({
                           </>
                         );
                       })()}
-                      <td className="bd-td">{nf(monthlyGridTotals.yo)}</td>
-                      <td className="bd-td">{nf(monthlyGridTotals.om)}</td>
-                      <td className="bd-td">{nf(monthlyGridTotals.os)}</td>
-                      <td className="bd-td">{nf(monthlyGridTotals.yt)}</td>
-                      <td className="bd-td">{nf(monthlyGridTotals.yo + monthlyGridTotals.om + monthlyGridTotals.os + monthlyGridTotals.yt)}</td>
+                      <td className="bd-td bd-g-sum">{nf(monthlyGridTotals.yo)}</td>
+                      <td className="bd-td bd-g-sum">{nf(monthlyGridTotals.om)}</td>
+                      <td className="bd-td bd-g-sum">{nf(monthlyGridTotals.os)}</td>
+                      <td className="bd-td bd-g-sum">{nf(monthlyGridTotals.yt)}</td>
+                      <td className="bd-td bd-g-sumt">{nf(monthlyGridTotals.yo + monthlyGridTotals.om + monthlyGridTotals.os + monthlyGridTotals.yt)}</td>
 
                       {(() => {
                         const pembagi = getEffectivePembagi(activeGridMap);
@@ -4200,11 +4218,11 @@ export function ManagerView({
                         const rsum = ryo + rom + ros + ryt;
                         return (
                           <React.Fragment>
-                            <td className="bd-td">{nf(ryo)}</td>
-                            <td className="bd-td">{nf(rom)}</td>
-                            <td className="bd-td">{nf(ros)}</td>
-                            <td className="bd-td">{nf(ryt)}</td>
-                            <td className="bd-td bd-td-avgt">{nf(rsum)}</td>
+                            <td className="bd-td bd-g-avg">{nf(ryo)}</td>
+                            <td className="bd-td bd-g-avg">{nf(rom)}</td>
+                            <td className="bd-td bd-g-avg">{nf(ros)}</td>
+                            <td className="bd-td bd-g-avg">{nf(ryt)}</td>
+                            <td className="bd-td bd-td-avgt bd-g-avgt">{nf(rsum)}</td>
                           </React.Fragment>
                         );
                       })()}
@@ -4227,11 +4245,11 @@ export function ManagerView({
                         const dc = (v: number) => `bd-td ${v >= 0 ? "bd-td-pos" : "bd-td-neg"}`;
                         return (
                           <React.Fragment>
-                            <td className="bd-td">{nf(totalTarget)}</td>
+                            <td className="bd-td bd-g-cmp">{nf(totalTarget)}</td>
                             <td className={dc(dTarget)}>{dTarget >= 0 ? `+${nf(dTarget)}` : nf(dTarget)}</td>
-                            <td className="bd-td">{nf(totalBL)}</td>
+                            <td className="bd-td bd-g-cmp">{nf(totalBL)}</td>
                             <td className={dc(dBL)}>{dBL >= 0 ? `+${nf(dBL)}` : nf(dBL)}</td>
-                            <td className="bd-td">{nf(totalTL)}</td>
+                            <td className="bd-td bd-g-cmp">{nf(totalTL)}</td>
                             <td className={dc(dTL)}>{dTL >= 0 ? `+${nf(dTL)}` : nf(dTL)}</td>
                           </React.Fragment>
                         );

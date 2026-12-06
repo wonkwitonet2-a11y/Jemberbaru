@@ -437,7 +437,8 @@ export function KontesView({ ylList }: { ylList: KontesYlEntry[] }) {
   const [memuat, setMemuat] = React.useState(true);
   const [galat, setGalat] = React.useState("");
   const [mode, setMode] = React.useState<"hasil" | "setting">("hasil");
-  const [filter, setFilter] = React.useState<"semua" | KontesTku>("semua");
+  // Tampilan hasil selalu semua YL: TKU tiap YL sudah mengikuti Jadwal Kunjungan, jadi tidak ada lagi pilihan TKU di sini.
+  const [filter] = React.useState<"semua" | KontesTku>("semua");
   const [menyimpan, setMenyimpan] = React.useState(false);
   const [pesan, setPesan] = React.useState("");
 
@@ -519,12 +520,6 @@ export function KontesView({ ylList }: { ylList: KontesYlEntry[] }) {
           <div className="bd-sub">{baris.length} YL · {lulus} lulus · penjualan dari BD & Realisasi, PB dan botol dari BK</div>
         </div>
         <div className="flex flex-wrap items-center gap-2">
-          <div className="bd-seg">
-            <button data-active={filter === "semua"} onClick={() => setFilter("semua")}>Semua</button>
-            {(Object.keys(TKU_LABEL) as KontesTku[]).map((k) => (
-              <button key={k} data-active={filter === k} onClick={() => setFilter(k)}>{TKU_LABEL[k]}</button>
-            ))}
-          </div>
           <button className={btnGhost} onClick={muat} disabled={memuat}>{memuat ? "Memuat..." : "Segarkan"}</button>
           <button className="bd-btn" onClick={() => setMode("setting")}>Pengaturan</button>
         </div>

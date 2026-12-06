@@ -47,6 +47,8 @@ export interface BkDashboardBentoProps {
   avgR: number;
   avgD: number;
   bbTot: number;
+  /** Akumulasi sampah botol bulan aktif, otomatis dari aplikasi Tukar Botol. */
+  sampahTot?: number;
   bbp: number;
   pAvg: number;
   tgD: number;
@@ -235,6 +237,7 @@ export function BkDashboardBento(props: BkDashboardBentoProps) {
     avgR,
     avgD,
     bbTot,
+    sampahTot = 0,
     bbp,
     pAvg,
     tgD,
@@ -484,6 +487,15 @@ export function BkDashboardBento(props: BkDashboardBentoProps) {
                   )}
                 </span>
               </div>
+            </div>
+
+            {/* Akumulasi Sampah Botol (otomatis dari aplikasi Tukar Botol) */}
+            <div className="pt-3 border-t border-white/15 flex items-baseline justify-between gap-2">
+              <span className="text-[13px] text-white/80">Akm Sampah Botol</span>
+              <span className="text-base sm:text-lg font-bold tabular-nums text-white">
+                {fmt(sampahTot)}
+                <span className="text-[13px] font-medium text-white/80 ml-1">btl</span>
+              </span>
             </div>
 
             {/* Strip Data Joss / Operasional */}

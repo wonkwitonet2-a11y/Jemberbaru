@@ -643,9 +643,9 @@ html.dark .bd-btn:hover { background: var(--brand-500, #2f6bb5); filter: brightn
 .bd-grp { font-size: 0.6875rem !important; font-weight: 700 !important; letter-spacing: 0.04em; text-transform: uppercase; }
 .bd-grp-plan { background: var(--accent-soft) !important; color: var(--accent-soft-text) !important; }
 .bd-grp-real { background: var(--ok-soft) !important;     color: var(--ok-text) !important; box-shadow: inset 0 -2px 0 var(--ok); }
-.bd-grp-sum  { background: var(--bg-hover) !important;    color: var(--ink) !important; }
+.bd-grp-sum  { background: var(--info-soft) !important;   color: var(--info-text) !important; }
 .bd-grp-avg  { background: var(--warn-soft) !important;   color: var(--warn-text) !important; }
-.bd-grp-cmp  { background: var(--info-soft) !important;   color: var(--info-text) !important; }
+.bd-grp-cmp  { background: var(--accent-soft) !important; color: var(--accent-soft-text) !important; }
 .bd-grp-komp { background: var(--ok-soft) !important;     color: var(--ok-text) !important; }
 .bd-badge-ok { font-size: 0.625rem; font-weight: 700; padding: 0 5px; border-radius: 5px; background: var(--ok); color: #fff; letter-spacing: .02em; text-transform: none; }
 html.dark .bd-badge-ok { background: var(--ok-soft); color: var(--ok-text); border: 1px solid var(--ok-line); }
@@ -680,6 +680,13 @@ html.dark { --variant-yo: #f87171; --variant-om: #fbbf24; --variant-os: #f472b6;
 .bd-tfoot .bd-td-neg { background: var(--bad-soft); color: var(--bad-text); }
 .bd-tfoot .bd-td-komp { background: var(--ok-soft); color: var(--ok-text); }
 .bd-tfoot .bd-td-avgt { background: var(--warn-soft); color: var(--warn-text); }
+/* Warna kolom ringkasan kanan: Total 4 Item = biru, Rata-rata = kuning, Target & Pembanding = ungu/aksen, Kompensasi = hijau */
+.bd-table td.bd-g-sum  { background: color-mix(in srgb, var(--info-soft) 55%, var(--bg-card)); color: var(--info-text); font-weight: 600; }
+.bd-table td.bd-g-sumt { background: var(--info-soft); color: var(--info-text); font-weight: 800; }
+.bd-table td.bd-g-avg  { background: color-mix(in srgb, var(--warn-soft) 55%, var(--bg-card)); color: var(--warn-text); font-weight: 600; }
+.bd-table td.bd-g-avgt { background: var(--warn-soft); color: var(--warn-text); font-weight: 800; }
+.bd-table td.bd-g-cmp  { background: color-mix(in srgb, var(--accent-soft) 55%, var(--bg-card)); color: var(--accent-soft-text); font-weight: 600; }
+.bd-table td.bd-g-sum.bd-td-zero, .bd-table td.bd-g-avg.bd-td-zero, .bd-table td.bd-g-cmp.bd-td-zero { color: var(--ink-faint); }
 .bd-tfoot-all .bd-td { background: var(--bg-hover) !important; color: var(--ink); font-weight: 700; }
 .bd-tfoot-all .bd-td-name { background: var(--bg-hover) !important; }
 
