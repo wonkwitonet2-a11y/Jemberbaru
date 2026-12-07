@@ -10,8 +10,8 @@ const DAFTAR = "tb_daftar_v1"; // daftar plg apk botol (nama + tgl pendaftaran) 
 function readYl(): { yl_id: string; name: string; area: string; sessionToken: string } | null {
   try {
     const s = JSON.parse(localStorage.getItem("yakult_session") || "null");
-    if (s && s.role === "yl" && s.yl_id && s.sessionToken) {
-      return { yl_id: String(s.yl_id), name: String(s.name || s.yl_id), area: String(s.area || ""), sessionToken: String(s.sessionToken) };
+    if (s && s.role === "yl" && s.yl_id) {
+      return { yl_id: String(s.yl_id), name: String(s.name || s.yl_id), area: String(s.area || ""), sessionToken: String(s.sessionToken || "") };
     }
   } catch {
     // sesi rusak: anggap belum login
@@ -41,17 +41,26 @@ function addMirror(e: any): boolean {
 
 // Tarik catatan YL ini dari server (termasuk yang dimasukkan admin) ke salinan lokal yang dibaca BK.
 let lastDown = 0;
-async function syncDown(yl: { yl_id: string; sessionToken: string }) {
-  if (Date.now() - lastDown < 60000) return;
+let downBusy = false;
+async function syncDown(yl: { yl_id: string; sessionToken: string }, force = false) {
+  if (downBusy) return;
+  if (!force && Date.now() - lastDown < 15000) return;
   lastDown = Date.now();
+  downBusy = true;
   try {
     const wib = new Date(Date.now() + 7 * 3600 * 1000);
     const cur = wib.toISOString().slice(0, 7);
     const prev = new Date(Date.UTC(wib.getUTCFullYear(), wib.getUTCMonth() - 1, 1)).toISOString().slice(0, 7);
     let got = false;
     for (const m of [prev, cur]) {
-      const r = await fetch(`/api/getTukarBotol?month=${m}&yl_id=${encodeURIComponent(yl.yl_id)}&token=${encodeURIComponent(yl.sessionToken)}`);
-      if (!r.ok) continue;
+      const r = await fetch(`/api/getTukarBotol?month=${m}&yl_id=${encodeURIComponent(yl.yl_id)}&token=${encodeURIComponent(yl.sessionToken)}`, { cache: "no-store" });
+      if (r.status === 401) {
+        // Token sesi ditolak server: minta aplikasi login ulang diam-diam, lalu coba lagi segera
+        window.dispatchEvent(new CustomEvent("yl-auth-fail"));
+        lastDown = 0;
+        continue;
+      }
+      if (!r.ok) { lastDown = 0; continue; }
       const j = await r.json();
       if (!j || !j.ok || !Array.isArray(j.entries)) continue;
       for (const e of j.entries) if (e && e.id && addMirror({ ...e, yl_id: yl.yl_id })) got = true;
@@ -69,7 +78,9 @@ async function syncDown(yl: { yl_id: string; sessionToken: string }) {
     }
     if (got) window.dispatchEvent(new CustomEvent("tb-mirror"));
   } catch {
-    // offline: coba lagi nanti
+    lastDown = 0; // offline/gagal: coba lagi pada putaran berikutnya
+  } finally {
+    downBusy = false;
   }
 }
 
@@ -131,7 +142,7 @@ export function useTbQueueSync() {
             // offline: biarkan di antrean
           }
         }
-        if (got) window.dispatchEvent(new CustomEvent("tb-mirror"));
+        if (got) { window.dispatchEvent(new CustomEvent("tb-mirror")); void syncDown(yl, true); }
       } catch {
         // abaikan
       } finally {
@@ -141,11 +152,14 @@ export function useTbQueueSync() {
     (window as any).__tbPing = pull;
     pull();
     const iv = setInterval(() => { if (!document.hidden) pull(); }, 8000);
-    const vis = () => { if (!document.hidden) pull(); };
+    const vis = () => { if (!document.hidden) { lastDown = 0; pull(); } };
+    const onl = () => { lastDown = 0; pull(); };
     document.addEventListener("visibilitychange", vis);
+    window.addEventListener("online", onl);
     return () => {
       clearInterval(iv);
       document.removeEventListener("visibilitychange", vis);
+      window.removeEventListener("online", onl);
       if ((window as any).__tbPing === pull) delete (window as any).__tbPing;
     };
   }, []);

@@ -41,6 +41,7 @@ export function BkAdminEmbed({
   const [saving, setSaving] = useState(false);
   const [errorMsg, setErrorMsg] = useState("");
   const [neverSynced, setNeverSynced] = useState(false);
+  const [srvWarning, setSrvWarning] = useState("");
   const [rev, setRev] = useState(0);
   const [ylMeta, setYlMeta] = useState<{ yl_id: string; nama: string; area: string }>({
     yl_id: ylId,
@@ -115,10 +116,11 @@ export function BkAdminEmbed({
         area: resolvedArea,
       });
       setRev(Number(stateJson.rev || 0));
+      setSrvWarning(stateJson.mode === "memory" || stateJson.warning ? String(stateJson.warning || "Server memakai mode memori: data BK tidak permanen.") : "");
 
       const rawData =
         stateJson.data && typeof stateJson.data === "object" ? stateJson.data : null;
-      setNeverSynced(!rawData);
+      setNeverSynced(!rawData || Object.keys(rawData).length === 0 || Number(stateJson.rev || 0) === 0);
 
       const normalized = normalizeViewerState(
         rawData || {
@@ -346,6 +348,11 @@ export function BkAdminEmbed({
 
   return (
     <div className={shellFull}>
+      {srvWarning && (
+        <div className="shrink-0 bg-rose-50 border-b border-rose-200 px-3 py-1.5 text-[11px] text-rose-900 font-semibold text-center">
+          ⚠ {srvWarning} Jalankan sql/001_bk_schema.sql di Supabase dan isi SUPABASE_URL + SUPABASE_SERVICE_ROLE_KEY.
+        </div>
+      )}
       {neverSynced && (
         <div className="shrink-0 bg-amber-50 border-b border-amber-200 px-3 py-1.5 text-[11px] text-amber-900 font-medium text-center">
           YL ini belum pernah sinkron dari APK BK. Anda dapat mengisi/impor data langsung di sini lalu tekan <b>Simpan ke Cloud</b>.

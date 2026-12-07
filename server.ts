@@ -645,7 +645,21 @@ let bkAdminHandle: {
   computeDailyEvalAll?: (ym: string) => Promise<Record<string, { nama: string; days: Record<string, { pbPagi?: number; pbSore?: number; sampah?: number }> }>>;
 } | null = null;
 
-const BK_SESSION_SECRET = String(process.env.SESSION_SECRET || "").trim() || crypto.randomBytes(32).toString("hex");
+// Kunci token sesi: pakai env SESSION_SECRET; kalau kosong, simpan kunci acak ke file agar TIDAK berubah saat server restart
+// (kunci yang berubah tiap restart membuat semua token YL tidak valid sekaligus -> data tidak sinkron).
+function loadBkSessionSecret(): string {
+  const env = String(process.env.SESSION_SECRET || "").trim();
+  if (env) return env;
+  const f = path.join(path.dirname(DATA_FILE), ".bk-session-secret");
+  try {
+    const cur = fs.readFileSync(f, "utf8").trim();
+    if (cur.length >= 32) return cur;
+  } catch { /* belum ada: buat baru */ }
+  const fresh = crypto.randomBytes(32).toString("hex");
+  try { fs.writeFileSync(f, fresh, { mode: 0o600 }); } catch (e) { console.error("[bk] gagal menyimpan kunci sesi:", (e as Error).message); }
+  return fresh;
+}
+const BK_SESSION_SECRET = loadBkSessionSecret();
 const bkLoginLimiter = createFailRateLimiter({ maxAttempts: 12, windowMs: 15 * 60 * 1000 });
 
 function signBkSessionToken(ylId: string): string {
@@ -673,6 +687,21 @@ function verifyBkSessionToken(ylId: string, token: string): boolean {
   } catch {
     return false;
   }
+}
+
+// Mode tanpa token (default): YL terdaftar & aktif cukup memakai yl_id-nya, tidak perlu login ulang bila token hangus.
+// Set env BK_STRICT_AUTH=1 untuk mewajibkan token sesi lagi.
+const BK_LENIENT_AUTH = String(process.env.BK_STRICT_AUTH || "") !== "1";
+async function verifyYlAccess(ylId: string, token: string): Promise<boolean> {
+  if (!ylId) return false;
+  if (verifyBkSessionToken(ylId, token)) return true;
+  if (!BK_LENIENT_AUTH) return false;
+  try {
+    const row = await bkAdminHandle?.repo?.getYlById?.(ylId);
+    if (row && row.aktif !== false) return true;
+  } catch { /* lanjut cek daftar lokal */ }
+  const list: any[] = Array.isArray(loadData().ylList) ? loadData().ylList : INITIAL_YL_LIST;
+  return list.some((y: any) => y && String(y.status || "").toLowerCase() !== "off" && [y.kodeYl, y.nik, y.yl_id].some((v: any) => v && String(v) === ylId));
 }
 
 const BK_SERAGAM_LABELS: Record<string, string> = {
@@ -5388,7 +5417,7 @@ app.post("/api/tbPush", async (req, res) => {
   const body = req.body || {};
   const e = body.entry || null;
   const ylId = String(body.yl_id || "").trim();
-  if (!ylId || !verifyBkSessionToken(ylId, String(body.sessionToken || ""))) {
+  if (!ylId || !(await verifyYlAccess(ylId, String(body.sessionToken || "")))) {
     return res.status(401).json({ ok: false, error: "Login YL tidak valid." });
   }
   const id = String((e && e.id) || "").slice(0, 60);
@@ -5894,7 +5923,7 @@ app.get("/api/getTukarBotol", async (req, res) => {
   await resolveTbOrphans(db);
   const month = typeof req.query.month === "string" && /^\d{4}-\d{2}$/.test(req.query.month) ? req.query.month : wibYm();
   const ylId = typeof req.query.yl_id === "string" ? req.query.yl_id.trim() : "";
-  if (ylId && !verifyBkSessionToken(ylId, String(req.query.token || ""))) {
+  if (ylId && !(await verifyYlAccess(ylId, String(req.query.token || "")))) {
     return res.status(401).json({ ok: false, error: "Login YL tidak valid." });
   }
   const d = tbMonthData(db, month);
@@ -7389,10 +7418,19 @@ async function startServer() {
       process.env.SUPABASE_SERVICE_ROLE_KEY || process.env.SUPABASE_SERVICE_KEY || ""
     ).trim();
     if (isValidHttpUrlServer(sbUrl) && sbServiceKey && bkAdminHandle?.repo?.mode !== "memory") {
-      await mountBkApi(app, express, { getClient: () => supabase, verifySessionToken: verifyBkSessionToken, onPushed: onBkPushed, onFoto: onBkFoto, getMotivasi: getMotivasiForBk, getKontes: getKontesForBk });
+      await mountBkApi(app, express, { lenientAuth: BK_LENIENT_AUTH, getClient: () => supabase, verifySessionToken: verifyBkSessionToken, onPushed: onBkPushed, onFoto: onBkFoto, getMotivasi: getMotivasiForBk, getKontes: getKontesForBk });
+    } else if (process.env.K_SERVICE && !process.env.BK_ALLOW_MEMORY) {
+      // Cloud Run tanpa Supabase siap: data di memori akan hilang saat restart / pindah instance.
+      // Tolak sinkron agar HP YL TIDAK menandai data "sudah masuk Cloud" padahal tidak tersimpan permanen.
+      console.error("[bkApi] Supabase/tabel BK belum siap di Cloud Run — sinkron BK ditolak (503) supaya data aman di HP YL.");
+      app.use("/api/bk", express.json({ limit: "3mb" }), (_req: express.Request, res: express.Response) => {
+        res.set({ "Access-Control-Allow-Origin": "*", "Cache-Control": "no-store" });
+        res.status(503).json({ ok: false, code: "not_ready" });
+      });
     } else if (bkAdminHandle?.bkApiRepo) {
       await mountBkApi(app, express, {
         repo: bkAdminHandle.bkApiRepo,
+        lenientAuth: BK_LENIENT_AUTH,
         verifySessionToken: verifyBkSessionToken,
         onPushed: onBkPushed,
         onFoto: onBkFoto,

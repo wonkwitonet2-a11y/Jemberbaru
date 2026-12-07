@@ -1554,7 +1554,7 @@ function App({viewerState=null,readOnly=false,embedMode=false,initialPage="Beran
  useEffect(()=>{if(jDirty){jDirtyPrev.current=true;setJOk(false);return}if(jDirtyPrev.current){jDirtyPrev.current=false;setJOk(true);const t=setTimeout(()=>setJOk(false),6000);return()=>clearTimeout(t)}},[jDirty]);
  /* Kirim ulang otomatis: tiap 15 dtk, saat internet kembali, dan saat aplikasi dibuka lagi - selama masih ada data yang belum terkirim. */
  useEffect(()=>{if(noLocal||embedMode)return;
-  const tick=()=>{if(typeof document!=="undefined"&&document.hidden)return;const c=getJ();if(!c.on)return;if(typeof navigator!=="undefined"&&navigator.onLine===false)return;if(c.srvRev>0&&c.rev===0&&c.lastErr)return;if(jsync.current.isBusy())return;if(jossDirty(sRef.current,c))jossSync(false)};
+  const tick=()=>{if(typeof document!=="undefined"&&document.hidden)return;const c=getJ();if(!c.on)return;if(typeof navigator!=="undefined"&&navigator.onLine===false)return;if(jsync.current.isBusy())return;if(jossDirty(sRef.current,c))jossSync(false);else jsync.current.checkCloud()};
   const iv=setInterval(tick,15000);
   const onl=()=>{setTimeout(tick,1500);setTimeout(tick,6000)};
   const vis=()=>{if(typeof document==="undefined"||document.visibilityState==="visible")setTimeout(tick,500)};

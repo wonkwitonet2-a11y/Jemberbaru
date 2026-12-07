@@ -28,7 +28,7 @@ const int0 = (v) => Number.isInteger(v) && v >= 0;
 const num = (v) => { const n = Number(v); return Number.isFinite(n) && n >= 0 ? Math.round(n) : 0; };
 
 /** Logika sinkron. `repo` = akses data (lihat supabaseRepo / memoryRepo). */
-export function createBkService(repo, { now = () => new Date(), verifySessionToken = null, onPushed = null, onFoto = null, getMotivasi = null, getKontes = null, getKonvensi = null } = {}) {
+export function createBkService(repo, { now = () => new Date(), lenientAuth = false, verifySessionToken = null, onPushed = null, onFoto = null, getMotivasi = null, getKontes = null, getKonvensi = null } = {}) {
   const hasSesi = typeof repo.getSesi === 'function';
   const sesiSvc = hasSesi ? createSesiService(repo, { now: () => now().getTime() }) : null;
   const sesiOf = async (yl, b) => {
@@ -97,11 +97,13 @@ export function createBkService(repo, { now = () => new Date(), verifySessionTok
     }
     const hasSessionToken = typeof sessionToken === 'string' && sessionToken.length >= 16 && sessionToken.length <= 512;
     const hasToken = typeof token === 'string' && token.length >= 8 && token.length <= 200;
-    if (!hasSessionToken && !hasToken) {
+    if (!hasSessionToken && !hasToken && !lenientAuth) {
       return { err: fail(400, 'bad_request') };
     }
     const row = await repo.getYl(yl);
     if (!row || !row.aktif) return { err: fail(401, 'unauthorized') };
+    // Mode tanpa token: cukup YL terdaftar & aktif (tidak perlu login ulang saat token hangus)
+    if (lenientAuth) return { row };
 
     if (hasSessionToken && typeof verifySessionToken === 'function' && verifySessionToken(yl, sessionToken)) {
       return { row };
@@ -336,34 +338,43 @@ export function memoryRepo({ yl = [], master = {}, seragam = { v: 0, items: {} }
   };
 }
 
-// Pembatas sederhana: maks 120 permintaan/menit per alamat, dan 10 token salah per 10 menit.
+// Pembatas: dihitung PER YL (bukan per alamat IP), supaya banyak YL di WiFi/IP operator/proxy yang sama
+// tidak saling memblokir. Maks 90 permintaan/menit per YL, 10 token salah per 10 menit per YL,
+// dan batas longgar per IP (1500/menit) hanya untuk mencegah penyalahgunaan. Token yang valid tidak pernah ikut terblokir.
 function rateGuard(now = () => Date.now()) {
-  const hits = new Map(); const fails = new Map();
+  const hits = new Map(); const fails = new Map(); const ipHits = new Map();
   const ipOf = (req) => {
     const xff = String(req.headers['x-forwarded-for'] || '').split(',').map((s) => s.trim()).filter(Boolean);
     return xff.length ? xff[xff.length - 1] : (req.ip || 'unknown');
   };
-  const bump = (map, ip, win) => {
-    const t = now(); let e = map.get(ip);
-    if (!e || t > e.reset) { e = { n: 0, reset: t + win }; map.set(ip, e); }
-    e.n++; if (map.size > 5000) for (const [k, v] of map) if (t > v.reset) map.delete(k);
+  const keyOf = (req) => {
+    const b = req && req.body && typeof req.body === 'object' ? req.body : {};
+    const yl = typeof b.yl === 'string' ? b.yl.trim().slice(0, 60) : '';
+    return yl ? 'yl:' + yl : 'ip:' + ipOf(req);
+  };
+  const bump = (map, k, win) => {
+    const t = now(); let e = map.get(k);
+    if (!e || t > e.reset) { e = { n: 0, reset: t + win }; map.set(k, e); }
+    e.n++; if (map.size > 5000) for (const [kk, v] of map) if (t > v.reset) map.delete(kk);
     return e.n;
   };
   return {
     blocked(req) {
-      const ip = ipOf(req); const f = fails.get(ip);
+      const k = keyOf(req); const f = fails.get(k);
       if (f && now() <= f.reset && f.n >= 10) return true;
-      return bump(hits, ip, 60_000) > 120;
+      if (bump(ipHits, ipOf(req), 60_000) > 1500) return true;
+      return bump(hits, k, 60_000) > 90;
     },
-    fail(req) { bump(fails, ipOf(req), 600_000); },
+    fail(req) { bump(fails, keyOf(req), 600_000); },
+    ok(req) { fails.delete(keyOf(req)); },
   };
 }
 
-export function mountBkApi(app, express, { repo, getClient, verifySessionToken, onPushed, onFoto, getMotivasi, getKontes, getKonvensi } = {}) {
+export function mountBkApi(app, express, { repo, getClient, lenientAuth, verifySessionToken, onPushed, onFoto, getMotivasi, getKontes, getKonvensi } = {}) {
   let service = null;
   try {
     const r = repo || (typeof getClient === 'function' ? supabaseRepo(getClient) : null);
-    if (r) service = createBkService(r, { verifySessionToken, onPushed, onFoto, getMotivasi, getKontes, getKonvensi });
+    if (r) service = createBkService(r, { lenientAuth, verifySessionToken, onPushed, onFoto, getMotivasi, getKontes, getKonvensi });
   } catch (e) {
     console.error('[bk] gagal menyiapkan penyimpanan:', e && e.message);
   }
@@ -385,7 +396,7 @@ export function mountBkApi(app, express, { repo, getClient, verifySessionToken, 
     if (guard.blocked(req)) return res.status(429).json({ ok: false, code: 'too_many_requests' });
     try {
       const out = await service[name](isObj(req.body) ? req.body : {});
-      if (out.status === 401) guard.fail(req);
+      if (out.status === 401) guard.fail(req); else if (out.status === 200) guard.ok(req);
       res.status(out.status).json(out.body);
     } catch (e) {
       if (e && e.code === 'DB_NOT_READY') return res.status(503).json({ ok: false, code: 'not_ready' });

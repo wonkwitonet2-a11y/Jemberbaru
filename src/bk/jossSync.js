@@ -188,8 +188,8 @@ export const jossUrl = (u) => {
   return /^https:\/\/[^\s/]+/.test(x) || /^http:\/\/(localhost|127\.0\.0\.1|192\.168\.\d+\.\d+)(:\d+)?/.test(x) ? x : "";
 };
 
-const hasValidCreds = (c) =>
-  Boolean((c.sessionToken && String(c.sessionToken).length >= 16) || (c.token && String(c.token).length >= 8));
+// Tanpa token pun boleh: server mengenali YL dari yl_id-nya (mode tanpa token)
+const hasValidCreds = (c) => Boolean(c && c.yl);
 
 const jossMsg = (st, b) =>
   st === 401
@@ -436,6 +436,15 @@ export function createJossSync({ getJ, patchJ, getS, updS, replaceS, rekapRows, 
       const ops = Array.isArray(b.ops) ? b.ops : [];
       setTimeout(() => handleSesi(b.sesi), 300);
       if (b.state && isObj(b.state) && typeof replaceS === "function") {
+        // Cadangkan data lokal HP ini sebelum diganti data Cloud (bisa dipulihkan bila perlu)
+        try {
+          const loc = getS();
+          if (loc && ((loc.customers || []).length || Object.keys(loc.days || {}).length)) {
+            localStorage.setItem("bk-backup-sebelum-cloud-" + c.yl, JSON.stringify({ t: Date.now(), state: syncState(loc) }));
+          }
+        } catch (e) {
+          /* penyimpanan penuh: lewati cadangan */
+        }
         const nextState = JSON.parse(JSON.stringify(b.state));
         if (ops.length) nextState.koreksiLog = [...(nextState.koreksiLog || []), ...applyOps(nextState, ops)].slice(-200);
         if (b.seragam && isObj(b.seragam.items)) nextState.seragam = { v: b.seragam.v, items: b.seragam.items, src: "joss" };
@@ -617,6 +626,7 @@ export function createJossSync({ getJ, patchJ, getS, updS, replaceS, rekapRows, 
       return;
     }
     busy = true;
+    let loadAfter = false;
     try {
       for (let round = 0; round < 3; round++) {
         const p = await pull();
@@ -627,16 +637,19 @@ export function createJossSync({ getJ, patchJ, getS, updS, replaceS, rekapRows, 
         if (p.changed) await waitMs(180);
         const c = getJ();
         const S = getS();
+        // HP ini belum pernah sinkron, tapi Cloud sudah punya data (dari HP lain): otomatis ambil data Cloud
         if (c.rev === 0 && c.srvRev > 0) {
-          patchJ({
-            lastErr:
-              'Joss sudah menyimpan data YL ini dari perangkat lain. Tekan "Timpa data di Joss" atau muat data Cloud.',
-          });
+          loadAfter = true;
           return;
         }
         const st = syncState(S);
         const js = JSON.stringify(st);
         const h = hashStr(js);
+        // Tidak ada perubahan lokal, tapi Cloud lebih baru (YL input di HP lain): otomatis ambil data Cloud
+        if (h === c.lastHash && c.rev > 0 && c.srvRev > c.rev) {
+          loadAfter = true;
+          return;
+        }
         if (h === c.lastHash && c.rev > 0) {
           patchJ({ lastSync: Date.now(), lastErr: "" });
           return;
@@ -685,8 +698,32 @@ export function createJossSync({ getJ, patchJ, getS, updS, replaceS, rekapRows, 
     } finally {
       busy = false;
     }
+    if (loadAfter) await bootstrap();
   }
-  return { sync, bootstrap, sesiPoll, flushJejak, handleSesi, handleJadwal, isBusy: () => busy };
+
+  /** Cek ringan: apakah Cloud punya data lebih baru dari HP ini (mis. YL input di HP lain)? Kalau ya dan tidak ada perubahan lokal, ambil. */
+  async function checkCloud() {
+    const c0 = getJ();
+    if (!c0.on || !c0.url || !c0.yl || busy || !hasValidCreds(c0)) return;
+    if (typeof navigator !== "undefined" && navigator.onLine === false) return;
+    busy = true;
+    let load = false;
+    try {
+      await pull();
+      const c = getJ();
+      const S = getS();
+      if (c.srvRev > c.rev && S) {
+        const clean = c.rev === 0 || hashStr(JSON.stringify(syncState(S))) === c.lastHash;
+        if (clean) load = true;
+      }
+    } catch (e) {
+      if (e && e.status === 401) notifyAuth();
+    } finally {
+      busy = false;
+    }
+    if (load) await bootstrap();
+  }
+  return { sync, bootstrap, checkCloud, sesiPoll, flushJejak, handleSesi, handleJadwal, isBusy: () => busy };
 }
 
 export const prodDaySum = (o) => (o ? (+o.YO || 0) + (+o.OM || 0) + (+o.OS || 0) + (+o.YT || 0) : 0);

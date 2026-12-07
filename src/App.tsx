@@ -718,6 +718,13 @@ export default function App() {
     }
   };
 
+  // Sinkron Tukar Botol / BK menemukan token ditolak: login ulang diam-diam (bila PIN masih di memori)
+  useEffect(() => {
+    const h = () => { void reauthYl(); };
+    window.addEventListener("yl-auth-fail", h);
+    return () => window.removeEventListener("yl-auth-fail", h);
+  });
+
   // Peta dropdown YL Admin -> BK YL
   const { ylAccountNames, ylOptionMap } = useMemo(() => {
     const map = new Map<string, BkYlSummary>();
