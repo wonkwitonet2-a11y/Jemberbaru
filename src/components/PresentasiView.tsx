@@ -56,10 +56,10 @@ function resolveSectorColor(rawKey: unknown, rawLabel: unknown, idx: number): st
 }
 
 export const PRODUCT_LABELS: Record<string, { code: string; shortName: string; fullName: string; color: string }> = {
-  YO: { code: "YO", shortName: "Original", fullName: "Original (YO)", color: "#dc2626" },
+  YO: { code: "YO", shortName: "Original", fullName: "Original (YO)", color: "#c8102e" },
   OM: { code: "OM", shortName: "Original Mangga", fullName: "Original Mangga (OM)", color: "#eab308" },
   OS: { code: "OS", shortName: "Original Stroberi", fullName: "Original Stroberi (OS)", color: "#ec4899" },
-  YT: { code: "YT", shortName: "Yakult Light", fullName: "Yakult Light (YT)", color: "#2563eb" },
+  YT: { code: "YT", shortName: "Yakult Light", fullName: "Yakult Light (YT)", color: "#3b82f6" },
 };
 
 const KONDISI_COLORS = ["#94a3b8", "#f87171", "#fb923c", "#facc15", "#a3e635", "#34d399", "#10b981"];
@@ -2018,33 +2018,33 @@ function YlOfTheMonthCard({
       {!editing && (
         <>
           {loading ? (
-            <p className="text-xs text-slate-400 py-4 text-center">Memuat...</p>
+            <p className="text-xs text-slate-600 dark:text-slate-400 py-4 text-center">Memuat...</p>
           ) : record ? (
             <div className="flex items-center gap-3">
               <div className="w-16 h-16 rounded-full overflow-hidden bg-slate-100 dark:bg-slate-900 border border-slate-200 dark:border-slate-700 shrink-0 flex items-center justify-center">
                 {record.foto ? (
                   <img src={record.foto} alt={record.nama} className="w-full h-full object-cover" />
                 ) : (
-                  <Trophy className="w-7 h-7 text-brand-400" />
+                  <Trophy className="w-7 h-7 text-brand-500" />
                 )}
               </div>
               <div className="flex-1 min-w-0">
                 <p className="text-sm font-black text-slate-900 dark:text-white truncate">{record.nama}</p>
-                <p className="text-[10px] text-brand-500 font-bold uppercase tracking-wide">
+                <p className="text-[10px] text-brand-700 dark:text-brand-400 font-bold uppercase tracking-wide">
                   Area {record.area} &middot; {record.categoryLabel}
                 </p>
-                {record.valueLabel && <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">{record.valueLabel}</p>}
+                {record.valueLabel && <p className="text-xs text-slate-600 dark:text-slate-400 mt-0.5">{record.valueLabel}</p>}
               </div>
               <div className="flex flex-col gap-1.5 shrink-0">
                 <button
                   onClick={handleStartEdit}
-                  className="text-[11px] font-bold px-3 py-1.5 rounded-lg bg-slate-100 dark:bg-slate-700 text-slate-600 dark:text-slate-200 hover:bg-slate-200 dark:hover:bg-slate-600 cursor-pointer"
+                  className="text-[11px] font-bold px-3 py-1.5 rounded-lg bg-slate-100 dark:bg-slate-700 text-slate-700 dark:text-slate-200 hover:bg-slate-200 dark:hover:bg-slate-600 cursor-pointer"
                 >
                   Ubah
                 </button>
                 <button
                   onClick={() => onClear()}
-                  className="text-[11px] font-bold px-3 py-1.5 rounded-lg bg-red-50 dark:bg-red-950/30 text-red-500 hover:bg-red-100 dark:hover:bg-red-900/40 cursor-pointer"
+                  className="text-[11px] font-bold px-3 py-1.5 rounded-lg bg-red-50 dark:bg-red-950/30 text-red-700 dark:text-red-400 hover:bg-red-100 dark:hover:bg-red-900/40 cursor-pointer"
                 >
                   Hapus
                 </button>
@@ -2053,7 +2053,7 @@ function YlOfTheMonthCard({
           ) : (
             <button
               onClick={handleStartEdit}
-              className="w-full flex items-center justify-center gap-2 bg-brand-50 dark:bg-brand-950/20 border border-dashed border-brand-300 dark:border-brand-700 text-brand-600 dark:text-brand-400 text-xs font-bold py-3 rounded-xl cursor-pointer hover:bg-brand-100 dark:hover:bg-brand-950/40 transition-all"
+              className="w-full flex items-center justify-center gap-2 bg-brand-50 dark:bg-brand-950/20 border border-dashed border-brand-300 dark:border-brand-700 text-brand-700 dark:text-brand-400 text-xs font-bold py-3 rounded-xl cursor-pointer hover:bg-brand-100 dark:hover:bg-brand-950/40 transition-all"
             >
               <Trophy className="w-4 h-4" /> Atur {otmTitle}
             </button>
@@ -2110,7 +2110,7 @@ function YlOfTheMonthCard({
               {searched && !loadingData && (
                 <div className="mt-2 space-y-1.5">
                   {ranked.length === 0 && (
-                    <p className="text-[11px] text-slate-400 text-center py-3 italic">
+                    <p className="text-[11px] text-slate-600 dark:text-slate-400 text-center py-3 italic">
                       Data belum cukup untuk kategori &amp; periode ini. Coba kategori lain atau gunakan &quot;Yakult Lady Terbaik&quot;.
                     </p>
                   )}
@@ -2142,7 +2142,7 @@ function YlOfTheMonthCard({
             </div>
           ) : (
             <div className="space-y-2">
-              <p className="text-[11px] text-slate-400 italic">
+              <p className="text-[11px] text-slate-600 dark:text-slate-400 italic">
                 Data kategori ini belum tercatat otomatis di modul Presentasi. Pilih Yakult Lady &amp; isi keterangan secara manual.
               </p>
               <div>
@@ -2320,29 +2320,31 @@ function CustomSlideCard({
   };
 
   return (
-    <Card className="border-brand-200/60 dark:border-brand-950/40 bg-gradient-to-br from-white via-white to-brand-50/20 dark:from-slate-900 dark:via-slate-900 dark:to-brand-950/10">
+    <Card className="border-brand-200/60 dark:border-slate-700 bg-gradient-to-br from-white via-white to-brand-50/20 dark:from-slate-900 dark:via-slate-900 dark:to-slate-900">
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
         <div className="flex items-start gap-2.5">
-          <div className="p-2 rounded-xl bg-brand-100 dark:bg-brand-950/50 text-brand-600 dark:text-brand-400 shrink-0">
+          <div className="p-2 rounded-xl bg-brand-100 dark:bg-brand-950/50 text-brand-700 dark:text-brand-400 shrink-0">
             <Camera className="w-4 h-4" />
           </div>
           <div>
-            <div className="flex items-center gap-2">
+            <div className="flex flex-wrap items-center gap-2">
               <h3 className="text-xs font-black text-slate-900 dark:text-white">
-                Slide Tambahan (Data &amp; Foto Lampiran)
+                {label || "Slide Tambahan"} — Data &amp; Foto Lampiran
               </h3>
               <span
                 className={`text-[9.5px] font-bold px-2 py-0.5 rounded-full ${
                   record.enabled
-                    ? "bg-emerald-100 dark:bg-emerald-950/50 text-emerald-700 dark:text-emerald-300 border border-emerald-300 dark:border-emerald-800"
-                    : "bg-slate-100 dark:bg-slate-800 text-slate-500 border border-slate-200 dark:border-slate-700"
+                    ? "bg-emerald-100 dark:bg-emerald-950/50 text-emerald-800 dark:text-emerald-300 border border-emerald-300 dark:border-emerald-800"
+                    : "bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 border border-slate-300 dark:border-slate-700"
                 }`}
               >
                 {record.enabled ? "✓ Aktif di Presentasi" : "Disembunyikan"}
               </span>
             </div>
-            <p className="text-[11px] text-slate-500 dark:text-slate-400 mt-0.5">
-              Sisipkan foto data tabel, grafik luar, atau foto kegiatan (maksimal 3 slide).
+            <p className="text-[11px] text-slate-600 dark:text-slate-400 mt-0.5">
+              {record.title && record.title !== "Data Tambahan & Lampiran Dokumentasi"
+                ? `Judul: ${record.title}`
+                : "Sisipkan foto data tabel, grafik luar, atau foto kegiatan."}
             </p>
           </div>
         </div>
@@ -2354,17 +2356,17 @@ function CustomSlideCard({
             disabled={saving || loading}
             className={`flex items-center gap-1.5 text-xs font-bold px-3 py-1.5 rounded-xl cursor-pointer transition-all ${
               record.enabled
-                ? "bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 text-slate-600 dark:text-slate-300 border border-slate-300 dark:border-slate-700"
+                ? "bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 text-slate-700 dark:text-slate-200 border border-slate-300 dark:border-slate-700"
                 : "bg-brand-600 hover:bg-brand-700 text-white shadow-xs"
             }`}
           >
             {record.enabled ? (
               <>
-                <EyeOff className="w-3.5 h-3.5 text-slate-500" /> Sembunyikan
+                <EyeOff className="w-3.5 h-3.5 text-slate-600 dark:text-slate-300" /> Sembunyikan
               </>
             ) : (
               <>
-                <Plus className="w-3.5 h-3.5" /> Tambah / Munculkan Slide
+                <Plus className="w-3.5 h-3.5" /> Tampilkan Slide
               </>
             )}
           </button>
@@ -2372,9 +2374,9 @@ function CustomSlideCard({
           <button
             type="button"
             onClick={() => setOpenEditor(!openEditor)}
-            className="flex items-center gap-1 text-xs font-bold px-2.5 py-1.5 rounded-xl bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-200 hover:border-brand-400 cursor-pointer transition-all"
+            className="flex items-center gap-1 text-xs font-bold px-2.5 py-1.5 rounded-xl bg-white dark:bg-slate-800 border border-slate-300 dark:border-slate-700 text-slate-700 dark:text-slate-200 hover:border-brand-400 cursor-pointer transition-all"
           >
-            {openEditor ? "Tutup Pengaturan" : "Kelola Foto & Judul"}
+            {openEditor ? "Tutup Editor" : "Kelola Foto & Judul"}
           </button>
         </div>
       </div>
@@ -2436,7 +2438,7 @@ function CustomSlideCard({
                 <p className="text-xs font-bold text-slate-700 dark:text-slate-200">
                   {fotoName || (foto ? "Foto Data Siap Ditampilkan" : "Pilih foto tabel, piagam, grafik, atau dokumentasi kegiatan")}
                 </p>
-                <p className="text-[11px] text-slate-400">
+                <p className="text-[11px] text-slate-600 dark:text-slate-400">
                   Format gambar JPG, PNG, atau WEBP. Gambar otomatis dioptimalkan agar tajam saat diproyeksikan.
                 </p>
                 <label className="inline-flex items-center gap-1.5 px-3 py-1.5 bg-brand-600 hover:bg-brand-700 text-white text-xs font-bold rounded-xl cursor-pointer shadow-xs transition-all active:scale-95 mt-1">
@@ -2516,7 +2518,9 @@ export default function PresentasiView({ globalMonth }: { globalMonth?: string }
   const [isSyncing, setIsSyncing] = useState(false);
   const [toastMsg, setToastMsg] = useState<string | null>(null);
   const [copiedWA, setCopiedWA] = useState(false);
+  const [showSettingsHub, setShowSettingsHub] = useState(false);
   const [showSlideOrderPanel, setShowSlideOrderPanel] = useState(false);
+  const [showExtraPanel, setShowExtraPanel] = useState(false);
   
   // State untuk foto background slide pertama
   const [coverFoto, setCoverFoto] = useState<string>("");
@@ -3091,53 +3095,24 @@ export default function PresentasiView({ globalMonth }: { globalMonth?: string }
       {/* Header + Year selector */}
       <div className="flex items-center justify-between no-print">
         <div>
-          <p className="text-xs text-slate-400 font-medium">{data.tku || "DP JEMBER 1"} &middot; {data.cabang || "JEMBER"}</p>
+          <p className="text-xs text-slate-600 dark:text-slate-400 font-semibold">{data.tku || "DP JEMBER 1"} &middot; {data.cabang || "JEMBER"}</p>
         </div>
-        <div className="flex items-center gap-1 bg-slate-100 dark:bg-slate-800 rounded-xl p-1">
+        <div className="flex items-center gap-1 bg-slate-100 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl p-1">
           <button
             onClick={() => setSelectedYear(String(parseInt(selectedYear) - 1))}
-            className="p-1.5 rounded-lg hover:bg-white dark:hover:bg-slate-700 text-slate-500 cursor-pointer"
+            className="p-1.5 rounded-lg hover:bg-white dark:hover:bg-slate-700 text-slate-700 dark:text-slate-300 cursor-pointer"
             title="Tahun Sebelumnya"
           >
             <ChevronLeft className="w-4 h-4" />
           </button>
-          <span className="text-sm font-black text-slate-800 dark:text-white px-2">{selectedYear}</span>
+          <span className="text-sm font-black text-slate-900 dark:text-white px-2">{selectedYear}</span>
           <button
             onClick={() => setSelectedYear(String(parseInt(selectedYear) + 1))}
-            className="p-1.5 rounded-lg hover:bg-white dark:hover:bg-slate-700 text-slate-500 cursor-pointer"
+            className="p-1.5 rounded-lg hover:bg-white dark:hover:bg-slate-700 text-slate-700 dark:text-slate-300 cursor-pointer"
             title="Tahun Berikutnya"
           >
             <ChevronRight className="w-4 h-4" />
           </button>
-        </div>
-      </div>
-
-      {/* Cover Foto Upload */}
-      <div className="no-print bg-slate-50 dark:bg-slate-900/50 rounded-xl p-3 border border-slate-200 dark:border-slate-700">
-        <div className="flex items-center gap-3">
-          <div className="flex items-center gap-2">
-            <ImageIcon className="w-4 h-4 text-orange-500" />
-            <span className="text-xs font-bold text-slate-700 dark:text-slate-300">Foto Cover Slide Pertama:</span>
-          </div>
-          {coverFoto ? (
-            <div className="flex items-center gap-2">
-              <span className="text-xs text-slate-500 truncate max-w-[200px]">{coverFotoName || "Foto cover"}</span>
-              <button
-                onClick={handleRemoveCoverFoto}
-                className="text-xs text-red-500 hover:text-red-700 font-bold px-2 py-0.5 rounded-lg bg-red-50 dark:bg-red-950/30 cursor-pointer"
-              >
-                Hapus
-              </button>
-            </div>
-          ) : (
-            <label className="cursor-pointer">
-              <span className="text-xs font-bold text-orange-500 hover:text-orange-600 px-3 py-1 rounded-lg bg-orange-50 dark:bg-orange-950/30 border border-orange-200 dark:border-orange-800">
-                Upload Foto Cover
-              </span>
-              <input type="file" accept="image/*" className="hidden" onChange={handleUploadCoverFoto} />
-            </label>
-          )}
-          <span className="text-[10px] text-slate-400">Foto akan tampil penuh sebagai slide pertama (Bulanan/Semester/Tahunan), menggantikan slide judul teks</span>
         </div>
       </div>
 
@@ -3161,7 +3136,7 @@ export default function PresentasiView({ globalMonth }: { globalMonth?: string }
           disabled={slides.length === 0}
           className="w-full flex items-center justify-center gap-2 bg-gradient-to-r from-brand-700 to-brand-600 disabled:from-slate-300 disabled:to-slate-300 disabled:cursor-not-allowed text-white font-black text-xs sm:text-sm py-3 rounded-2xl shadow-md cursor-pointer transition-all active:scale-[0.98]"
         >
-          <Play className="w-4 h-4 fill-white" /> Mode Presentasi (Layar Penuh)
+          <Play className="w-4 h-4 fill-white" /> Mode Presentasi (Layar Penuh · {slides.length} Slide)
         </button>
 
         <div className="grid grid-cols-3 gap-2">
@@ -3171,19 +3146,19 @@ export default function PresentasiView({ globalMonth }: { globalMonth?: string }
             className="flex items-center justify-center gap-1.5 bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 hover:border-brand-400 dark:hover:border-brand-500 text-slate-700 dark:text-slate-200 text-xs font-bold py-2 px-2 rounded-xl shadow-xs cursor-pointer transition-all active:scale-95 disabled:opacity-50"
             title="Tarik & Sinkronkan Data dari Arsip Supabase"
           >
-            <RefreshCw className={`w-3.5 h-3.5 text-brand-500 shrink-0 ${isSyncing ? "animate-spin" : ""}`} />
+            <RefreshCw className={`w-3.5 h-3.5 text-brand-600 dark:text-brand-400 shrink-0 ${isSyncing ? "animate-spin" : ""}`} />
             <span className="truncate">{isSyncing ? "Menyinkronkan..." : "Tarik Arsip"}</span>
           </button>
 
           <button
             onClick={handleCopyWhatsApp}
-            className="flex items-center justify-center gap-1.5 bg-emerald-50 dark:bg-emerald-950/30 border border-emerald-200 dark:border-emerald-800/60 hover:bg-emerald-100 dark:hover:bg-emerald-900/40 text-emerald-700 dark:text-emerald-300 text-xs font-bold py-2 px-2 rounded-xl shadow-xs cursor-pointer transition-all active:scale-95"
+            className="flex items-center justify-center gap-1.5 bg-emerald-50 dark:bg-emerald-950/30 border border-emerald-200 dark:border-emerald-800/60 hover:bg-emerald-100 dark:hover:bg-emerald-900/40 text-emerald-800 dark:text-emerald-300 text-xs font-bold py-2 px-2 rounded-xl shadow-xs cursor-pointer transition-all active:scale-95"
             title="Salin Ringkasan Eksekutif untuk WhatsApp"
           >
             {copiedWA ? (
-              <Check className="w-3.5 h-3.5 text-emerald-600 shrink-0" />
+              <Check className="w-3.5 h-3.5 text-emerald-700 dark:text-emerald-400 shrink-0" />
             ) : (
-              <Share2 className="w-3.5 h-3.5 text-emerald-600 shrink-0" />
+              <Share2 className="w-3.5 h-3.5 text-emerald-700 dark:text-emerald-400 shrink-0" />
             )}
             <span className="truncate">{copiedWA ? "Tersalin!" : "Ringkasan WA"}</span>
           </button>
@@ -3193,14 +3168,14 @@ export default function PresentasiView({ globalMonth }: { globalMonth?: string }
             className="flex items-center justify-center gap-1.5 bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 hover:border-blue-400 dark:hover:border-blue-500 text-slate-700 dark:text-slate-200 text-xs font-bold py-2 px-2 rounded-xl shadow-xs cursor-pointer transition-all active:scale-95"
             title="Cetak atau Simpan sebagai PDF"
           >
-            <Printer className="w-3.5 h-3.5 text-blue-500 shrink-0" />
+            <Printer className="w-3.5 h-3.5 text-blue-600 dark:text-blue-400 shrink-0" />
             <span className="truncate">Cetak / PDF</span>
           </button>
         </div>
       </div>
 
       {/* Filter periode */}
-      <div className="grid grid-cols-4 gap-1.5 bg-slate-100 dark:bg-slate-800 p-1.5 rounded-2xl no-print">
+      <div className="grid grid-cols-4 gap-1.5 bg-slate-100 dark:bg-slate-800 p-1.5 rounded-2xl border border-slate-200 dark:border-slate-700 no-print">
         {([
           { id: "bulanan", label: "Bulanan" },
           { id: "s1", label: "Semester 1" },
@@ -3213,7 +3188,7 @@ export default function PresentasiView({ globalMonth }: { globalMonth?: string }
             className={`text-[11px] sm:text-xs font-bold py-2 rounded-xl transition-all cursor-pointer ${
               periode === opt.id
                 ? "bg-brand-600 text-white shadow-md"
-                : "text-slate-500 dark:text-slate-400 hover:bg-white/60 dark:hover:bg-slate-700/60"
+                : "text-slate-700 dark:text-slate-300 hover:bg-white/80 dark:hover:bg-slate-700/70"
             }`}
           >
             {opt.label}
@@ -3221,135 +3196,221 @@ export default function PresentasiView({ globalMonth }: { globalMonth?: string }
         ))}
       </div>
 
-      {/* Pengaturan Urutan & Tampilan Slide — khusus Laporan Bulanan */}
-      {periode === "bulanan" && (
-        <div className="no-print bg-slate-50 dark:bg-slate-900/50 rounded-xl border border-slate-200 dark:border-slate-700 overflow-hidden">
-          <button
-            type="button"
-            onClick={() => setShowSlideOrderPanel(!showSlideOrderPanel)}
-            className="w-full flex items-center justify-between p-3 cursor-pointer"
-          >
-            <div className="flex items-center gap-2">
-              <Settings2 className="w-4 h-4 text-brand-500" />
-              <span className="text-xs font-bold text-slate-700 dark:text-slate-300">Atur Urutan & Tampilkan/Sembunyikan Slide</span>
+      {/* Pengaturan Presentasi Terpadu (Cover, Urutan Slide, YL of the Month, Slide Tambahan) */}
+      <div className="no-print bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-700 shadow-xs overflow-hidden">
+        <button
+          type="button"
+          onClick={() => setShowSettingsHub(!showSettingsHub)}
+          className="w-full flex items-center justify-between gap-2 p-3.5 text-left hover:bg-slate-50 dark:hover:bg-slate-800/60 transition-colors cursor-pointer"
+        >
+          <div className="flex items-center gap-2.5 min-w-0">
+            <div className="p-1.5 rounded-lg bg-brand-50 dark:bg-brand-950/50 text-brand-700 dark:text-brand-400 shrink-0">
+              <Settings2 className="w-4 h-4" />
             </div>
-            {showSlideOrderPanel ? <ChevronUp className="w-4 h-4 text-slate-400" /> : <ChevronDown className="w-4 h-4 text-slate-400" />}
-          </button>
-          {showSlideOrderPanel && (
-            <div className="px-3 pb-3 space-y-1.5">
-              <p className="text-[10px] text-slate-400 mb-1">
-                Panah untuk mengubah urutan, ikon mata untuk sembunyikan/tampilkan slide. Slide "Lampiran", "Momen Penghargaan", dan "YOM" diatur terpisah dan selalu mengikuti posisi tetap.
-              </p>
-              {slideOrder.map((item, i) => {
-                const def = BULANAN_SLIDE_DEFS.find((d) => d.id === item.id);
-                if (!def) return null;
-                return (
-                  <div
-                    key={item.id}
-                    className={`flex items-center gap-2 rounded-lg px-2 py-1.5 border ${
-                      item.visible
-                        ? "bg-white dark:bg-slate-800 border-slate-200 dark:border-slate-700"
-                        : "bg-slate-100 dark:bg-slate-800/50 border-dashed border-slate-300 dark:border-slate-700 opacity-60"
-                    }`}
-                  >
-                    <span className="text-[10px] font-mono text-slate-400 w-4 shrink-0">{i + 1}</span>
-                    <span className={`flex-1 text-[11px] font-bold truncate ${item.visible ? "text-slate-700 dark:text-slate-200" : "text-slate-400 line-through"}`}>
-                      {def.label}
-                    </span>
+            <div className="min-w-0">
+              <div className="text-xs font-black text-slate-900 dark:text-white">Pengaturan Presentasi</div>
+              <div className="text-[11px] text-slate-600 dark:text-slate-400 truncate">
+                {coverFoto ? "Cover aktif" : "Cover default"} &middot;{" "}
+                {otmRecord ? `YOM: ${otmRecord.nama}` : "YOM belum diatur"} &middot;{" "}
+                {[customSlideRecord1, customSlideRecord2, customSlideRecord3].filter((r) => r.enabled).length} slide lampiran
+              </div>
+            </div>
+          </div>
+          <div className="flex items-center gap-1.5 shrink-0 text-[11px] font-bold text-slate-600 dark:text-slate-300">
+            <span className="hidden sm:inline">{showSettingsHub ? "Tutup" : "Atur"}</span>
+            {showSettingsHub ? <ChevronUp className="w-4 h-4" /> : <ChevronDown className="w-4 h-4" />}
+          </div>
+        </button>
+
+        {showSettingsHub && (
+          <div className="border-t border-slate-200 dark:border-slate-700 p-3.5 space-y-3 bg-slate-50/70 dark:bg-slate-950/30">
+            {/* 1. Foto Cover Slide Pertama */}
+            <div className="bg-white dark:bg-slate-900 rounded-xl p-3 border border-slate-200 dark:border-slate-700">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div className="flex items-center gap-2">
+                  <ImageIcon className="w-4 h-4 text-orange-600 dark:text-orange-400 shrink-0" />
+                  <div>
+                    <p className="text-xs font-black text-slate-900 dark:text-white">Foto Cover Slide Pertama</p>
+                    <p className="text-[11px] text-slate-600 dark:text-slate-400">
+                      Tampil penuh di slide pembuka (Bulanan, Semester, dan Tahunan).
+                    </p>
+                  </div>
+                </div>
+                {coverFoto ? (
+                  <div className="flex items-center gap-2">
+                    <span className="text-xs font-medium text-slate-700 dark:text-slate-300 truncate max-w-[160px]">{coverFotoName || "Foto cover terpasang"}</span>
                     <button
                       type="button"
-                      onClick={() => moveSlideUp(item.id)}
-                      disabled={i === 0}
-                      className="p-1 rounded-md text-slate-400 hover:text-brand-500 disabled:opacity-30 disabled:cursor-not-allowed cursor-pointer"
-                      title="Pindah ke atas"
+                      onClick={handleRemoveCoverFoto}
+                      className="text-xs text-red-700 dark:text-red-400 hover:bg-red-100 dark:hover:bg-red-900/40 font-bold px-2.5 py-1 rounded-lg bg-red-50 dark:bg-red-950/30 border border-red-200 dark:border-red-800/60 cursor-pointer"
                     >
-                      <ChevronUp className="w-3.5 h-3.5" />
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => moveSlideDown(item.id)}
-                      disabled={i === slideOrder.length - 1}
-                      className="p-1 rounded-md text-slate-400 hover:text-brand-500 disabled:opacity-30 disabled:cursor-not-allowed cursor-pointer"
-                      title="Pindah ke bawah"
-                    >
-                      <ChevronDown className="w-3.5 h-3.5" />
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => toggleSlideVisible(item.id)}
-                      className={`p-1 rounded-md cursor-pointer ${item.visible ? "text-emerald-500 hover:text-emerald-600" : "text-slate-400 hover:text-slate-500"}`}
-                      title={item.visible ? "Sembunyikan slide ini" : "Tampilkan slide ini"}
-                    >
-                      {item.visible ? <Eye className="w-3.5 h-3.5" /> : <EyeOff className="w-3.5 h-3.5" />}
+                      Hapus
                     </button>
                   </div>
-                );
-              })}
+                ) : (
+                  <label className="cursor-pointer shrink-0">
+                    <span className="inline-block text-xs font-bold text-orange-700 dark:text-orange-300 hover:bg-orange-100 dark:hover:bg-orange-900/40 px-3 py-1.5 rounded-lg bg-orange-50 dark:bg-orange-950/40 border border-orange-300 dark:border-orange-700">
+                      Upload Foto Cover
+                    </span>
+                    <input type="file" accept="image/*" className="hidden" onChange={handleUploadCoverFoto} />
+                  </label>
+                )}
+              </div>
+            </div>
+
+            {/* 2. Urutan & Visibilitas Slide (Bulanan) */}
+            {periode === "bulanan" && (
+              <div className="bg-white dark:bg-slate-900 rounded-xl border border-slate-200 dark:border-slate-700 overflow-hidden">
+                <button
+                  type="button"
+                  onClick={() => setShowSlideOrderPanel(!showSlideOrderPanel)}
+                  className="w-full flex items-center justify-between p-3 cursor-pointer hover:bg-slate-50 dark:hover:bg-slate-800/50"
+                >
+                  <div className="flex items-center gap-2">
+                    <Layers className="w-4 h-4 text-brand-600 dark:text-brand-400" />
+                    <span className="text-xs font-black text-slate-900 dark:text-white">Urutan &amp; Tampilkan Slide Bulanan</span>
+                    <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300">
+                      {slideOrder.filter((o) => o.visible).length}/{slideOrder.length} aktif
+                    </span>
+                  </div>
+                  {showSlideOrderPanel ? <ChevronUp className="w-4 h-4 text-slate-600 dark:text-slate-400" /> : <ChevronDown className="w-4 h-4 text-slate-600 dark:text-slate-400" />}
+                </button>
+                {showSlideOrderPanel && (
+                  <div className="px-3 pb-3 pt-1 border-t border-slate-200 dark:border-slate-700 space-y-1.5">
+                    <p className="text-[11px] text-slate-600 dark:text-slate-400 mb-1">
+                      Gunakan panah untuk mengurutkan dan ikon mata untuk menampilkan/menyembunyikan slide.
+                    </p>
+                    {slideOrder.map((item, i) => {
+                      const def = BULANAN_SLIDE_DEFS.find((d) => d.id === item.id);
+                      if (!def) return null;
+                      return (
+                        <div
+                          key={item.id}
+                          className={`flex items-center gap-2 rounded-lg px-2.5 py-1.5 border ${
+                            item.visible
+                              ? "bg-slate-50 dark:bg-slate-800 border-slate-200 dark:border-slate-700"
+                              : "bg-slate-100 dark:bg-slate-800/50 border-dashed border-slate-300 dark:border-slate-700 opacity-70"
+                          }`}
+                        >
+                          <span className="text-[10px] font-mono font-bold text-slate-600 dark:text-slate-400 w-4 shrink-0">{i + 1}</span>
+                          <span className={`flex-1 text-[11px] font-bold truncate ${item.visible ? "text-slate-800 dark:text-slate-100" : "text-slate-500 dark:text-slate-400 line-through"}`}>
+                            {def.label}
+                          </span>
+                          <button
+                            type="button"
+                            onClick={() => moveSlideUp(item.id)}
+                            disabled={i === 0}
+                            className="p-1 rounded-md text-slate-600 dark:text-slate-300 hover:text-brand-600 dark:hover:text-brand-400 disabled:opacity-30 disabled:cursor-not-allowed cursor-pointer"
+                            title="Pindah ke atas"
+                          >
+                            <ChevronUp className="w-3.5 h-3.5" />
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => moveSlideDown(item.id)}
+                            disabled={i === slideOrder.length - 1}
+                            className="p-1 rounded-md text-slate-600 dark:text-slate-300 hover:text-brand-600 dark:hover:text-brand-400 disabled:opacity-30 disabled:cursor-not-allowed cursor-pointer"
+                            title="Pindah ke bawah"
+                          >
+                            <ChevronDown className="w-3.5 h-3.5" />
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => toggleSlideVisible(item.id)}
+                            className={`p-1 rounded-md cursor-pointer ${item.visible ? "text-emerald-700 dark:text-emerald-400 hover:bg-emerald-50 dark:hover:bg-emerald-950/40" : "text-slate-500 dark:text-slate-400 hover:text-slate-700 dark:hover:text-slate-200"}`}
+                            title={item.visible ? "Sembunyikan slide ini" : "Tampilkan slide ini"}
+                          >
+                            {item.visible ? <Eye className="w-3.5 h-3.5" /> : <EyeOff className="w-3.5 h-3.5" />}
+                          </button>
+                        </div>
+                      );
+                    })}
+                    <button
+                      type="button"
+                      onClick={resetSlideOrder}
+                      className="w-full mt-1 text-[11px] font-bold text-slate-600 dark:text-slate-300 hover:text-brand-600 dark:hover:text-brand-400 py-1.5 cursor-pointer"
+                    >
+                      Kembalikan ke Urutan Default
+                    </button>
+                  </div>
+                )}
+              </div>
+            )}
+
+            {/* 3. Penghargaan YL of the Month & Slide Lampiran Tambahan */}
+            <YlOfTheMonthCard
+              perYL={perYL}
+              bulanan={bulanan}
+              periode={periode}
+              monthIndex={monthIndex}
+              selectedYear={selectedYear}
+              periodeLabel={
+                periode === "bulanan"
+                  ? `${MONTH_LABELS[monthIndex]} ${selectedYear}`
+                  : periode === "s1"
+                  ? "Semester 1"
+                  : periode === "s2"
+                  ? "Semester 2"
+                  : `Tahunan ${selectedYear}`
+              }
+              record={otmRecord}
+              loading={otmLoading}
+              onSave={saveOtm}
+              onClear={clearOtm}
+            />
+
+            <div className="bg-white dark:bg-slate-900 rounded-xl border border-slate-200 dark:border-slate-700 overflow-hidden">
               <button
                 type="button"
-                onClick={resetSlideOrder}
-                className="w-full mt-1 text-[10px] font-bold text-slate-500 hover:text-brand-500 py-1.5 cursor-pointer"
+                onClick={() => setShowExtraPanel(!showExtraPanel)}
+                className="w-full flex items-center justify-between p-3 cursor-pointer hover:bg-slate-50 dark:hover:bg-slate-800/50"
               >
-                Kembalikan ke Urutan Default
+                <div className="flex items-center gap-2">
+                  <Camera className="w-4 h-4 text-brand-600 dark:text-brand-400" />
+                  <span className="text-xs font-black text-slate-900 dark:text-white">Slide Tambahan &amp; Foto Lampiran (1–3)</span>
+                  <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300">
+                    {[customSlideRecord1, customSlideRecord2, customSlideRecord3].filter((r) => r.enabled).length} aktif
+                  </span>
+                </div>
+                {showExtraPanel ? <ChevronUp className="w-4 h-4 text-slate-600 dark:text-slate-400" /> : <ChevronDown className="w-4 h-4 text-slate-600 dark:text-slate-400" />}
               </button>
+              {showExtraPanel && (
+                <div className="p-3 pt-1 border-t border-slate-200 dark:border-slate-700 space-y-2">
+                  <CustomSlideCard
+                    record={customSlideRecord1}
+                    loading={customSlideLoading1}
+                    onSave={saveCustomSlide1}
+                    onToggleEnabled={toggleCustomSlideEnabled1}
+                    onUploadPhoto={uploadCustomSlidePhoto1}
+                    onRemovePhoto={removeCustomSlidePhoto1}
+                    onReset={resetCustomSlide1}
+                    label="Slide Tambahan #1"
+                  />
+                  <CustomSlideCard
+                    record={customSlideRecord2}
+                    loading={customSlideLoading2}
+                    onSave={saveCustomSlide2}
+                    onToggleEnabled={toggleCustomSlideEnabled2}
+                    onUploadPhoto={uploadCustomSlidePhoto2}
+                    onRemovePhoto={removeCustomSlidePhoto2}
+                    onReset={resetCustomSlide2}
+                    label="Slide Tambahan #2"
+                  />
+                  <CustomSlideCard
+                    record={customSlideRecord3}
+                    loading={customSlideLoading3}
+                    onSave={saveCustomSlide3}
+                    onToggleEnabled={toggleCustomSlideEnabled3}
+                    onUploadPhoto={uploadCustomSlidePhoto3}
+                    onRemovePhoto={removeCustomSlidePhoto3}
+                    onReset={resetCustomSlide3}
+                    label="Slide Tambahan #3"
+                  />
+                </div>
+              )}
             </div>
-          )}
-        </div>
-      )}
-
-      <YlOfTheMonthCard
-        perYL={perYL}
-        bulanan={bulanan}
-        periode={periode}
-        monthIndex={monthIndex}
-        selectedYear={selectedYear}
-        periodeLabel={
-          periode === "bulanan"
-            ? `${MONTH_LABELS[monthIndex]} ${selectedYear}`
-            : periode === "s1"
-            ? "Semester 1"
-            : periode === "s2"
-            ? "Semester 2"
-            : `Tahunan ${selectedYear}`
-        }
-        record={otmRecord}
-        loading={otmLoading}
-        onSave={saveOtm}
-        onClear={clearOtm}
-      />
-
-      {/* 3 Custom Slide Cards */}
-      <div className="space-y-2">
-        <CustomSlideCard
-          record={customSlideRecord1}
-          loading={customSlideLoading1}
-          onSave={saveCustomSlide1}
-          onToggleEnabled={toggleCustomSlideEnabled1}
-          onUploadPhoto={uploadCustomSlidePhoto1}
-          onRemovePhoto={removeCustomSlidePhoto1}
-          onReset={resetCustomSlide1}
-          label={`Slide Tambahan #1`}
-        />
-        <CustomSlideCard
-          record={customSlideRecord2}
-          loading={customSlideLoading2}
-          onSave={saveCustomSlide2}
-          onToggleEnabled={toggleCustomSlideEnabled2}
-          onUploadPhoto={uploadCustomSlidePhoto2}
-          onRemovePhoto={removeCustomSlidePhoto2}
-          onReset={resetCustomSlide2}
-          label={`Slide Tambahan #2`}
-        />
-        <CustomSlideCard
-          record={customSlideRecord3}
-          loading={customSlideLoading3}
-          onSave={saveCustomSlide3}
-          onToggleEnabled={toggleCustomSlideEnabled3}
-          onUploadPhoto={uploadCustomSlidePhoto3}
-          onRemovePhoto={removeCustomSlidePhoto3}
-          onReset={resetCustomSlide3}
-          label={`Slide Tambahan #3`}
-        />
+          </div>
+        )}
       </div>
 
       {periode === "bulanan" && (
@@ -3595,44 +3656,44 @@ export function TabelRataRataYL({
         </div>
       ) : (
         <div className="grid grid-cols-2 sm:grid-cols-5 gap-2 mb-3">
-          <div className="rounded-xl border p-2.5 bg-orange-50/60 dark:bg-orange-950/20 border-orange-200/60 dark:border-orange-900/40">
-            <p className="text-[10px] font-bold uppercase tracking-wider text-orange-600 dark:text-orange-400">Rata² Tim</p>
+          <div className="rounded-xl border p-2.5 bg-orange-50/70 dark:bg-orange-950/20 border-orange-200 dark:border-orange-900/40">
+            <p className="text-[10px] font-bold uppercase tracking-wider text-orange-700 dark:text-orange-400">Rata² Tim</p>
             <p className="font-black text-base sm:text-lg text-slate-900 dark:text-white mt-0.5">
-              {fmtNum(teamOverallAvg)} <span className="text-xs font-normal text-slate-400">btl/hr</span>
+              {fmtNum(teamOverallAvg)} <span className="text-xs font-normal text-slate-600 dark:text-slate-400">btl/hr</span>
             </p>
           </div>
 
-          <div className="rounded-xl border p-2.5 bg-emerald-50/60 dark:bg-emerald-950/20 border-emerald-200/60 dark:border-emerald-900/40">
-            <p className="text-[10px] font-bold uppercase tracking-wider text-emerald-600 dark:text-emerald-400">Mandiri (≥250)</p>
-            <p className="font-black text-base sm:text-lg text-emerald-700 dark:text-emerald-300 mt-0.5">
-              {totalMandiri} <span className="text-xs font-normal text-slate-400">YL</span>
+          <div className="rounded-xl border p-2.5 bg-emerald-50/70 dark:bg-emerald-950/20 border-emerald-200 dark:border-emerald-900/40">
+            <p className="text-[10px] font-bold uppercase tracking-wider text-emerald-700 dark:text-emerald-400">Mandiri (≥250)</p>
+            <p className="font-black text-base sm:text-lg text-emerald-800 dark:text-emerald-300 mt-0.5">
+              {totalMandiri} <span className="text-xs font-normal text-slate-600 dark:text-slate-400">YL</span>
             </p>
           </div>
 
-          <div className="rounded-xl border p-2.5 bg-amber-50/60 dark:bg-amber-950/20 border-amber-200/60 dark:border-amber-900/40">
-            <p className="text-[10px] font-bold uppercase tracking-wider text-amber-600 dark:text-amber-400">Binaan (&lt;250)</p>
-            <p className="font-black text-base sm:text-lg text-amber-700 dark:text-amber-300 mt-0.5">
-              {totalBinaan} <span className="text-xs font-normal text-slate-400">YL</span>
+          <div className="rounded-xl border p-2.5 bg-amber-50/70 dark:bg-amber-950/20 border-amber-200 dark:border-amber-900/40">
+            <p className="text-[10px] font-bold uppercase tracking-wider text-amber-700 dark:text-amber-400">Binaan (&lt;250)</p>
+            <p className="font-black text-base sm:text-lg text-amber-800 dark:text-amber-300 mt-0.5">
+              {totalBinaan} <span className="text-xs font-normal text-slate-600 dark:text-slate-400">YL</span>
             </p>
           </div>
 
-          <div className="rounded-xl border p-2.5 bg-teal-50/60 dark:bg-teal-950/20 border-teal-200/60 dark:border-teal-900/40">
-            <p className="text-[10px] font-bold uppercase tracking-wider text-teal-600 dark:text-teal-400">Tren Performa</p>
+          <div className="rounded-xl border p-2.5 bg-teal-50/70 dark:bg-teal-950/20 border-teal-200 dark:border-teal-900/40">
+            <p className="text-[10px] font-bold uppercase tracking-wider text-teal-700 dark:text-teal-400">Tren Performa</p>
             <p className="font-black text-xs sm:text-sm text-slate-800 dark:text-white mt-1 flex items-center gap-1.5">
-              <span className="text-emerald-500 font-bold inline-flex items-center">
+              <span className="text-emerald-700 dark:text-emerald-400 font-bold inline-flex items-center">
                 <ArrowUpRight className="w-3.5 h-3.5" /> {totalUp}
               </span>
-              <span className="text-slate-400">&middot;</span>
-              <span className="text-rose-500 font-bold inline-flex items-center">
+              <span className="text-slate-500 dark:text-slate-400">&middot;</span>
+              <span className="text-rose-700 dark:text-rose-400 font-bold inline-flex items-center">
                 <ArrowDownRight className="w-3.5 h-3.5" /> {totalDown}
               </span>
             </p>
           </div>
 
-          <div className="rounded-xl border p-2.5 bg-rose-50/60 dark:bg-rose-950/20 border-rose-200/60 dark:border-rose-900/40">
-            <p className="text-[10px] font-bold uppercase tracking-wider text-rose-600 dark:text-rose-400">Perlu Coaching</p>
-            <p className="font-black text-base sm:text-lg text-rose-700 dark:text-rose-300 mt-0.5">
-              {totalCoaching} <span className="text-xs font-normal text-slate-400">YL</span>
+          <div className="rounded-xl border p-2.5 bg-rose-50/70 dark:bg-rose-950/20 border-rose-200 dark:border-rose-900/40">
+            <p className="text-[10px] font-bold uppercase tracking-wider text-rose-700 dark:text-rose-400">Perlu Coaching</p>
+            <p className="font-black text-base sm:text-lg text-rose-800 dark:text-rose-300 mt-0.5">
+              {totalCoaching} <span className="text-xs font-normal text-slate-600 dark:text-slate-400">YL</span>
             </p>
           </div>
         </div>
@@ -3711,18 +3772,18 @@ export function TabelRataRataYL({
                     {medal ? (
                       <span className={isCompactDensity ? "text-[10px]" : "text-xs"} title={`Peringkat ${originalRank}`}>{medal}</span>
                     ) : (
-                      <span className="text-slate-400 font-mono text-[9px] sm:text-[10px]">{originalRank}</span>
+                      <span className={`${isDarkSlide ? "text-slate-400" : "text-slate-600 dark:text-slate-400"} font-mono text-[9px] sm:text-[10px]`}>{originalRank}</span>
                     )}
                   </td>
                   <td className={`sticky left-[20px] sm:left-[24px] z-10 ${
                     isDarkSlide ? "bg-[#0E1220] group-hover:bg-slate-800" : "bg-white dark:bg-slate-900 group-hover:bg-slate-50 dark:group-hover:bg-slate-800"
-                  } ${isDarkSlide ? "py-0.5 px-0.5 text-[9px]" : isCompactDensity ? "py-0.5 px-1 text-[9.5px]" : "py-1.5 px-2 text-[10.5px]"} text-center font-mono font-bold text-slate-400`}>
+                  } ${isDarkSlide ? "py-0.5 px-0.5 text-[9px]" : isCompactDensity ? "py-0.5 px-1 text-[9.5px]" : "py-1.5 px-2 text-[10.5px]"} text-center font-mono font-bold ${isDarkSlide ? "text-slate-400" : "text-slate-600 dark:text-slate-400"}`}>
                     {r.area}
                   </td>
                   <td className={`sticky left-[48px] sm:left-[58px] z-10 shadow-[2px_0_4px_-1px_rgba(0,0,0,0.3)] border-r ${
                     isDarkSlide
                       ? "bg-[#0E1220] border-slate-700/80 text-white group-hover:bg-slate-800"
-                      : "bg-white dark:bg-slate-900 border-slate-200 dark:border-slate-800 text-slate-800 dark:text-slate-100 group-hover:bg-slate-50 dark:group-hover:bg-slate-800"
+                      : "bg-white dark:bg-slate-900 border-slate-200 dark:border-slate-800 text-slate-900 dark:text-slate-100 group-hover:bg-slate-50 dark:group-hover:bg-slate-800"
                   } ${isDarkSlide ? "py-0.5 px-1 max-w-[85px] sm:max-w-[120px]" : isCompactDensity ? "py-0.5 px-1.5 max-w-[95px] sm:max-w-[130px]" : "py-1.5 px-2 max-w-[140px]"} font-bold truncate text-[9.5px] sm:text-[10.5px]`}>
                     {r.nama}
                   </td>
@@ -3731,10 +3792,10 @@ export function TabelRataRataYL({
                       key={mIdx}
                       className={`${isDarkSlide ? "py-0.5 px-0.5 text-center sm:text-right font-mono text-[9px] sm:text-[9.5px]" : isCompactDensity ? "py-0.5 px-1 text-center sm:text-right font-mono" : "py-1.5 px-2 text-right font-mono"} font-medium ${
                         m.value === null || m.value === undefined
-                          ? "text-slate-400 dark:text-slate-600"
+                          ? "text-slate-500 dark:text-slate-500"
                           : isDarkSlide
                           ? "text-slate-200"
-                          : "text-slate-700 dark:text-slate-300"
+                          : "text-slate-800 dark:text-slate-200"
                       }`}
                     >
                       {m.value !== null && m.value !== undefined ? fmtNum(m.value) : "-"}
@@ -3745,21 +3806,21 @@ export function TabelRataRataYL({
                   } ${
                     isDarkSlide
                       ? "text-orange-400 bg-orange-500/10"
-                      : "text-orange-600 dark:text-orange-400 bg-orange-50/60 dark:bg-orange-950/30"
+                      : "text-orange-700 dark:text-orange-400 bg-orange-50/70 dark:bg-orange-950/30"
                   } text-right`}>
                     {fmtNum(r.rataRata)}
                   </td>
                   <td className={`${isDarkSlide ? "py-0.5 px-0.5" : isCompactDensity ? "py-0.5 px-1" : "py-1.5 px-2"} text-center`}>
                     {r.trend === "up" ? (
-                      <span className={`inline-flex items-center ${isDarkSlide ? "text-[8px] sm:text-[8.5px]" : isCompactDensity ? "text-[8.5px] sm:text-[9.5px]" : "text-[10px]"} font-bold text-emerald-400 gap-0.5`} title={`Kenaikan +${Math.abs(r.delta).toFixed(1)} botol`}>
+                      <span className={`inline-flex items-center ${isDarkSlide ? "text-[8px] sm:text-[8.5px] text-emerald-400" : `${isCompactDensity ? "text-[8.5px] sm:text-[9.5px]" : "text-[10px]"} text-emerald-700 dark:text-emerald-400`} font-bold gap-0.5`} title={`Kenaikan +${Math.abs(r.delta).toFixed(1)} botol`}>
                         <ArrowUpRight className={isDarkSlide ? "w-2 h-2" : isCompactDensity ? "w-2.5 h-2.5" : "w-3 h-3"} /> +{Math.abs(r.delta).toFixed(0)}
                       </span>
                     ) : r.trend === "down" ? (
-                      <span className={`inline-flex items-center ${isDarkSlide ? "text-[8px] sm:text-[8.5px]" : isCompactDensity ? "text-[8.5px] sm:text-[9.5px]" : "text-[10px]"} font-bold text-rose-400 gap-0.5`} title={`Penurunan -${Math.abs(r.delta).toFixed(1)} botol`}>
+                      <span className={`inline-flex items-center ${isDarkSlide ? "text-[8px] sm:text-[8.5px] text-rose-400" : `${isCompactDensity ? "text-[8.5px] sm:text-[9.5px]" : "text-[10px]"} text-rose-700 dark:text-rose-400`} font-bold gap-0.5`} title={`Penurunan -${Math.abs(r.delta).toFixed(1)} botol`}>
                         <ArrowDownRight className={isDarkSlide ? "w-2 h-2" : isCompactDensity ? "w-2.5 h-2.5" : "w-3 h-3"} /> -{Math.abs(r.delta).toFixed(0)}
                       </span>
                     ) : (
-                      <span className={`inline-flex items-center ${isDarkSlide ? "text-[8px] sm:text-[8.5px]" : isCompactDensity ? "text-[8.5px] sm:text-[9.5px]" : "text-[10px]"} font-medium text-slate-400 gap-0.5`}>
+                      <span className={`inline-flex items-center ${isDarkSlide ? "text-[8px] sm:text-[8.5px] text-slate-400" : `${isCompactDensity ? "text-[8.5px] sm:text-[9.5px]" : "text-[10px]"} text-slate-600 dark:text-slate-400`} font-medium gap-0.5`}>
                         <ArrowRightIcon className="w-2 h-2" /> Stb
                       </span>
                     )}
@@ -3820,10 +3881,10 @@ export function TabelRataRataYL({
               } text-right font-mono font-black`}>
                 {fmtNum(teamOverallAvg)}
               </td>
-              <td className={`${isDarkSlide ? "py-0.5 px-0.5 text-[8px] sm:text-[8.5px]" : isCompactDensity ? "py-1 px-1 text-[8.5px] sm:text-[9.5px]" : "py-2 px-2 text-[10px]"} text-center text-slate-400`}>
+              <td className={`${isDarkSlide ? "py-0.5 px-0.5 text-[8px] sm:text-[8.5px] text-slate-400" : `${isCompactDensity ? "py-1 px-1 text-[8.5px] sm:text-[9.5px]" : "py-2 px-2 text-[10px]"} text-slate-600 dark:text-slate-400`} text-center`}>
                 {totalUp} ↗ &middot; {totalDown} ↘
               </td>
-              <td className={`${isDarkSlide ? "py-0.5 px-0.5 text-[8px] sm:text-[8.5px]" : isCompactDensity ? "py-1 px-1 text-[8.5px] sm:text-[9.5px]" : "py-2 px-2 text-[10px]"} text-center text-slate-400`}>
+              <td className={`${isDarkSlide ? "py-0.5 px-0.5 text-[8px] sm:text-[8.5px] text-slate-400" : `${isCompactDensity ? "py-1 px-1 text-[8.5px] sm:text-[9.5px]" : "py-2 px-2 text-[10px]"} text-slate-600 dark:text-slate-400`} text-center`}>
                 {rows.length > 0 ? `${Math.round((totalMandiri / rows.length) * 100)}% Mandiri` : "-"}
               </td>
             </tr>
@@ -3832,9 +3893,9 @@ export function TabelRataRataYL({
       </div>
 
       {!isDarkSlide && (
-        <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between text-[8.5px] sm:text-[9.5px] text-slate-400 px-1 gap-1">
+        <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between text-[9.5px] sm:text-[10px] text-slate-600 dark:text-slate-400 px-1 gap-1">
           <span>*Keterangan: Standar YL Mandiri ≥ 250 btl/hari &middot; Tren membandingkan Rata-Rata YTD tahun ini vs Rata-Rata Tahun Lalu</span>
-          <span className="font-mono text-slate-500">10 Yakult Lady Terdata</span>
+          <span className="font-mono text-slate-700 dark:text-slate-300">{rows.length || 10} Yakult Lady Terdata</span>
         </div>
       )}
     </div>
@@ -3878,11 +3939,11 @@ export function AnalisisAbsensiLossCard({
             </p>
           </div>
           {res.hasAbsen ? (
-            <span className="px-2.5 py-1 rounded-full text-[11px] font-black bg-rose-500/20 text-rose-400 border border-rose-500/30 shrink-0">
+            <span className="px-2.5 py-1 rounded-full text-[11px] font-black bg-rose-100 dark:bg-rose-500/20 text-rose-800 dark:text-rose-300 border border-rose-300 dark:border-rose-500/30 shrink-0">
               {res.totalFrekuensiAbsen}x Absen ({res.totalYLAbsen} YL)
             </span>
           ) : (
-            <span className="px-2.5 py-1 rounded-full text-[11px] font-black bg-emerald-500/20 text-emerald-400 border border-emerald-500/30 shrink-0">
+            <span className="px-2.5 py-1 rounded-full text-[11px] font-black bg-emerald-100 dark:bg-emerald-500/20 text-emerald-800 dark:text-emerald-300 border border-emerald-300 dark:border-emerald-500/30 shrink-0">
               100% Kehadiran Disiplin
             </span>
           )}
@@ -3904,45 +3965,49 @@ export function AnalisisAbsensiLossCard({
 
       <div className={`grid grid-cols-1 sm:grid-cols-3 ${isDarkSlide ? "gap-2 mb-2.5" : "gap-2.5 mb-4"}`}>
         <div className={`rounded-xl border ${isDarkSlide ? "p-2 sm:p-2.5 bg-slate-800/60 border-slate-700/70" : "p-3 bg-slate-50 dark:bg-slate-900/50 border-slate-200 dark:border-slate-700"}`}>
-          <p className="text-[9px] sm:text-[10px] font-bold uppercase tracking-wider text-slate-400">Total Hari Izin / Sakit</p>
-          <p className={`font-black mt-0.5 text-rose-500 ${isDarkSlide ? "text-base sm:text-lg" : "text-base sm:text-lg"}`}>
-            {fmtNum(res.totalFrekuensiAbsen)} <span className="text-[10px] font-normal text-slate-400">Hari</span>
+          <p className={`text-[9px] sm:text-[10px] font-bold uppercase tracking-wider ${isDarkSlide ? "text-slate-400" : "text-slate-600 dark:text-slate-400"}`}>Total Hari Izin / Sakit</p>
+          <p className={`font-black mt-0.5 ${isDarkSlide ? "text-rose-400 text-base sm:text-lg" : "text-rose-700 dark:text-rose-400 text-base sm:text-lg"}`}>
+            {fmtNum(res.totalFrekuensiAbsen)} <span className={`text-[10px] font-normal ${isDarkSlide ? "text-slate-400" : "text-slate-600 dark:text-slate-400"}`}>Hari</span>
           </p>
-          <p className="text-[9.5px] text-slate-400 mt-0.5">dari {res.totalYLAbsen} Ibu YL</p>
+          <p className={`text-[9.5px] mt-0.5 ${isDarkSlide ? "text-slate-400" : "text-slate-600 dark:text-slate-400"}`}>dari {res.totalYLAbsen} Ibu YL</p>
         </div>
 
         <div className={`rounded-xl border ${isDarkSlide ? "p-2 sm:p-2.5 bg-slate-800/60 border-slate-700/70" : "p-3 bg-slate-50 dark:bg-slate-900/50 border-slate-200 dark:border-slate-700"}`}>
-          <p className="text-[9px] sm:text-[10px] font-bold uppercase tracking-wider text-slate-400">Rata-Rata Penjualan YL</p>
-          <p className={`font-black mt-0.5 ${isDarkSlide ? "text-white text-base sm:text-lg" : "text-slate-800 dark:text-white text-base sm:text-lg"}`}>
-            ~{fmtNum(res.avgSalesPerYL)} <span className="text-[10px] font-normal text-slate-400">Btl / Hari</span>
+          <p className={`text-[9px] sm:text-[10px] font-bold uppercase tracking-wider ${isDarkSlide ? "text-slate-400" : "text-slate-600 dark:text-slate-400"}`}>Rata-Rata Penjualan YL</p>
+          <p className={`font-black mt-0.5 ${isDarkSlide ? "text-white text-base sm:text-lg" : "text-slate-900 dark:text-white text-base sm:text-lg"}`}>
+            ~{fmtNum(res.avgSalesPerYL)} <span className={`text-[10px] font-normal ${isDarkSlide ? "text-slate-400" : "text-slate-600 dark:text-slate-400"}`}>Btl / Hari</span>
           </p>
-          <p className="text-[9.5px] text-slate-400 mt-0.5">Kapasitas harian per YL</p>
+          <p className={`text-[9.5px] mt-0.5 ${isDarkSlide ? "text-slate-400" : "text-slate-600 dark:text-slate-400"}`}>Kapasitas harian per YL</p>
         </div>
 
-        <div className={`rounded-xl border ${isDarkSlide ? "p-2 sm:p-2.5 bg-slate-800/60 border-rose-500/30" : "p-3 bg-rose-50/50 dark:bg-rose-950/20 border-rose-200/60 dark:border-rose-900/40"}`}>
-          <p className="text-[9px] sm:text-[10px] font-bold uppercase tracking-wider text-rose-400">Botol Terlewatkan</p>
-          <p className={`font-black mt-0.5 text-rose-400 ${isDarkSlide ? "text-base sm:text-lg" : "text-rose-600 dark:text-rose-400 text-base sm:text-lg"}`}>
-            ~{fmtNum(res.potensiBotolHilang)} <span className="text-[10px] font-normal text-slate-400">Btl</span>
+        <div className={`rounded-xl border ${isDarkSlide ? "p-2 sm:p-2.5 bg-slate-800/60 border-rose-500/30" : "p-3 bg-rose-50/70 dark:bg-rose-950/20 border-rose-200 dark:border-rose-900/40"}`}>
+          <p className={`text-[9px] sm:text-[10px] font-bold uppercase tracking-wider ${isDarkSlide ? "text-rose-400" : "text-rose-700 dark:text-rose-400"}`}>Botol Terlewatkan</p>
+          <p className={`font-black mt-0.5 ${isDarkSlide ? "text-rose-400 text-base sm:text-lg" : "text-rose-700 dark:text-rose-400 text-base sm:text-lg"}`}>
+            ~{fmtNum(res.potensiBotolHilang)} <span className={`text-[10px] font-normal ${isDarkSlide ? "text-slate-400" : "text-slate-600 dark:text-slate-400"}`}>Btl</span>
           </p>
-          <p className="text-[9.5px] font-bold text-rose-300 mt-0.5">~{fmtNum(res.potensiPakHilang)} Pack Yakult</p>
+          <p className={`text-[9.5px] font-bold mt-0.5 ${isDarkSlide ? "text-rose-300" : "text-rose-700 dark:text-rose-300"}`}>~{fmtNum(res.potensiPakHilang)} Pack Yakult</p>
         </div>
       </div>
 
       <div className={`rounded-xl border ${
         isDarkSlide
           ? "p-2.5 sm:p-3 bg-slate-800/40 border-slate-700/60 text-slate-300"
-          : "p-3 sm:p-4 bg-orange-50/50 dark:bg-slate-900/40 border-orange-200/60 dark:border-slate-700 text-slate-600 dark:text-slate-300"
+          : "p-3 sm:p-4 bg-orange-50/60 dark:bg-slate-900/40 border-orange-200 dark:border-slate-700 text-slate-700 dark:text-slate-300"
       }`}>
-        <p className="font-black text-[10.5px] sm:text-xs text-orange-400 uppercase tracking-wider mb-1.5 flex items-center gap-1.5">
-          <Target className="w-3.5 h-3.5 text-orange-500" /> Solusi Bila Ada YL Izin atau Sakit:
+        <p className={`font-black text-[10.5px] sm:text-xs uppercase tracking-wider mb-1.5 flex items-center gap-1.5 ${isDarkSlide ? "text-orange-400" : "text-orange-700 dark:text-orange-400"}`}>
+          <Target className="w-3.5 h-3.5 text-orange-600 dark:text-orange-400" /> Solusi Bila Ada YL Izin atau Sakit:
         </p>
-        <div className="flex items-start gap-2.5 bg-slate-900/60 dark:bg-slate-900/80 p-2 sm:p-2.5 rounded-xl border border-slate-800">
+        <div className={`flex items-start gap-2.5 p-2 sm:p-2.5 rounded-xl border ${
+          isDarkSlide
+            ? "bg-slate-900/60 border-slate-800"
+            : "bg-white dark:bg-slate-900/80 border-orange-200 dark:border-slate-700"
+        }`}>
           <span className="text-xl shrink-0 mt-0.5">🔄</span>
           <div>
-            <p className="text-xs sm:text-sm font-black text-white">
+            <p className={`text-xs sm:text-sm font-black ${isDarkSlide ? "text-white" : "text-slate-900 dark:text-white"}`}>
               Kirim Tambahan Hari Berikutnya
             </p>
-            <p className="text-[10.5px] sm:text-xs text-slate-300 mt-0.5 leading-relaxed">
+            <p className={`text-[10.5px] sm:text-xs mt-0.5 leading-relaxed ${isDarkSlide ? "text-slate-300" : "text-slate-700 dark:text-slate-300"}`}>
               Saat Ibu YL sudah aktif masuk kembali, antarkan botol tambahan atau kirim dobel ke pelanggan untuk menutup botol harian yang sempat terlewat saat izin atau sakit.
             </p>
           </div>
@@ -3988,8 +4053,8 @@ export function AnalisisMixProductCard({
           <div className="flex items-center gap-2">
             <span className={`px-2.5 py-0.5 rounded-full text-[10px] sm:text-[11px] font-black border ${
               res.pctVarianBaru >= 15
-                ? "bg-emerald-500/20 text-emerald-400 border-emerald-500/30"
-                : "bg-amber-500/20 text-amber-400 border-amber-500/30"
+                ? "bg-emerald-100 dark:bg-emerald-500/20 text-emerald-800 dark:text-emerald-300 border-emerald-300 dark:border-emerald-500/30"
+                : "bg-amber-100 dark:bg-amber-500/20 text-amber-800 dark:text-amber-300 border-amber-300 dark:border-amber-500/30"
             }`}>
               Varian Baru: {fmtPct(res.pctVarianBaru, 1)}% {res.pctVarianBaru >= 15 ? "(Target ≥15% ✅)" : "(Target ≥15% ⚠️)"}
             </span>
@@ -4043,7 +4108,7 @@ export function AnalisisMixProductCard({
               )}
             </ResponsiveContainer>
           ) : (
-            <div className="flex items-center justify-center h-full text-xs text-slate-400 italic">
+            <div className="flex items-center justify-center h-full text-xs text-slate-600 dark:text-slate-400 italic">
               Data komposisi produk belum terisi.
             </div>
           )}
@@ -4051,45 +4116,45 @@ export function AnalisisMixProductCard({
 
         <div className={`sm:col-span-7 ${isDarkSlide ? "space-y-1.5" : "space-y-2"}`}>
           <div className="grid grid-cols-2 gap-1.5 sm:gap-2">
-            <div className={`p-2 rounded-xl border ${isDarkSlide ? "bg-slate-800/60 border-slate-700/60" : "bg-red-50/50 dark:bg-red-950/20 border-red-200/60 dark:border-red-900/30"}`}>
+            <div className={`p-2 rounded-xl border ${isDarkSlide ? "bg-slate-800/60 border-slate-700/60" : "bg-red-50/70 dark:bg-red-950/20 border-red-200 dark:border-red-900/30"}`}>
               <div className="flex items-center justify-between">
-                <span className="text-[10px] font-bold text-red-600 dark:text-red-400 truncate">Original (YO)</span>
+                <span className="text-[10px] font-bold text-red-700 dark:text-red-400 truncate">Original (YO)</span>
                 <span className="text-[10px] font-black">{fmtPct(res.pctYO, 1)}%</span>
               </div>
-              <p className="text-xs sm:text-sm font-black mt-0.5">{fmtNum(res.yo)} <span className="text-[9px] font-normal text-slate-400">btl</span></p>
+              <p className="text-xs sm:text-sm font-black mt-0.5">{fmtNum(res.yo)} <span className={`text-[9px] font-normal ${isDarkSlide ? "text-slate-400" : "text-slate-600 dark:text-slate-400"}`}>btl</span></p>
             </div>
 
-            <div className={`p-2 rounded-xl border ${isDarkSlide ? "bg-slate-800/60 border-slate-700/60" : "bg-amber-50/50 dark:bg-amber-950/20 border-amber-200/60 dark:border-amber-900/30"}`}>
+            <div className={`p-2 rounded-xl border ${isDarkSlide ? "bg-slate-800/60 border-slate-700/60" : "bg-amber-50/70 dark:bg-amber-950/20 border-amber-200 dark:border-amber-900/30"}`}>
               <div className="flex items-center justify-between">
-                <span className="text-[10px] font-bold text-amber-600 dark:text-amber-400 truncate">Original Mangga (OM)</span>
+                <span className="text-[10px] font-bold text-amber-700 dark:text-amber-400 truncate">Original Mangga (OM)</span>
                 <span className="text-[10px] font-black">{fmtPct(res.pctOM, 1)}%</span>
               </div>
-              <p className="text-xs sm:text-sm font-black mt-0.5">{fmtNum(res.om)} <span className="text-[9px] font-normal text-slate-400">btl</span></p>
+              <p className="text-xs sm:text-sm font-black mt-0.5">{fmtNum(res.om)} <span className={`text-[9px] font-normal ${isDarkSlide ? "text-slate-400" : "text-slate-600 dark:text-slate-400"}`}>btl</span></p>
             </div>
 
-            <div className={`p-2 rounded-xl border ${isDarkSlide ? "bg-slate-800/60 border-slate-700/60" : "bg-pink-50/50 dark:bg-pink-950/20 border-pink-200/60 dark:border-pink-900/30"}`}>
+            <div className={`p-2 rounded-xl border ${isDarkSlide ? "bg-slate-800/60 border-slate-700/60" : "bg-pink-50/70 dark:bg-pink-950/20 border-pink-200 dark:border-pink-900/30"}`}>
               <div className="flex items-center justify-between">
-                <span className="text-[10px] font-bold text-pink-600 dark:text-pink-400 truncate">Original Stroberi (OS)</span>
+                <span className="text-[10px] font-bold text-pink-700 dark:text-pink-400 truncate">Original Stroberi (OS)</span>
                 <span className="text-[10px] font-black">{fmtPct(res.pctOS, 1)}%</span>
               </div>
-              <p className="text-xs sm:text-sm font-black mt-0.5">{fmtNum(res.os)} <span className="text-[9px] font-normal text-slate-400">btl</span></p>
+              <p className="text-xs sm:text-sm font-black mt-0.5">{fmtNum(res.os)} <span className={`text-[9px] font-normal ${isDarkSlide ? "text-slate-400" : "text-slate-600 dark:text-slate-400"}`}>btl</span></p>
             </div>
 
-            <div className={`p-2 rounded-xl border ${isDarkSlide ? "bg-slate-800/60 border-slate-700/60" : "bg-blue-50/50 dark:bg-blue-950/20 border-blue-200/60 dark:border-blue-900/30"}`}>
+            <div className={`p-2 rounded-xl border ${isDarkSlide ? "bg-slate-800/60 border-slate-700/60" : "bg-blue-50/70 dark:bg-blue-950/20 border-blue-200 dark:border-blue-900/30"}`}>
               <div className="flex items-center justify-between">
-                <span className="text-[10px] font-bold text-blue-600 dark:text-blue-400 truncate">Yakult Light (YT)</span>
+                <span className="text-[10px] font-bold text-blue-700 dark:text-blue-400 truncate">Yakult Light (YT)</span>
                 <span className="text-[10px] font-black">{fmtPct(res.pctYT, 1)}%</span>
               </div>
-              <p className="text-xs sm:text-sm font-black mt-0.5">{fmtNum(res.yt)} <span className="text-[9px] font-normal text-slate-400">btl</span></p>
+              <p className="text-xs sm:text-sm font-black mt-0.5">{fmtNum(res.yt)} <span className={`text-[9px] font-normal ${isDarkSlide ? "text-slate-400" : "text-slate-600 dark:text-slate-400"}`}>btl</span></p>
             </div>
           </div>
 
           <div className={`p-2 rounded-xl border text-[10px] sm:text-[10.5px] leading-snug ${
             isDarkSlide
               ? "bg-slate-800/40 border-slate-700/60 text-slate-300"
-              : "bg-slate-50 dark:bg-slate-900/40 border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300"
+              : "bg-slate-50 dark:bg-slate-900/40 border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-300"
           }`}>
-            <p className="font-black text-orange-500 mb-0.5">Strategi Penetrasi Varian:</p>
+            <p className={`font-black mb-0.5 ${isDarkSlide ? "text-orange-400" : "text-orange-700 dark:text-orange-400"}`}>Strategi Penetrasi Varian:</p>
             <p>
               Tingkatkan edukasi varian <em>Yakult Light (YT)</em> untuk konsumen peduli rendah gula, serta perluas varian <em>Original Mangga (OM)</em> dan <em>Original Stroberi (OS)</em> untuk menarik konsumen baru dan keluarga.
             </p>
@@ -4142,10 +4207,10 @@ export function UjiKelayakanBebanCard({
           </div>
           <span className={`px-2.5 py-1 rounded-full text-[11px] font-black border shrink-0 ${
             isOver
-              ? "bg-rose-500/20 text-rose-400 border-rose-500/30 animate-pulse"
+              ? "bg-rose-100 dark:bg-rose-500/20 text-rose-800 dark:text-rose-300 border-rose-300 dark:border-rose-500/30 animate-pulse"
               : isHigh
-              ? "bg-amber-500/20 text-amber-400 border-amber-500/30"
-              : "bg-emerald-500/20 text-emerald-400 border-emerald-500/30"
+              ? "bg-amber-100 dark:bg-amber-500/20 text-amber-800 dark:text-amber-300 border-amber-300 dark:border-amber-500/30"
+              : "bg-emerald-100 dark:bg-emerald-500/20 text-emerald-800 dark:text-emerald-300 border-emerald-300 dark:border-emerald-500/30"
           }`}>
             {isOver ? "🚨 Overcapacity Alert" : isHigh ? "⚠️ Beban Tinggi" : "✅ Kapasitas Aman"}
           </span>
@@ -4167,43 +4232,51 @@ export function UjiKelayakanBebanCard({
 
       <div className={`grid grid-cols-2 sm:grid-cols-4 ${isDarkSlide ? "gap-2 mb-2.5" : "gap-2.5 mb-4"}`}>
         <div className={`rounded-xl border ${isDarkSlide ? "p-2 bg-slate-800/60 border-slate-700/70" : "p-3 bg-slate-50 dark:bg-slate-900/50 border-slate-200 dark:border-slate-700"}`}>
-          <p className="text-[9px] sm:text-[10px] font-bold uppercase tracking-wider text-slate-400">Target Sisa</p>
-          <p className={`font-black mt-0.5 text-orange-500 ${isDarkSlide ? "text-sm sm:text-base" : "text-base sm:text-lg"}`}>
-            {fmtNum(res.targetSisa)} <span className="text-[9.5px] font-normal text-slate-400">btl</span>
+          <p className={`text-[9px] sm:text-[10px] font-bold uppercase tracking-wider ${isDarkSlide ? "text-slate-400" : "text-slate-600 dark:text-slate-400"}`}>Target Sisa</p>
+          <p className={`font-black mt-0.5 ${isDarkSlide ? "text-orange-400 text-sm sm:text-base" : "text-orange-700 dark:text-orange-400 text-base sm:text-lg"}`}>
+            {fmtNum(res.targetSisa)} <span className={`text-[9.5px] font-normal ${isDarkSlide ? "text-slate-400" : "text-slate-600 dark:text-slate-400"}`}>btl</span>
           </p>
-          <p className="text-[9px] sm:text-[10px] text-slate-400 mt-0.5">{res.monthsRemaining} bulan tersisa</p>
+          <p className={`text-[9px] sm:text-[10px] mt-0.5 ${isDarkSlide ? "text-slate-400" : "text-slate-600 dark:text-slate-400"}`}>{res.monthsRemaining} bulan tersisa</p>
         </div>
 
         <div className={`rounded-xl border ${isDarkSlide ? "p-2 bg-slate-800/60 border-slate-700/70" : "p-3 bg-slate-50 dark:bg-slate-900/50 border-slate-200 dark:border-slate-700"}`}>
-          <p className="text-[9px] sm:text-[10px] font-bold uppercase tracking-wider text-slate-400">Hari Kerja Efektif</p>
+          <p className={`text-[9px] sm:text-[10px] font-bold uppercase tracking-wider ${isDarkSlide ? "text-slate-400" : "text-slate-600 dark:text-slate-400"}`}>Hari Kerja Efektif</p>
           <p className={`font-black mt-0.5 ${isDarkSlide ? "text-sm sm:text-base" : "text-base sm:text-lg"}`}>
-            {fmtNum(res.daysRemaining)} <span className="text-[9.5px] font-normal text-slate-400">hari</span>
+            {fmtNum(res.daysRemaining)} <span className={`text-[9.5px] font-normal ${isDarkSlide ? "text-slate-400" : "text-slate-600 dark:text-slate-400"}`}>hari</span>
           </p>
-          <p className="text-[9px] sm:text-[10px] text-slate-400 mt-0.5">Asumsi 25 hari kerja/bulan</p>
+          <p className={`text-[9px] sm:text-[10px] mt-0.5 ${isDarkSlide ? "text-slate-400" : "text-slate-600 dark:text-slate-400"}`}>Asumsi 25 hari kerja/bulan</p>
         </div>
 
         <div className={`rounded-xl border ${isDarkSlide ? "p-2 bg-slate-800/60 border-slate-700/70" : "p-3 bg-slate-50 dark:bg-slate-900/50 border-slate-200 dark:border-slate-700"}`}>
-          <p className="text-[9px] sm:text-[10px] font-bold uppercase tracking-wider text-slate-400">Beban Tim per Hari</p>
+          <p className={`text-[9px] sm:text-[10px] font-bold uppercase tracking-wider ${isDarkSlide ? "text-slate-400" : "text-slate-600 dark:text-slate-400"}`}>Beban Tim per Hari</p>
           <p className={`font-black mt-0.5 ${isDarkSlide ? "text-sm sm:text-base" : "text-base sm:text-lg"}`}>
-            {fmtNum(res.bebanTotalHarian)} <span className="text-[9.5px] font-normal text-slate-400">btl/hr</span>
+            {fmtNum(res.bebanTotalHarian)} <span className={`text-[9.5px] font-normal ${isDarkSlide ? "text-slate-400" : "text-slate-600 dark:text-slate-400"}`}>btl/hr</span>
           </p>
-          <p className="text-[9px] sm:text-[10px] text-slate-400 mt-0.5">Total pengantaran 10 YL</p>
+          <p className={`text-[9px] sm:text-[10px] mt-0.5 ${isDarkSlide ? "text-slate-400" : "text-slate-600 dark:text-slate-400"}`}>Total pengantaran {jumlahYL} YL</p>
         </div>
 
         <div className={`rounded-xl border ${
           isOver
-            ? "bg-rose-500/10 border-rose-500/40"
+            ? isDarkSlide ? "bg-rose-500/10 border-rose-500/40" : "bg-rose-50 dark:bg-rose-500/10 border-rose-200 dark:border-rose-500/40"
             : isHigh
-            ? "bg-amber-500/10 border-amber-500/40"
-            : "bg-emerald-500/10 border-emerald-500/40"
+            ? isDarkSlide ? "bg-amber-500/10 border-amber-500/40" : "bg-amber-50 dark:bg-amber-500/10 border-amber-200 dark:border-amber-500/40"
+            : isDarkSlide ? "bg-emerald-500/10 border-emerald-500/40" : "bg-emerald-50 dark:bg-emerald-500/10 border-emerald-200 dark:border-emerald-500/40"
         } ${isDarkSlide ? "p-2" : "p-3"}`}>
-          <p className={`text-[9px] sm:text-[10px] font-bold uppercase tracking-wider ${isOver ? "text-rose-400" : isHigh ? "text-amber-400" : "text-emerald-400"}`}>
+          <p className={`text-[9px] sm:text-[10px] font-bold uppercase tracking-wider ${
+            isDarkSlide
+              ? isOver ? "text-rose-400" : isHigh ? "text-amber-400" : "text-emerald-400"
+              : isOver ? "text-rose-700 dark:text-rose-400" : isHigh ? "text-amber-700 dark:text-amber-400" : "text-emerald-700 dark:text-emerald-400"
+          }`}>
             Tuntutan / YL / Hari
           </p>
-          <p className={`font-black mt-0.5 ${isOver ? "text-rose-400" : isHigh ? "text-amber-400" : "text-emerald-400"} ${isDarkSlide ? "text-sm sm:text-base" : "text-base sm:text-lg"}`}>
-            {fmtNum(res.bebanPerYLHarian)} <span className="text-[9.5px] font-normal text-slate-400">btl/hr</span>
+          <p className={`font-black mt-0.5 ${
+            isDarkSlide
+              ? isOver ? "text-rose-400" : isHigh ? "text-amber-400" : "text-emerald-400"
+              : isOver ? "text-rose-700 dark:text-rose-400" : isHigh ? "text-amber-700 dark:text-amber-400" : "text-emerald-700 dark:text-emerald-400"
+          } ${isDarkSlide ? "text-sm sm:text-base" : "text-base sm:text-lg"}`}>
+            {fmtNum(res.bebanPerYLHarian)} <span className={`text-[9.5px] font-normal ${isDarkSlide ? "text-slate-400" : "text-slate-600 dark:text-slate-400"}`}>btl/hr</span>
           </p>
-          <p className="text-[9px] sm:text-[10px] text-slate-400 mt-0.5">
+          <p className={`text-[9px] sm:text-[10px] mt-0.5 ${isDarkSlide ? "text-slate-400" : "text-slate-600 dark:text-slate-400"}`}>
             {currentAvgYL ? `Realisasi: ${fmtNum(currentAvgYL)} btl` : "Standar mandiri: ≥250"}
           </p>
         </div>
@@ -4211,8 +4284,12 @@ export function UjiKelayakanBebanCard({
 
       <div className="mb-4">
         <div className="flex items-center justify-between text-[11px] font-bold mb-1">
-          <span className="text-slate-400">Batas Fisik Pengantaran YL:</span>
-          <span className={isOver ? "text-rose-400" : isHigh ? "text-amber-400" : "text-emerald-400"}>
+          <span className={isDarkSlide ? "text-slate-400" : "text-slate-600 dark:text-slate-400"}>Batas Fisik Pengantaran YL:</span>
+          <span className={
+            isDarkSlide
+              ? isOver ? "text-rose-400" : isHigh ? "text-amber-400" : "text-emerald-400"
+              : isOver ? "text-rose-700 dark:text-rose-400" : isHigh ? "text-amber-700 dark:text-amber-400" : "text-emerald-700 dark:text-emerald-400"
+          }>
             {res.bebanPerYLHarian} btl/hari &middot; {res.statusLabel}
           </span>
         </div>
@@ -4221,7 +4298,7 @@ export function UjiKelayakanBebanCard({
           <div className="bg-amber-500 h-full" style={{ width: "15%" }} title="Beban Tinggi (321 - 370 btl)"></div>
           <div className="bg-rose-500 h-full" style={{ width: "20%" }} title="Overcapacity (>370 btl)"></div>
         </div>
-        <div className="flex justify-between text-[9px] text-slate-400 mt-1 font-mono">
+        <div className={`flex justify-between text-[9px] mt-1 font-mono ${isDarkSlide ? "text-slate-400" : "text-slate-600 dark:text-slate-400"}`}>
           <span>0 btl</span>
           <span>320 btl (Normal)</span>
           <span>370 btl (Batas Fisik)</span>
@@ -4232,9 +4309,9 @@ export function UjiKelayakanBebanCard({
       <div className={`p-3 rounded-xl border text-xs ${
         isDarkSlide
           ? "bg-slate-800/40 border-slate-700/60 text-slate-300"
-          : "bg-slate-50 dark:bg-slate-900/40 border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300"
+          : "bg-slate-50 dark:bg-slate-900/40 border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-300"
       }`}>
-        <p className="font-black text-[11px] text-orange-500 uppercase tracking-wider mb-1.5 flex items-center gap-1.5">
+        <p className={`font-black text-[11px] uppercase tracking-wider mb-1.5 flex items-center gap-1.5 ${isDarkSlide ? "text-orange-400" : "text-orange-700 dark:text-orange-400"}`}>
           <Sparkles className="w-3.5 h-3.5" /> Rekomendasi Solusi Kapasitas:
         </p>
         <ul className="grid grid-cols-1 sm:grid-cols-2 gap-2 text-[11px]">

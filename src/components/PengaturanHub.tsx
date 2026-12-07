@@ -21,7 +21,7 @@ export const PENGATURAN_ITEMS: Item[] = [
   { id: "jadwal_seragam", label: "Jadwal Seragam", desc: "Atur seragam yang dipakai tiap tanggal", icon: Shirt },
   { id: "jadwal_kunjungan", label: "Jadwal Kunjungan", desc: "Tanggal kunjungan tiap YL (ganjil, genap, center)", icon: CalendarDays },
   { id: "kontes", label: "Kontes", desc: "Pengaturan dan hasil kontes YL", icon: Trophy },
-  { id: "konvensi", label: "Konvensi", desc: "Segera hadir", icon: Flag },
+  { id: "konvensi", label: "Konvensi", desc: "Syarat lulus tahunan & status YL", icon: Flag },
   { id: "sesi_kerja", label: "Sesi Kerja YL", desc: "Sesi kerja dan jejak perjalanan YL", icon: MapPin },
   { id: "kompensasi", label: "Kompensasi & Harga Setoran", desc: "Rumus kompensasi, harga setoran, estimasi per YL", icon: Wallet },
   { id: "profil_yl", label: "Profil & Status YL", desc: "Data, PIN, dan status aktif Yakult Lady", icon: UserCog },

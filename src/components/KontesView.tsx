@@ -504,6 +504,23 @@ export function KontesView({ ylList }: { ylList: KontesYlEntry[] }) {
     return kontesRentang(mulai, selesai);
   }, [cfg, filter]);
 
+  const [savingSwitch, setSavingSwitch] = React.useState(false);
+  const toggleEnabled = async () => {
+    if (!cfg || savingSwitch) return;
+    const next = { ...cfg, enabled: !cfg.enabled };
+    setSavingSwitch(true);
+    setPesan("");
+    const res = await safeFetchJson<{ ok: boolean; config: any }>("/api/saveKontesConfig", {
+      method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ config: next }),
+    });
+    if (res?.ok) {
+      setCfg(kontesNormalisasi(res.config));
+    } else {
+      setGalat("Gagal mengubah saklar Kontes. Coba lagi.");
+    }
+    setSavingSwitch(false);
+  };
+
   if (memuat && !cfg) return <div className="bd-card p-8 text-center bd-sub">Memuat kontes...</div>;
   if (!cfg) return <div className="bd-card p-8 text-center bd-bad-text">{galat || "Kontes gagal dimuat."} <button className={btnGhost} onClick={muat}>Coba lagi</button></div>;
 
@@ -520,6 +537,19 @@ export function KontesView({ ylList }: { ylList: KontesYlEntry[] }) {
           <div className="bd-sub">{baris.length} YL · {lulus} lulus · penjualan dari BD & Realisasi, PB dan botol dari BK</div>
         </div>
         <div className="flex flex-wrap items-center gap-2">
+          <button
+            type="button"
+            onClick={toggleEnabled}
+            disabled={savingSwitch}
+            className={`px-3 py-1.5 rounded-lg text-xs font-bold border transition-colors cursor-pointer ${
+              cfg.enabled
+                ? "bg-emerald-600 text-white border-emerald-700 hover:bg-emerald-700"
+                : "bg-neutral-100 dark:bg-neutral-800 text-neutral-700 dark:text-neutral-200 border-neutral-300 dark:border-neutral-700 hover:bg-neutral-200 dark:hover:bg-neutral-700"
+            } disabled:opacity-50`}
+            title="Atur apakah menu Kontes tampil di aplikasi BK milik YL"
+          >
+            {savingSwitch ? "Menyimpan..." : cfg.enabled ? "Menu di BK: ON" : "Menu di BK: OFF"}
+          </button>
           <button className={btnGhost} onClick={muat} disabled={memuat}>{memuat ? "Memuat..." : "Segarkan"}</button>
           <button className="bd-btn" onClick={() => setMode("setting")}>Pengaturan</button>
         </div>

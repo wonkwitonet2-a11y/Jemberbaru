@@ -9,6 +9,8 @@ import {JKEY,JDEF,loadJ,jossUrl,jossCall,createJossSync,jKeyFor,prodDaySum,jossM
 import {BkDashboardBento} from "./BkDashboardBento";
 import {MotivasiBar} from "./MotivasiBar";
 import {KontesBk} from "./KontesBk";
+const KonvensiBk=React.lazy(()=>import("./KonvensiBk").then(m=>({default:m.KonvensiBk})));
+import {createKpCanvas} from "./kpCanvas";
 import {NotificationBell} from "../components/NotificationBell";
 import {snapRoute} from "../lib/snapRoute";
 const loadPdfLib=async()=>{if(window.jspdf)return window.jspdf;const[{jsPDF},{applyPlugin}]=await Promise.all([import("jspdf"),import("jspdf-autotable")]);applyPlugin(jsPDF);window.jspdf={jsPDF};return window.jspdf};
@@ -152,8 +154,8 @@ const bdCfgOf=S=>({...DEFAULT_BD_CFG,...(S&&S.bdCfg?S.bdCfg:{})});
 const isDropDow=(m,dow)=>{const cfg=m&&typeof m==="object"?m:{mode:m};if(cfg.mode==="manual")return false;return effDays(cfg).includes(dow)};
 const isSchedDropDate=(S,d)=>{const cfg=bdCfgOf(S);if(cfg.mode==="manual")return false;if(S&&S.bdAdd&&S.bdAdd[d])return true;if(S&&S.bdSkip&&S.bdSkip[d])return false;return isDropDow(cfg,new Date(d+"T00:00:00").getDay())};
 /* Tabel BD & Realisasi: hanya tanggal kunjungan (jadwal admin: pola ganjil/genap/dst + tambahan - libur) yang tampil.
-   Tanggal non-kunjungan yang ternyata punya data tetap tampil supaya angkanya tidak "hilang" dari tabel. Mode manual: semua tanggal tampil. */
-const bdShowRow=(S,r)=>{const cfg=bdCfgOf(S);if(cfg.mode==="manual")return true;if(isSchedDropDate(S,r.d))return true;return r.tv>0||r.tb>0||r.real||(r.ck&&r.ck.length>0)};
+   Rencana (BD) di tanggal non-kunjungan tidak dipakai dan tidak tampil; tanggal non-kunjungan yang punya realisasi/BB tetap tampil supaya angkanya tidak "hilang". Mode manual: semua tanggal tampil. */
+const bdShowRow=(S,r)=>{const cfg=bdCfgOf(S);if(cfg.mode==="manual")return true;if(isSchedDropDate(S,r.d))return true;return r.tb>0||r.real||(r.ck&&r.ck.length>0)};
 const prevSchedDrop=(S,d)=>{for(let k=1;k<=14;k++){const p=addDays(d,-k);if(isSchedDropDate(S,p))return p}return addDays(d,-1)};
 const tpAfter=(d,se)=>se==="Pagi"?{d,se:"Sore"}:{d:addDays(d,1),se:"Pagi"};
 const defaultRangeForDate=(S,d)=>{const cfg=bdCfgOf(S),pd=prevSchedDrop(S,d);if(cfg.span==="pagi_sore"){const st=tpAfter(pd,"Sore");return{fromDate:st.d<=d?st.d:d,fromSesi:"Pagi",toDate:d,toSesi:"Sore"}}return{fromDate:pd<d?pd:addDays(d,-1),fromSesi:"Sore",toDate:d,toSesi:"Pagi"}};
@@ -425,17 +427,29 @@ const mToPdf=(d,M,title,first)=>{
 const KPGrid=({M,lock,z:Z=1})=>{
  const mgA={},cov={};
  M.mg.forEach(([ra,ca,rb,cb])=>{mgA[ra*512+ca]=[rb-ra+1,cb-ca+1];for(let r=ra;r<=rb;r++)for(let c=ca;c<=cb;c++)if(r!==ra||c!==ca)cov[r*512+c]=1});
- const wd=c=>Math.round((c===1?38:c===2?104:c===3?96:c===4?88:c===M.A?64:44)*Z),offs=[0,0,38,142,238].map(x=>Math.round(x*Z)),bw=w=>w===2?"2px solid #111":"1px solid #333",rows=[];
+ const wd=c=>Math.round((c===1?38:c===2?104:c===3?96:c===4?88:c===M.A?64:44)*Z),offs=[0,0,38,142,238].map(x=>Math.round(x*Z)),bw=w=>w===2?"2px solid #111":"1px solid #333",bDef="1px solid #eceff4",rows=[];
  for(let r=1;r<=M.nr;r++){const tds=[];
   for(let c=1;c<=M.nc;c++){const k=r*512+c;if(cov[k])continue;const x=M.cells[k],s=x?x.s:{},v=x?x.v:undefined,sp=mgA[k],hd=r===7||r===8,
-   css={padding:"0 "+Math.round(3*Z)+"px",lineHeight:Math.round(19*Z)+"px",overflow:"hidden",whiteSpace:"nowrap",textOverflow:"ellipsis",border:"1px solid #eceff4",fontWeight:s.b?700:400,textAlign:s.h==="c"?"center":s.h==="r"?"right":typeof v==="number"?"right":"left",verticalAlign:s.v==="c"?"middle":"bottom",background:hd?"#f1f5f9":"#fff",color:"#0f172a"};
-   if(s.bl)css.borderLeft=bw(s.bl);if(s.br)css.borderRight=bw(s.br);if(s.bt)css.borderTop=bw(s.bt);if(s.bb)css.borderBottom=bw(s.bb);
+   css={padding:"0 "+Math.round(3*Z)+"px",lineHeight:Math.round(19*Z)+"px",overflow:"hidden",whiteSpace:"nowrap",textOverflow:"ellipsis",borderLeft:s.bl?bw(s.bl):bDef,borderRight:s.br?bw(s.br):bDef,borderTop:s.bt?bw(s.bt):bDef,borderBottom:s.bb?bw(s.bb):bDef,fontWeight:s.b?700:400,textAlign:s.h==="c"?"center":s.h==="r"?"right":typeof v==="number"?"right":"left",verticalAlign:s.v==="c"?"middle":"bottom",background:hd?"#f1f5f9":"#fff",color:"#0f172a"};
    if(hd){css.position="sticky";css.top=r===7?0:Math.round(20*Z);css.zIndex=5}
    if(lock&&c<=4){css.position="sticky";css.left=offs[c];css.zIndex=hd?7:4}
    tds.push(<td key={c} rowSpan={sp&&sp[0]>1?sp[0]:undefined} colSpan={sp&&sp[1]>1?sp[1]:undefined} style={css}>{typeof v==="number"?v.toLocaleString("id-ID",s.nf===4?{minimumFractionDigits:2,maximumFractionDigits:2}:{maximumFractionDigits:0}):v}</td>)}
   rows.push(<tr key={r} style={{height:Math.round(20*Z)}}>{tds}</tr>)}
  const cw=Array.from({length:M.nc},(_,i)=>wd(i+1));
  return<table style={{borderCollapse:"collapse",tableLayout:"fixed",width:cw.reduce((a,b)=>a+b,0),fontSize:11*Z}}><colgroup>{cw.map((w,i)=><col key={i} style={{width:w}}/>)}</colgroup><tbody>{rows}</tbody></table>};
+
+/* ---- Penampil KP ringan (kanvas, lihat kpCanvas.js) ----
+   Masalah lama: tabel KP = ribuan <td>; zoom/geser membuat browser menghitung ulang semuanya (berat di HP entry-level).
+   Sekarang: hanya sel yang terlihat digambar ke satu kanvas. Awal tampil = pas lebar layar; zoom = cubit/Ctrl+scroll/tombol. */
+const kpCache={S:null,ym:null,j:null,M:null};
+const kpBuildC=(S,ym,jossOn)=>{if(kpCache.M&&kpCache.S===S&&kpCache.ym===ym&&kpCache.j===jossOn)return kpCache.M;const M=kpBuild(S,ym,jossOn);kpCache.S=S;kpCache.ym=ym;kpCache.j=jossOn;kpCache.M=M;return M};
+const KPViewer=React.memo(({M,lock,ctl,onZoom})=>{
+ const host=React.useRef(null),eng=React.useRef(null),zr=React.useRef(onZoom);zr.current=onZoom;
+ React.useLayoutEffect(()=>{const g=createKpCanvas(host.current,{onZoom:z=>{zr.current&&zr.current(z)}});eng.current=g;ctl.zin=g.zin;ctl.zout=g.zout;ctl.reset=g.reset;
+  return()=>{g.destroy();eng.current=null;ctl.zin=ctl.zout=ctl.reset=null}},[]);
+ React.useLayoutEffect(()=>{eng.current&&eng.current.set(M,lock)},[M,lock]);
+ return<div ref={host} className="bg-white rounded-xl border border-slate-200 shadow-[0_1px_2px_rgba(15,23,42,0.04)] flex-1 min-h-0"/>});
+
 
 const monStats=(S,ym,jossOn)=>{const[y,m]=ym.split("-").map(Number),n=new Date(y,m,0).getDate(),cm={};S.customers.forEach(c=>{cm[c.id]=c});
  const R={n,dv:Array.from({length:n},z),days:Array.from({length:n},()=>0),dayCat:Array.from({length:n},()=>({})),daySe:Array.from({length:n},()=>({Pagi:0,Sore:0})),cat:{},vr:z(),tk:z(),rk:0,ra:0,rb:0,plg:0,tot:0,act:0,bb:0};
@@ -704,9 +718,9 @@ const bdBuild=(S,ym,orig,jossOn)=>{const[y,m]=ym.split("-").map(Number),n=new Da
    jmBd=prodDaySum(jmBdMap[d])>0?jmBdMap[d]:null,jmRl=!orig&&prodDaySum(jmRlMap[d])>0?jmRlMap[d]:null,jmTa=!orig&&prodDaySum(jmTaMap[d])>0?jmTaMap[d]:null,jmAct=jmRl||jmTa,jmBb=prodDaySum(jmBbMap[d])>0?jmBbMap[d]:null,isReal=!orig&&!!(rl||jmAct),
    v=z(),bb=z(),cy0=cycByEnd[d]||null,dow=new Date(d+"T00:00:00").getDay(),
    /* Breakdown (rencana) bersama: admin atau BK, yang terakhir disimpan menang */
-   bkHas=P.some(p=>+q[p]>0),admAt=+((jm&&jm.breakdown_at)||{})[d]||0,bkAt=+((S.bdAt||{})[d])||0,useBk=bkHas&&(!jmBd||bkAt>admAt);
+   schedOk=cfg.mode==="manual"||isSchedDropDate(S,d),bkHas=P.some(p=>+q[p]>0),admAt=+((jm&&jm.breakdown_at)||{})[d]||0,bkAt=+((S.bdAt||{})[d])||0,useBk=bkHas&&(!jmBd||bkAt>admAt);
   P.forEach(p=>{
-   const planV=useBk?(+q[p]||0):jmBd?(+jmBd[p]||0):0;v[p]=orig?planV:(jmAct?(+jmAct[p]||0):planV);
+   const planV=!schedOk?0:useBk?(+q[p]||0):jmBd?(+jmBd[p]||0):0;v[p]=orig?planV:(jmAct?(+jmAct[p]||0):planV);
    bb[p]=(jossOn||jm)?(jmBb?(+jmBb[p]||0):0):((q["b"+p]!==undefined&&q["b"+p]!=="")?(+q["b"+p]||0):(rl?rl.bb[p]:0));
    T.v[p]+=v[p];T.bb[p]+=bb[p]
   });
@@ -728,7 +742,7 @@ const bdPeriodStat=(S,cycles)=>{const cm={};S.customers.forEach(x=>{cm[x.id]=x})
  const tot=z();Object.values(cat).forEach(o=>P.forEach(p=>{tot[p]+=o[p]}));return{cat,tot,plg:jad.size,rk,ra,rb}};
 /* Ringkasan Rekap per bulan (maks 6 bulan terakhir yang ada datanya) untuk dikirim ke Joss. PLG = rumah terjadwal; RK/RA/RB dan PJL per potensi (termasuk IB) sama dengan panel Periode BD&Real. */
 const bkRekapRows=S=>monthsWithData(S).slice(-6).map(ym=>{const st=bdPeriodStat(S,[{from:ym+"-01a",to:ym+"-31b",inc:true}]);return{ym,plg:st.plg,rk:st.rk,ra:st.ra,rb:st.rb,pjl:st.cat}});
-const BdIn=({v,on})=><input type="number" inputMode="numeric" min="0" value={v?v:""} placeholder="0" onFocus={e=>e.target.select()} onChange={e=>on(Math.max(0,parseInt(e.target.value)||0))} className="w-full min-w-0 h-7 text-center tabular-nums text-[14px] font-semibold text-slate-900 bg-amber-50/70 focus:bg-amber-100 border border-amber-200/80 rounded outline-none placeholder-slate-300 px-0.5"/>;
+const BdIn=({v,on,c})=><input style={c?{color:c}:undefined} type="number" inputMode="numeric" min="0" value={v?v:""} placeholder="0" onFocus={e=>e.target.select()} onChange={e=>on(Math.max(0,parseInt(e.target.value)||0))} className="w-full min-w-0 h-7 text-center tabular-nums text-[14px] font-semibold text-slate-900 bg-amber-50/70 focus:bg-amber-100 border border-amber-200/80 rounded outline-none placeholder-slate-300 px-0.5"/>;
 const RKH=[[7,1,"No"],[7,2,"Area"],[7,3,"Yakult Lady"],[7,5,"TKU"],[7,6,"Cabang"],[7,7,"Tanggal Delivery"],[7,8,"KK"],[7,9,"Estimasi Area"],[7,10,"% Yakult VS Populasi"],[7,11,"November"],[7,12,"OM05"],[7,13,"OS05"],[7,14,"YO05"],[7,15,"YT05"],[7,16,"Rumah"],[7,37,"Pasar"],[7,47,"Sekolah"],[7,55,"Kantor"],[7,63,"Ruko"],[7,73,"Toko"],[7,81,"Lain-lain"],[7,87,"Total"],[7,92,"Keterangan"],[8,16,"PLG"],[8,17,"PB"],[8,19,"PLG Refresh"],[8,20,"% Rumah Kunjung"],[8,21,"% Rumah Ada"],[8,22,"% Rumah Beli"],[8,23,"AKM Rumah Beli"],[8,28,"Frekuensi Beli / PLG (AKM RB/PLG)"],[8,29,"PLG ≧ 3 kali Beli / Bulan"],[8,30,"% PLG ≧ 3 Kali Beli / PLG"],[8,31,"PJL"],[8,36,"%"],[8,37,"JML"],[8,38,"PLG"],[8,39,"JML KIOS / LAPAK"],[8,40,"PLG KIOS / LAPAK"],[8,41,"PJL"],[8,46,"%"],[8,47,"JML"],[8,48,"PLG"],[8,49,"PJL"],[8,54,"%"],[8,55,"JML"],[8,56,"PLG"],[8,57,"PJL"],[8,62,"%"],[8,63,"JML"],[8,64,"PLG"],[8,65,"JML Pintu Ruko"],[8,66,"PLG Ruko"],[8,67,"PJL"],[8,72,"%"],[8,73,"JML"],[8,74,"PLG"],[8,75,"PJL"],[8,80,"%"],[8,81,"PJL"],[8,86,"%"],[8,87,"PJL"],[9,3,"Kode"],[9,4,"Nama"],[9,17,"PLG Baru"],[9,18,"PLG Refresh"],[9,24,"OM05"],[9,25,"OS05"],[9,26,"YO05"],[9,27,"YT05"],[9,32,"OM05"],[9,33,"OS05"],[9,34,"YO05"],[9,35,"YT05"],[9,42,"OM05"],[9,43,"OS05"],[9,44,"YO05"],[9,45,"YT05"],[9,50,"OM05"],[9,51,"OS05"],[9,52,"YO05"],[9,53,"YT05"],[9,58,"OM05"],[9,59,"OS05"],[9,60,"YO05"],[9,61,"YT05"],[9,68,"OM05"],[9,69,"OS05"],[9,70,"YO05"],[9,71,"YT05"],[9,76,"OM05"],[9,77,"OS05"],[9,78,"YO05"],[9,79,"YT05"],[9,82,"OM05"],[9,83,"OS05"],[9,84,"YO05"],[9,85,"YT05"],[9,88,"OM05"],[9,89,"OS05"],[9,90,"YO05"],[9,91,"YT05"]],RKM=[[7,1,9,1],[7,2,9,2],[7,3,8,4],[7,5,9,5],[7,6,9,6],[7,7,9,7],[7,8,9,8],[7,9,9,9],[7,10,9,10],[7,11,9,11],[7,12,9,12],[7,13,9,13],[7,14,9,14],[7,15,9,15],[7,16,7,36],[7,37,7,46],[7,47,7,54],[7,55,7,62],[7,63,7,72],[7,73,7,80],[7,81,7,86],[7,87,7,91],[7,92,9,92],[8,16,9,16],[8,17,8,18],[8,19,9,19],[8,20,9,20],[8,21,9,21],[8,22,9,22],[8,23,9,23],[8,24,8,27],[8,28,9,28],[8,29,9,29],[8,30,9,30],[8,31,9,31],[8,32,8,35],[8,36,9,36],[8,37,9,37],[8,38,9,38],[8,39,9,39],[8,40,9,40],[8,41,9,41],[8,42,8,45],[8,46,9,46],[8,47,9,47],[8,48,9,48],[8,49,9,49],[8,50,8,53],[8,54,9,54],[8,55,9,55],[8,56,9,56],[8,57,9,57],[8,58,8,61],[8,62,9,62],[8,63,9,63],[8,64,9,64],[8,65,9,65],[8,66,9,66],[8,67,9,67],[8,68,8,71],[8,72,9,72],[8,73,9,73],[8,74,9,74],[8,75,9,75],[8,76,8,79],[8,80,9,80],[8,81,9,81],[8,82,8,85],[8,86,9,86],[8,87,9,87],[8,88,8,91]];
 const kompCalc=(k0,akm,avg)=>{const kc=({...KOMP0,...(k0||{}),laba:labaCfg(k0)}),tiers=[...kc.tiers].sort((a,b)=>a[0]-b[0]),pg=tiers.reduce((a,t)=>avg>=t[0]?t[1]:a,tiers.length?tiers[0][1]:0),bruto=akm*pg,pjk=bruto*(parseFloat(kc.pajak)||0)/100,jkk=+kc.jkk||0,jht=kc.jhtOn?(+kc.jht||0):0;return{pg,bruto,pjk,jkk,jht,net:akm>0?bruto-pjk-jkk-jht:0}};
 /* ---- Rekap: laporan kondisi PLG dan PJL dari BK yang sudah disimpan ---- */
@@ -808,7 +822,7 @@ const SheetView=({M,cw})=>{const mgA={},cov={};M.mg.forEach(([ra,ca,rb,cb])=>{mg
  const rows=[];for(let r=1;r<=M.nr;r++){const tds=[];
   for(let c=1;c<=M.nc;c++){const k=r*512+c;if(cov[k])continue;const x=M.cells[k],st=x?x.s:{},sp=mgA[k];
    const bd=st.bl?"1px solid #94a3b8":"none";
-   tds.push(<td key={c} colSpan={sp?sp[1]:1} rowSpan={sp?sp[0]:1} style={{border:bd,padding:"2px 5px",fontSize:12,lineHeight:"17px",fontWeight:st.b?700:400,textAlign:st.h==="c"?"center":"left",verticalAlign:st.v==="t"?"top":"bottom",background:st.b&&st.bl?"#f1f5f9":"transparent",color:"#0f172a",wordBreak:"break-word"}}>{x&&x.v!==undefined?x.v:""}</td>)}
+   tds.push(<td key={c} colSpan={sp?sp[1]:1} rowSpan={sp?sp[0]:1} style={{border:bd,padding:"2px 5px",fontSize:12,lineHeight:"17px",fontWeight:st.b?700:400,textAlign:st.h==="c"?"center":"left",verticalAlign:st.v==="t"?"top":"bottom",background:st.b&&st.bl?"#f1f5f9":"transparent",color:st.fc||"#0f172a",wordBreak:"break-word"}}>{x&&x.v!==undefined?x.v:""}</td>)}
   rows.push(<tr key={r}>{tds}</tr>)}
  return<div className="overflow-auto max-h-[80vh]"><table style={{borderCollapse:"collapse",tableLayout:"fixed",width:M.nc*cw}}><colgroup>{Array.from({length:M.nc},(_,i)=><col key={i} style={{width:cw}}/>)}</colgroup><tbody>{rows}</tbody></table></div>};
 const Wheel=({items,value,onChange,rows=5,h=36,cls="",align="center"})=>{
@@ -1122,7 +1136,9 @@ function App({viewerState=null,readOnly=false,embedMode=false,initialPage="Beran
  const[S,setS]=useState(()=>{if(noLocal)return applyViewerKoreksi(normalizeViewerState(viewerState),koreksiList);try{const j=localStorage.getItem(bkKey);if(j){const o=JSON.parse(j);if(!o.noDummyV1){const ref=new Set();Object.values(o.days||{}).forEach(d=>{Object.keys(d.tx||{}).forEach(k=>ref.add(k.split("|")[1]));Object.values(d.sv||{}).forEach(v=>Object.keys((v&&v.data&&v.data.tx)||{}).forEach(k=>ref.add(k)))});o.customers=(o.customers||[]).filter(c=>!(/^(c[1-8]|d\d+)$/.test(c.id)&&!ref.has(c.id)));Object.entries(o.pdms||{}).forEach(([k,r])=>{const q=r.pdm||{},b=r.bb||{};if(q.YO===100&&q.OM===60&&q.OS===40&&q.YT===30&&b.YO===30&&b.OM===10&&b.OS===5&&b.YT===5&&r.fromSesi==="Sore"&&r.toSesi==="Pagi"&&!Object.keys(o.days||{}).some(d=>d>=r.fromDate&&d<=r.toDate&&Object.keys((o.days[d]||{}).sv||{}).length))delete o.pdms[k]});o.noDummyV1=1}if(!o.radV2){if(!o.radius||o.radius<=3)o.radius=15;o.radV2=1}if(!o.capV1){const U=v=>typeof v==="string"?v.toUpperCase():v;(o.customers||[]).forEach(c=>{c.name=U(c.name);c.grp=U(c.grp);c.street=U(c.street)});o.capV1=1}if(!o.noInstIbV1)stripInstIb(o);return o}}catch(e){}const base=seedFull();if(ylId){base.kp={...KPDEF,nama:(ylAccount&&ylAccount.name)||KPDEF.nama,kode:ylId,area:(ylAccount&&ylAccount.area)||KPDEF.area}}return base});
  const[cloudRev,setCloudRev]=useState(initialRev||0);
  const[savedSnap,setSavedSnap]=useState(()=>embedMode?JSON.stringify(normalizeViewerState(viewerState)):"");
- const cloudDirty=useMemo(()=>embedMode&&JSON.stringify(S)!==savedSnap,[embedMode,S,savedSnap]);
+ /* Cek "belum tersimpan" ditunda 250 ms: tidak membuat teks JSON seluruh data di setiap ketukan. Saat Kembali dicek langsung lagi (lihat tombol Kembali). */
+ const [cloudDirty,setCloudDirty]=useState(false);
+ useEffect(()=>{if(!embedMode){setCloudDirty(false);return}const t=setTimeout(()=>setCloudDirty(JSON.stringify(S)!==savedSnap),250);return()=>clearTimeout(t)},[embedMode,S,savedSnap]);
  /* Simpan otomatis ke Cloud (Supabase) setelah impor Excel/PDF atau paste.
     Ada internet -> langsung terkirim. Tidak ada internet / gagal kirim -> antre, dicoba lagi otomatis saat internet kembali. */
  const[autoSaveTick,setAutoSaveTick]=useState(0);
@@ -1133,7 +1149,7 @@ function App({viewerState=null,readOnly=false,embedMode=false,initialPage="Beran
  useEffect(()=>{if(autoSaveTick>0&&autoSaveRef.current)autoSaveRef.current(false)},[autoSaveTick]);
  useEffect(()=>{
   if(!embedMode)return;
-  const retry=()=>{if(netWaitRef.current&&autoSaveRef.current&&(typeof navigator==="undefined"||navigator.onLine!==false))autoSaveRef.current(true)};
+  const retry=()=>{if(typeof document!=="undefined"&&document.hidden)return;if(netWaitRef.current&&autoSaveRef.current&&(typeof navigator==="undefined"||navigator.onLine!==false))autoSaveRef.current(true)};
   const iv=setInterval(retry,15000);
   window.addEventListener("online",retry);
   const warn=e=>{if(netWaitRef.current){e.preventDefault();e.returnValue=""}};
@@ -1145,13 +1161,13 @@ function App({viewerState=null,readOnly=false,embedMode=false,initialPage="Beran
  const[toast,setToast]=useState(null),[ask,setAsk]=useState(null),[askTxt,setAskTxt]=useState(""),[askChk,setAskChk]=useState(false),[form,setForm]=useState(null),[pbModal,setPbModal]=useState(null),[geoBusy,setGeoBusy]=useState(false),[geoStat,setGeoStat]=useState(""),[wilRes,setWilRes]=useState([]),[desaOpen,setDesaOpen]=useState(false),[kecPick,setKecPick]=useState(false),[q,setQ]=useState(""),qDef=useDeferredValue(q),[cat,setCat]=useState(""),[showOff,setShowOff]=useState(false);
  const geoRef=React.useRef({w:null,t:null,best:null,seq:0,n:0,t0:0});
  const[gps,setGps]=useState({s:embedMode?"Mode Admin (Cloud)":"Belum aktif",acc:null}),[np,setNp]=useState({fromDate:today(),fromSesi:"Sore",toDate:addDays(today(),1),toSesi:"Pagi",...z()}),[editPdm,setEditPdm]=useState(null);
- const kpTouch=React.useRef({d:0,z:1}).current;
+ const kpTouch=React.useRef({d:0,z:1}).current,kpCtl=React.useRef({}).current;
  const[qs,setQs]=useState(false),[qc,setQc]=useState(""),[qp,setQp]=useState("OM"),[evf,setEvf]=useState(false),[kpl,setKpl]=useState(false),[kpz,setKpz]=useState(1),[kpFull,setKpFull]=useState(false),[rbh,setRbh]=useState(()=>HARI[new Date().getDay()]+" "+sesiNow()),[rbc,setRbc]=useState(""),[rbYm,setRbYm]=useState(null),[rbFlip,setRbFlip]=useState(null),[rbStick,setRbStick]=useState(null),[rbAct,setRbAct]=useState("aktif"),[rbx,setRbx]=useState({}),[bdt,setBdt]=useState("gab"),[bdSet,setBdSet]=useState(false),[bdSum,setBdSum]=useState(false),[bdSumD,setBdSumD]=useState(""),[srgD,setSrgD]=useState(null),[srgView,setSrgView]=useState(false),[pkOpen,setPkOpen]=useState(-1),[bioEdit,setBioEdit]=useState(false),[jc,setJcS]=useState(()=>{const loaded=loadJ(jossKey);if(ylId&&!noLocal){const origin=(typeof window!=="undefined"&&window.location&&window.location.origin)||"";return{...loaded,on:true,url:jossUrl(origin)||loaded.url||origin,yl:ylId,sessionToken:(ylAccount&&ylAccount.sessionToken)||loaded.sessionToken||""}}return loaded}),jcRef=useRef(null),sRef=useRef(null),jsync=useRef(null),[bioFoto,setBioFoto]=useState(()=>{if(noLocal)return (viewerState&&viewerState.bio&&viewerState.bio.foto)||"";try{return localStorage.getItem(fotoKey)||""}catch(e){return ""}});
  const jossOn=Boolean(jc.on||(noLocal&&S&&S.master&&S.master.data));
  const[sideOpen,setSideOpen]=useState(true),[bkSel,setBkSel]=useState(false),[petaBlk,setPetaBlk]=useState(""),[petaTab,setPetaTab]=useState("peta"),[petaBm,setPetaBm]=useState(false);
  const[plgQ,setPlgQ]=useState(""),[plgBlk,setPlgBlk]=useState(""),[plgCat,setPlgCat]=useState(""),[plgSt,setPlgSt]=useState("aktif"),[plgGps,setPlgGps]=useState(""),[epick,setEpick]=useState(null),[foto,setFoto]=useState(null),[realImp,setRealImp]=useState(null);
  const[storageWarn,setStorageWarn]=useState(false),[online,setOnline]=useState(typeof navigator!=="undefined"?navigator.onLine:true),[chartDay,setChartDay]=useState(null),[chartSpan,setChartSpan]=useState("7"),[evalCmp,setEvalCmp]=useState("auto"),[evalCat,setEvalCat]=useState(""),[evDaySel,setEvDaySel]=useState(null),[evWeekIdx,setEvWeekIdx]=useState(null),[evMissCat,setEvMissCat]=useState(""),[evWeekCat,setEvWeekCat]=useState(""),[evDayDet,setEvDayDet]=useState(false),[evWeekDet,setEvWeekDet]=useState(false);
- useEffect(()=>{const el=bkBoxRef.current;if(!el)return;const u=()=>setBkW(el.clientWidth||0);u();if(typeof ResizeObserver!=="undefined"){const ro=new ResizeObserver(u);ro.observe(el);return()=>ro.disconnect()}},[pg,bkSel,vw]);
+ useEffect(()=>{const el=bkBoxRef.current;if(!el)return;let raf=0;const u=()=>{const w=el.clientWidth||0;setBkW(prev=>prev===w?prev:w)};u();if(typeof ResizeObserver!=="undefined"){const ro=new ResizeObserver(()=>{cancelAnimationFrame(raf);raf=requestAnimationFrame(u)});ro.observe(el);return()=>{cancelAnimationFrame(raf);ro.disconnect()}}},[pg,bkSel,vw]);
  useEffect(()=>{const u=()=>setOnline(true),d=()=>setOnline(false);window.addEventListener("online",u);window.addEventListener("offline",d);return()=>{window.removeEventListener("online",u);window.removeEventListener("offline",d)}},[]);
  useEffect(()=>{if(embedMode&&onSaveCloud&&cloudDirty&&!online&&!netWaitRef.current)setWait(true)},[embedMode,cloudDirty,online,S]);
  /* Admin mengedit BK YL: setiap perubahan tersimpan otomatis ke Cloud (ditunda 1,2 detik); tombol Simpan ke Cloud tidak wajib lagi */
@@ -1198,7 +1214,7 @@ function App({viewerState=null,readOnly=false,embedMode=false,initialPage="Beran
    if(added)say("Tukar Botol: "+Math.round(+e.jml)+" botol a.n. "+String(e.nama||"-")+" tersimpan");return true}catch(_){return false}};
   // Sumber data: salinan lokal "tb_entries_v1" yang diisi Joss (useTbQueueSync) setelah data terkirim ke server
   const pull=()=>{try{const arr=JSON.parse(localStorage.getItem("tb_entries_v1")||"[]");if(Array.isArray(arr))arr.forEach(e=>take(e))}catch(_){}};
-  pull();window.addEventListener("tb-mirror",pull);window.addEventListener("storage",pull);const iv=setInterval(pull,10000);
+  pull();window.addEventListener("tb-mirror",pull);window.addEventListener("storage",pull);const iv=setInterval(()=>{if(!document.hidden)pull()},10000);
   return()=>{clearInterval(iv);window.removeEventListener("tb-mirror",pull);window.removeEventListener("storage",pull)}},[noLocal,readOnly,embedMode]);
  useEffect(()=>{if(readOnly||embedMode)return;const f=()=>setTbDl(readTbDaftar());f();window.addEventListener("tb-mirror",f);window.addEventListener("storage",f);return()=>{window.removeEventListener("tb-mirror",f);window.removeEventListener("storage",f)}},[readOnly,embedMode]);
  const tbIds=useMemo(()=>{const st=new Set();(Array.isArray(S.tb)?S.tb:[]).forEach(e=>{const c=tbMatch(S,e);if(c)st.add(c.id)});return st},[S.tb,S.tbLink,S.customers]);
@@ -1538,7 +1554,7 @@ function App({viewerState=null,readOnly=false,embedMode=false,initialPage="Beran
  useEffect(()=>{if(jDirty){jDirtyPrev.current=true;setJOk(false);return}if(jDirtyPrev.current){jDirtyPrev.current=false;setJOk(true);const t=setTimeout(()=>setJOk(false),6000);return()=>clearTimeout(t)}},[jDirty]);
  /* Kirim ulang otomatis: tiap 15 dtk, saat internet kembali, dan saat aplikasi dibuka lagi - selama masih ada data yang belum terkirim. */
  useEffect(()=>{if(noLocal||embedMode)return;
-  const tick=()=>{const c=getJ();if(!c.on)return;if(typeof navigator!=="undefined"&&navigator.onLine===false)return;if(c.srvRev>0&&c.rev===0&&c.lastErr)return;if(jsync.current.isBusy())return;if(jossDirty(sRef.current,c))jossSync(false)};
+  const tick=()=>{if(typeof document!=="undefined"&&document.hidden)return;const c=getJ();if(!c.on)return;if(typeof navigator!=="undefined"&&navigator.onLine===false)return;if(c.srvRev>0&&c.rev===0&&c.lastErr)return;if(jsync.current.isBusy())return;if(jossDirty(sRef.current,c))jossSync(false)};
   const iv=setInterval(tick,15000);
   const onl=()=>{setTimeout(tick,1500);setTimeout(tick,6000)};
   const vis=()=>{if(typeof document==="undefined"||document.visibilityState==="visible")setTimeout(tick,500)};
@@ -1821,7 +1837,7 @@ const BKPick=()=><div className="flex-1 min-h-0 overflow-y-auto space-y-2.5 w-fu
    th="px-1 text-center font-bold border-b border-r border-slate-300 text-[13px] leading-tight text-slate-800",
    td="h-8 px-0.5 text-center tabular-nums border-b border-r border-slate-200 text-[14px] text-slate-900",
    cell=(r,bg,kind,p)=>{const val=kind==="b"?r.bb[p]:r.v[p];
-    return (readOnly||(kind==="b"?(jossOn||embedMode||!!jm):(embedMode||r.real)))?<td key={kind+p} className={td+" font-semibold "+bg}><span className={val?"":"text-slate-400"}>{val?fmt(val):kind==="b"?"":"0"}</span></td>:<td key={kind+p} className={td+" !px-0.5 "+bg}><BdIn v={val} on={x=>setBdCell(r,kind,p,x)}/></td>},
+    return (readOnly||(kind==="b"?(jossOn||embedMode||!!jm):(embedMode||r.real)))?<td key={kind+p} className={td+" font-semibold "+bg}><span className={val?"":"text-slate-400"} style={val?{color:PC[p]}:undefined}>{val?fmt(val):kind==="b"?"":"0"}</span></td>:<td key={kind+p} className={td+" !px-0.5 "+bg}><BdIn v={val} c={PC[p]} on={x=>setBdCell(r,kind,p,x)}/></td>},
    foot=["Total",...P.map(p=>fmt(B.T.v[p])),fmt(B.tv),B.setoran?"Rp "+fmt(B.setoran):"",...P.map(p=>fmt(B.T.bb[p])),fmt(B.tb),pcf(B.tv?B.tb/B.tv*100:null)];
   return<>
    {!orig&&!B.rows.some(r=>r.fromJoss)&&<div className="shrink-0 rounded-lg bg-amber-50 border border-amber-300 px-3 py-2 text-[13px] leading-snug text-amber-950 w-full max-w-[1440px] mx-auto"><b>Menunggu data realisasi dari admin (LHP).</b> Realisasi bulan {BLN[bmn-1]} {by} diisi admin di Joss, bukan dari penjualan BK. Buka BK saat online agar data terbaru masuk.</div>}
@@ -1875,7 +1891,7 @@ const BKPick=()=><div className="flex-1 min-h-0 overflow-y-auto space-y-2.5 w-fu
         <td className={td+" font-semibold text-emerald-900 whitespace-nowrap "+bg}>{r.tv?"Rp "+fmt(r.setoran):""}</td>
         {P.map(p=>cell(r,bg,"b",p))}<td className={td+" font-bold "+bg}>{r.tb?fmt(r.tb):""}</td>
         <td className={td+" text-[13px] "+bg}>{pcf(r.pc)}</td></tr>})}</tbody>
-      <tfoot><tr>{foot.map((t,i)=><td key={i} style={{position:"sticky",bottom:0,zIndex:i===0?30:15,...(i===0?{left:0}:{})}} className="h-8 px-1 text-center font-bold tabular-nums text-[14px] whitespace-nowrap bg-slate-200 text-slate-900 border-t-2 border-slate-300 border-r border-slate-300">{i===0?<span className="inline-flex items-center gap-1.5">Total{!readOnly&&<input type="checkbox" aria-label="Bagi dengan tanggal terakhir bulan ini" checked={!!(S.bdDivEom&&S.bdDivEom[actYm])} onChange={()=>upd(n=>{n.bdDivEom=n.bdDivEom||{};if(n.bdDivEom[actYm])delete n.bdDivEom[actYm];else n.bdDivEom[actYm]=true})} className="w-4 h-4 accent-red-700"/>}</span>:t}</td>)}</tr></tfoot></table></div></div></>};
+      <tfoot><tr>{foot.map((t,i)=><td key={i} style={{position:"sticky",bottom:0,zIndex:i===0?30:15,...(i===0?{left:0}:{}),...((i>=1&&i<=4)?{color:PC[P[i-1]]}:(i>=7&&i<=10)?{color:PC[P[i-7]]}:{})}} className="h-8 px-1 text-center font-bold tabular-nums text-[14px] whitespace-nowrap bg-slate-200 text-slate-900 border-t-2 border-slate-300 border-r border-slate-300">{i===0?<span className="inline-flex items-center gap-1.5">Total{!readOnly&&<input type="checkbox" aria-label="Bagi dengan tanggal terakhir bulan ini" checked={!!(S.bdDivEom&&S.bdDivEom[actYm])} onChange={()=>upd(n=>{n.bdDivEom=n.bdDivEom||{};if(n.bdDivEom[actYm])delete n.bdDivEom[actYm];else n.bdDivEom[actYm]=true})} className="w-4 h-4 accent-red-700"/>}</span>:t}</td>)}</tr></tfoot></table></div></div></>};
 
  const DAYS=HARI.slice(1).concat(HARI[0]);
  const rbGoDay=(h,dir)=>{const cur=rbh.split(" ")[0];if(h===cur)return;const di=DAYS.indexOf(h),ci=DAYS.indexOf(cur);setRbFlip({dir:dir||(di>=ci?1:-1),k:Date.now()});setRbStick(null);setRbh(h+" Pagi")};
@@ -1950,10 +1966,9 @@ const BKPick=()=><div className="flex-1 min-h-0 overflow-y-auto space-y-2.5 w-fu
       {cols.map((d,i)=>{const a=cuS(d),b=ibS(d);return isEx(d)?P.map(p=><td key={i+p} style={{position:"sticky",bottom:0,zIndex:20}} className={"bg-slate-100 border-t border-slate-300 py-2 text-center font-bold tabular-nums text-slate-900"+bl(p)}>{a[p]+b[p]}</td>):<td key={i} style={{position:"sticky",bottom:0,zIndex:20}} className="bg-slate-100 border-t border-slate-300 py-2 text-center font-bold tabular-nums text-slate-900 border-l border-slate-200">{d?sum(a)+sum(b):""}</td>})}</tr></tfoot></table>}</div>
    <div className="shrink-0 text-[13px] text-slate-600 px-1">{allowKoreksi?"Ketuk sel transaksi di tanggal tersimpan untuk mengoreksi OM/OS/YO/YT atau status (N/-/X). ":"Angka = total botol dari BK tersimpan. "}Pagi di atas, sore di bawahnya. Geser kiri/kanan = ganti hari.</div></>};
 
- const KP=()=>{const M=kpBuild(S,actYm,jossOn),kc=M.kc,
+ const KP=()=>{const M=kpBuildC(S,actYm,jossOn),kc=M.kc,
   dl=()=>{const b=kpXlsx(M),a=document.createElement("a");a.href=URL.createObjectURL(b);a.download="ReportKP_"+((kc.area.split(" - ")[1]||"KP").replace(/\W/g,""))+"_"+actYm.replace("-","")+".xlsx";document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(a.href),4000)};
-  const zin=()=>setKpz(v=>Math.min(3,Math.round((v+0.15)*100)/100)),zout=()=>setKpz(v=>Math.max(0.5,Math.round((v-0.15)*100)/100)),
-   tdist=e=>Math.hypot(e.touches[0].clientX-e.touches[1].clientX,e.touches[0].clientY-e.touches[1].clientY),
+  const zin=()=>kpCtl.zin&&kpCtl.zin(),zout=()=>kpCtl.zout&&kpCtl.zout(),
    body=<><div className="shrink-0 space-y-2">
    <div className="flex gap-2"><div className="min-w-0 flex-1 border border-red-200 rounded-lg px-3 py-1.5 text-[15px] font-bold bg-red-50 text-red-700 flex items-center">{BLN[+actYm.slice(5)-1]} {actYm.slice(0,4)}</div>
     <button onClick={dl} className={btn+"flex items-center gap-1.5 bg-emerald-700 hover:bg-emerald-800 text-white whitespace-nowrap !py-1.5"}><Icon n="download" s={16}/>Unduh .xlsx</button></div>
@@ -1965,15 +1980,16 @@ const BKPick=()=><div className="flex-1 min-h-0 overflow-y-auto space-y-2.5 w-fu
     <div className="flex flex-col items-end gap-2 shrink-0">
      <div className="flex items-center rounded-lg border border-slate-300 bg-white overflow-hidden h-9">
       <button type="button" onClick={zout} aria-label="Perkecil" className="w-9 h-full text-lg font-bold text-slate-800 active:bg-slate-100">−</button>
-      <button type="button" onClick={()=>setKpz(1)} aria-label="Reset zoom" className="min-w-[56px] h-full px-1 border-x border-slate-300 text-[13px] font-bold text-slate-800 tabular-nums active:bg-slate-100">{Math.round(kpz*100)}%</button>
+      <button type="button" onClick={()=>kpCtl.reset&&kpCtl.reset()} aria-label="Reset zoom" title="Ukuran normal (100%)" className="min-w-[54px] h-full px-1 border-x border-slate-300 text-[13px] font-bold text-slate-800 tabular-nums active:bg-slate-100">{Math.round(kpz*100)}%</button>
       <button type="button" onClick={zin} aria-label="Perbesar" className="w-9 h-full text-lg font-bold text-slate-800 active:bg-slate-100">+</button>
+      <button type="button" onClick={()=>kpCtl.fit&&kpCtl.fit()} aria-label="Pas selebar layar" title="Muat seluruh tabel selebar layar" className="h-full px-2.5 border-l border-slate-300 text-[13px] font-bold text-slate-800 active:bg-slate-100">Pas</button>
      </div>
      <button type="button" onClick={()=>setKpFull(v=>!v)} className="h-9 rounded-lg bg-slate-800 text-white text-[13px] font-semibold px-3 active:scale-95 whitespace-nowrap">{kpFull?"Tutup layar penuh":"Layar penuh"}</button>
     </div>
    </div></div>
-   <div className="bg-white rounded-xl border border-slate-200 shadow-[0_1px_2px_rgba(15,23,42,0.04)] flex-1 min-h-0 overflow-auto" style={{touchAction:"pan-x pan-y"}} onTouchStart={e=>{if(e.touches.length===2){kpTouch.d=tdist(e);kpTouch.z=kpz}}} onTouchMove={e=>{if(e.touches.length===2&&kpTouch.d>0){const nz=Math.max(0.5,Math.min(3,kpTouch.z*tdist(e)/kpTouch.d));setKpz(Math.round(nz*100)/100)}}} onTouchEnd={e=>{if(e.touches.length<2)kpTouch.d=0}}><KPGrid M={M} lock={kpl} z={kpz}/></div>
-   <div className="shrink-0 text-[13px] text-slate-600 px-1">Sumber dari BK tersimpan. Pasar/Sekolah/Kantor: plg / botol. Rumah: RK = dikunjungi, RA = ada orang, RB = beli. Cubit layar atau tombol − / + untuk zoom.</div></>;
-  return kpFull?<div className="fixed inset-0 z-[60] bg-slate-50 flex flex-col gap-2 p-2">{body}</div>:body};
+   <KPViewer M={M} lock={kpl} ctl={kpCtl} onZoom={setKpz}/>
+   <div className="shrink-0 text-[13px] text-slate-600 px-1">Sumber dari BK tersimpan. Pasar/Sekolah/Kantor: plg / botol. Rumah: RK = dikunjungi, RA = ada orang, RB = beli. Cubit layar (atau Ctrl + scroll) / tombol − / + untuk zoom, ketuk 100% untuk ukuran normal, atau Pas untuk ringkas selebar layar.</div></>;
+  return kpFull?<div className="fixed inset-0 z-[60] bg-slate-50 flex flex-col gap-2 p-2" style={{height:"100dvh"}}>{body}</div>:body};
 
  const Eval=()=>{const rows=evBuild(S,actYm,jossOn),Lr=rows[rows.length-1],sm=k=>rows.reduce((a,r)=>a+(r[k]||0),0),smv=p=>rows.reduce((a,r)=>a+r.v[p],0),
    setE=(d,k,v)=>upd(n=>{n.ev=n.ev||{};n.ev[d]={...(n.ev[d]||{}),[k]:v}}),
@@ -2221,8 +2237,8 @@ const BKPick=()=><div className="flex-1 min-h-0 overflow-y-auto space-y-2.5 w-fu
 
 
  const toEks=()=>setPg("Eks");
- const Lapor=()=>{const LT=[["Lap","Rekap"],["RRK","RRK"],["KP","KP"]];return<><div className="shrink-0 flex gap-1.5 bg-white rounded-xl border border-slate-200 p-1.5 w-full max-w-5xl mx-auto">{LT.map(([k,l])=><button key={k} type="button" onClick={()=>setLapTab(k)} className={"flex-1 py-2 rounded-lg text-[15px] "+(lapTab===k?"bg-red-700 text-white font-bold":"bg-slate-50 text-slate-700 font-semibold hover:bg-slate-100")}>{l}</button>)}</div>{lapTab==="KP"?KP():lapTab==="RRK"?RR():RK()}</>};
- const NAV=[["Beranda","home","Dashboard","Dashboard"],["PDM","box","Input PDM","Input PDM"],["BK","book","Edit BK","Edit BK"],["RB","bkbuku","BK","BK"],["Real","sasaran","Breakdown dan Realisasi","BD&Real"],["Eval","nilai","Evaluasi Harian","Evaluasi"],["Lapor","papan","Laporan","Laporan"],["Peta","map","Peta dan Rute","Peta"],["TB","download","Tukar Botol","Tukar Botol"],["Eks","download",embedMode?"Pengaturan":"Unduh Laporan",embedMode?"Pengaturan":"Unduh"],["PK","book","Product Knowledge","PK"],["Kontes","trophy","Kontes","Kontes"]],cur=NAV.find(n=>n[0]===pg),tab=wide,GRP=[["Kerja Harian",0,5],["Laporan",5,7],["Lainnya",7,12]],HID=(readOnly?["PDM","BK","Eks"]:["PDM","BK","Peta"]).concat(S.kontes&&S.kontes.on===false?["Kontes"]:[]),GRPV=GRP.filter(([,g0,g1])=>NAV.slice(g0,g1).some(x=>!HID.includes(x[0])));
+ const Lapor=()=>{const LT=[["Lap","Rekap"],["RRK","RRK"],["KP","KP"]];return<><div className="shrink-0 flex gap-1.5 bg-white rounded-xl border border-slate-200 p-1.5 w-full max-w-5xl mx-auto">{LT.map(([k,l])=><button key={k} type="button" onClick={()=>{setLapTab(k);if(k==="KP")setKpFull(true)}} className={"flex-1 py-2 rounded-lg text-[15px] "+(lapTab===k?"bg-red-700 text-white font-bold":"bg-slate-50 text-slate-700 font-semibold hover:bg-slate-100")}>{l}</button>)}</div>{lapTab==="KP"?KP():lapTab==="RRK"?RR():RK()}</>};
+ const NAV=[["Beranda","home","Dashboard","Dashboard"],["PDM","box","Input PDM","Input PDM"],["BK","book","Edit BK","Edit BK"],["RB","bkbuku","BK","BK"],["Real","sasaran","Breakdown dan Realisasi","BD&Real"],["Eval","nilai","Evaluasi Harian","Evaluasi"],["Lapor","papan","Laporan","Laporan"],["Peta","map","Peta dan Rute","Peta"],["TB","download","Tukar Botol","Tukar Botol"],["Eks","download",embedMode?"Pengaturan":"Unduh Laporan",embedMode?"Pengaturan":"Unduh"],["PK","book","Product Knowledge","PK"],["Kontes","trophy","Kontes","Kontes"],["Konvensi","trophy","Konvensi","Konvensi"]],cur=NAV.find(n=>n[0]===pg),tab=wide,GRP=[["Kerja Harian",0,5],["Laporan",5,7],["Lainnya",7,13]],HID=(readOnly?["PDM","BK","Eks"]:["PDM","BK","Peta"]).concat(S.kontes&&S.kontes.on===false?["Kontes"]:[]).concat(embedMode||(S.kontes&&S.kontes.konvensi&&S.kontes.konvensi.on===true)?[]:["Konvensi"]),GRPV=GRP.filter(([,g0,g1])=>NAV.slice(g0,g1).some(x=>!HID.includes(x[0])));
  const F=(k,v)=>setForm({...form,[k]:v});
 
  const fotoRead=async f=>{if(!f)return;setFoto(p=>p&&{...p,busy:"Menyiapkan foto…",err:""});
@@ -2779,7 +2795,7 @@ const BKPick=()=><div className="flex-1 min-h-0 overflow-y-auto space-y-2.5 w-fu
     </div>
    </>}
   </div></div>};
- const handleEmbedSave=async(silent=false)=>{if(!onSaveCloud||cloudSaving)return null;try{const res=await onSaveCloud(S,bkRekapRows(S));if(res&&res.ok){setSavedSnap(JSON.stringify(S));if(res.rev!=null)setCloudRev(res.rev);setWait(false);say("Perubahan BK tersimpan ke Cloud");return true}if(!silent)say((res&&res.error)||"Gagal menyimpan ke Cloud",false);return false}catch(e){if(!silent)say((e&&e.message)||"Gagal menyimpan ke Cloud",false);return false}};
+ const handleEmbedSave=async(silent=false)=>{if(!onSaveCloud||cloudSaving)return null;try{const res=await onSaveCloud(S,bkRekapRows(S));if(res&&res.ok){setSavedSnap(JSON.stringify(S));if(res.rev!=null)setCloudRev(res.rev);setWait(false);/* Keterangan sukses cukup sekali: tampil saat simpan manual, atau sekali setelah gagal/pertama kali; autosave berikutnya diam */if(!silent||!window.__bkCloudOkShown){say("Perubahan BK tersimpan ke Cloud");window.__bkCloudOkShown=true}return true}window.__bkCloudOkShown=false;if(!silent)say((res&&res.error)||"Gagal menyimpan ke Cloud",false);return false}catch(e){window.__bkCloudOkShown=false;if(!silent)say((e&&e.message)||"Gagal menyimpan ke Cloud",false);return false}};
  /* Dipanggil setelah impor/paste & oleh pencoba ulang. silent=true: tanpa toast galat berulang. */
  const syncOrQueue=async(silent=false)=>{
   if(!embedMode||!onSaveCloud)return;
@@ -2814,9 +2830,9 @@ const BKPick=()=><div className="flex-1 min-h-0 overflow-y-auto space-y-2.5 w-fu
 
   {!readOnly&&!embedMode&&!noLocal&&jc.on&&(jDirty&&(!online||jc.lastErr)?<div className="shrink-0 bg-amber-100 border-b border-amber-300 text-amber-900 text-[13px] font-semibold px-3 py-1.5 flex items-center justify-between gap-2"><span className="leading-snug">⚠ Data belum masuk Cloud — {!online?"internet mati. Akan terkirim otomatis saat internet hidup.":jc.lastErr+". Mencoba lagi otomatis."}</span>{online&&<button type="button" onClick={()=>jossSync(true)} className="shrink-0 h-7 px-2.5 rounded-lg bg-amber-700 text-white text-[13px] font-bold active:scale-95">Kirim sekarang</button>}</div>:jOk&&<div className="shrink-0 bg-emerald-600 text-white text-[13px] font-semibold px-3 py-1 text-center">✓ Data sudah masuk Cloud</div>)}
   {pg==="BK"&&!bkSel&&BKTop()}{pg==="RB"&&RBTop()}
-  <main className={(pg==="BK"||pg==="RB"||(pg==="Lapor"&&lapTab==="KP")||pg==="Eval"||pg==="Real")?"flex-1 min-h-0 p-2 sm:p-3 lg:p-4 flex flex-col gap-2":pg==="Beranda"?"flex-1 min-h-0 overflow-y-auto p-2.5 sm:p-4 lg:p-6 [&>*]:mx-auto [&>*]:w-full [&>*]:max-w-[1440px]":"flex-1 min-h-0 overflow-y-auto p-2.5 sm:p-4 lg:p-6 [&>*]:mx-auto [&>*]:w-full [&>*]:max-w-5xl"}>{pg==="Beranda"&&Beranda()}{pg==="BK"&&(bkSel?BKPick():BK())}{pg==="BK"&&!bkSel&&SaveBar()}{pg==="PDM"&&Pdm()}{pg==="Real"&&BD()}{pg==="RB"&&RB()}{pg==="Lapor"&&Lapor()}{pg==="Eval"&&Eval()}{pg==="Peta"&&(embedMode||readOnly)&&Peta()}{!readOnly&&pg==="Eks"&&Eks()}{pg==="PK"&&PKView()}{pg==="TB"&&TBView()}{pg==="Kontes"&&<KontesBk S={S} embedArea={embedMode?ylArea:""}/>}</main>
+  <main className={(pg==="BK"||pg==="RB"||(pg==="Lapor"&&lapTab==="KP")||pg==="Eval"||pg==="Real")?"flex-1 min-h-0 p-2 sm:p-3 lg:p-4 flex flex-col gap-2":pg==="Beranda"?"flex-1 min-h-0 overflow-y-auto p-2.5 sm:p-4 lg:p-6 [&>*]:mx-auto [&>*]:w-full [&>*]:max-w-[1440px]":"flex-1 min-h-0 overflow-y-auto p-2.5 sm:p-4 lg:p-6 [&>*]:mx-auto [&>*]:w-full [&>*]:max-w-5xl"}>{pg==="Beranda"&&Beranda()}{pg==="BK"&&(bkSel?BKPick():BK())}{pg==="BK"&&!bkSel&&SaveBar()}{pg==="PDM"&&Pdm()}{pg==="Real"&&BD()}{pg==="RB"&&RB()}{pg==="Lapor"&&Lapor()}{pg==="Eval"&&Eval()}{pg==="Peta"&&(embedMode||readOnly)&&Peta()}{!readOnly&&pg==="Eks"&&Eks()}{pg==="PK"&&PKView()}{pg==="TB"&&TBView()}{pg==="Kontes"&&<KontesBk S={S} embedArea={embedMode?ylArea:""}/>}{pg==="Konvensi"&&<React.Suspense fallback={<div className="bg-white rounded-xl border border-slate-200 p-4 text-[15px] text-slate-700">Memuat konvensi...</div>}><KonvensiBk S={S} embedArea={embedMode?ylArea:""}/></React.Suspense>}</main>
   </div>
-  {(()=>{const MORE=["Lapor","Eks","Kontes","Peta","TB"],bot=NAV.filter(x=>!HID.includes(x[0])&&!MORE.includes(x[0])),more=NAV.filter(x=>!HID.includes(x[0])&&MORE.includes(x[0])),moreAct=more.some(x=>x[0]===pg),cls=on=>"relative h-14 flex-1 basis-0 min-w-0 px-0.5 flex flex-col items-center justify-center gap-1 text-[12px] sm:text-[13px] leading-tight cursor-pointer "+(on?"bg-red-50 text-red-700 font-bold":"text-slate-600 font-medium active:bg-slate-50"),bar=on=>on&&<span className="absolute inset-x-0 top-0 h-0.5 bg-red-700"/>;
+  {(()=>{const MORE=["Lapor","Eks","Kontes","Konvensi","Peta","TB"],bot=NAV.filter(x=>!HID.includes(x[0])&&!MORE.includes(x[0])),more=NAV.filter(x=>!HID.includes(x[0])&&MORE.includes(x[0])),moreAct=more.some(x=>x[0]===pg),cls=on=>"relative h-14 flex-1 basis-0 min-w-0 px-0.5 flex flex-col items-center justify-center gap-1 text-[12px] sm:text-[13px] leading-tight cursor-pointer "+(on?"bg-red-50 text-red-700 font-bold":"text-slate-600 font-medium active:bg-slate-50"),bar=on=>on&&<span className="absolute inset-x-0 top-0 h-0.5 bg-red-700"/>;
    return<>
    <nav className={(tab?"hidden ":"")+"shrink-0 bg-white border-t border-slate-200 flex divide-x divide-slate-200"} style={{paddingBottom:"max(10px,env(safe-area-inset-bottom,0px))"}}>
     {bot.map(([k,i,,l])=><button key={k} type="button" onClick={()=>{if(k==="BK")setBkSel(true);setPg(k);setMoreOpen(false)}} className={cls(pg===k)}>{bar(pg===k)}<Icon n={i} s={20}/><span className="max-w-full truncate">{l}</span></button>)}
@@ -2838,7 +2854,7 @@ const BKPick=()=><div className="flex-1 min-h-0 overflow-y-auto space-y-2.5 w-fu
   return<div className="w-full flex-1 min-h-0 flex flex-col bg-[#F4F5F7]">
    <div className="shrink-0 bg-[#0C2D57] text-white px-3 py-2 flex items-center justify-between gap-2 border-b border-blue-900/60">
     <div className="flex items-center gap-2 min-w-0 flex-1">
-     {onBackToAdmin&&<button type="button" onClick={async()=>{if(cloudDirty&&onSaveCloud){const ok=await handleEmbedSave(false);if(!ok){if(!window.__bkLeaveOnce){window.__bkLeaveOnce=true;say("Perubahan belum tersimpan ke Cloud. Tekan Kembali sekali lagi untuk keluar tanpa menyimpan.",false);setTimeout(()=>{window.__bkLeaveOnce=false},6000);return}}}window.__bkLeaveOnce=false;onBackToAdmin()}} className="shrink-0 px-2.5 py-1.5 rounded-lg bg-white/15 hover:bg-white/25 text-white text-[13px] font-bold whitespace-nowrap cursor-pointer"><span className="sm:hidden">← Admin</span><span className="hidden sm:inline">← Kembali ke Admin</span></button>}
+     {onBackToAdmin&&<button type="button" onClick={async()=>{if((cloudDirty||(embedMode&&JSON.stringify(S)!==savedSnap))&&onSaveCloud){const ok=await handleEmbedSave(false);if(!ok){if(!window.__bkLeaveOnce){window.__bkLeaveOnce=true;say("Perubahan belum tersimpan ke Cloud. Tekan Kembali sekali lagi untuk keluar tanpa menyimpan.",false);setTimeout(()=>{window.__bkLeaveOnce=false},6000);return}}}window.__bkLeaveOnce=false;onBackToAdmin()}} className="shrink-0 px-2.5 py-1.5 rounded-lg bg-white/15 hover:bg-white/25 text-white text-[13px] font-bold whitespace-nowrap cursor-pointer"><span className="sm:hidden">← Admin</span><span className="hidden sm:inline">← Kembali ke Admin</span></button>}
      <div className="min-w-0">
       <div className="text-[13px] sm:text-[15px] font-bold truncate">{ylHeaderLabel||((S.kp&&S.kp.nama)||KPDEF.nama)}</div>
       <div className="text-[13px] text-blue-200 flex items-center gap-1.5"><span>Rev #{cloudRev}</span><span>·</span><span className={cloudDirty?"text-amber-300 font-semibold":"text-emerald-300 font-semibold"}>{netWait?"Belum masuk Cloud · menunggu internet":cloudDirty?"Ada perubahan belum disimpan":"Tersinkron Cloud"}</span></div>
@@ -2850,6 +2866,6 @@ const BKPick=()=><div className="flex-1 min-h-0 overflow-y-auto space-y-2.5 w-fu
   </div>;
  }
  return innerShell;}
-export { tbBuckets, tbTotal, P, BLN, BLS, KPDEF, lhpOf, kpBuild, KPGrid, kpXlsx, rkBuild, rkMet, rkSheet, rrkDay, rrkWeeks, rrkSheet, SheetView, monStats, bdBuild, evBuild, bkRekapRows, normalizeViewerState };
+export { tbBuckets, tbTotal, P, BLN, BLS, KPDEF, lhpOf, kpBuild, KPGrid, KPViewer, kpXlsx, rkBuild, rkMet, rkSheet, rrkDay, rrkWeeks, rrkSheet, SheetView, monStats, bdBuild, evBuild, bkRekapRows, normalizeViewerState };
 export default App;
 

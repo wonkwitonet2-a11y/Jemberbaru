@@ -14,7 +14,7 @@ import { TukarBotolView } from "./TukarBotolView";
 import { KompensasiSettingsCard } from "./KompensasiSettingsCard";
 import { DEFAULT_COMP_CONFIG, normalizeCompConfig, calcCompensation } from "../lib/compensation";
 import { BreakdownGridRow, getWeekRanges } from "./BreakdownGridRow";
-import { TargetManagerRow } from "./TargetManagerRow";
+import { TargetManagerRow, TARGET_GROUPS, TARGET_VARIANTS, targetColToField, round2 } from "./TargetManagerRow";
 import { AppNavbar } from "./AppNavbar";
 import { AppSidebar, MenuTitleIcon } from "./AppSidebar";
 import { ErrorBoundary } from "./ErrorBoundary";
@@ -93,6 +93,7 @@ const ManagerLadyTab = React.lazy(() => import("./ManagerLadyTab").then(m => ({ 
 const ManagerSeragamView = React.lazy(() => import("./ManagerSeragamView"));
 const SeragamDashCard = React.lazy(() => import("./SeragamDashCard"));
 const ProductKnowledgeView = React.lazy(() => import("./ProductKnowledgeView"));
+const KonvensiView = React.lazy(() => import("./KonvensiView").then(m => ({ default: m.KonvensiView })));
 const KontesView = React.lazy(() => import("./KontesView").then(m => ({ default: m.KontesView })));
 const ArchiveEditor = React.lazy(() => import("./archive/ArchiveEditor").then(m => ({ default: m.ArchiveEditor })));
 const TargetArsipTahunanModal = React.lazy(() => import("./archive/TargetArsipTahunanModal").then(m => ({ default: m.TargetArsipTahunanModal })));
@@ -1176,89 +1177,6 @@ export function ManagerView({
     return { yo, om, os, yt, total: yo + om + os + yt };
   }, [dailyGridTotals]);
 
-  // === Grid BD & Realisasi — sistem spreadsheet baru (useSimpleGrid) ===
-  // Menggantikan sistem lama (gridSelection/touchStartRef/handleTouchMoveGrid
-  // di bawah) yang ternyata sudah mati total (tidak ada onTouchStart yang
-  // mengisi touchStartRef.current), sehingga sel BD & Realisasi sebelumnya
-  // sama sekali tidak bisa disentuh/dipilih.
-  const BREAKDOWN_ITEMS: Array<"yo" | "om" | "os" | "yt"> = ["yo", "om", "os", "yt"];
-  const BREAKDOWN_ITEM_LABELS: Record<string, string> = { yo: "YO", om: "OM", os: "OS", yt: "YT" };
-
-  const getBreakdownCellValue = useCallback((r: number, c: number) => {
-    const yl = activeYLsList[r];
-    if (!yl) return 0;
-    const area = String(yl.area).substring(0, 3);
-    const day = Math.floor(c / 4) + 1;
-    const item = BREAKDOWN_ITEMS[c % 4];
-    const dData = activeGridMap[area]?.days?.[String(day)] || { yo: 0, om: 0, os: 0, yt: 0 };
-    return (dData as any)[item] || 0;
-  }, [activeYLsList, activeGridMap]);
-
-  const setBreakdownBatchCellValues = useCallback((updates: { r: number; c: number; val: number | string }[]) => {
-    updateActiveGridMapRef.current(prev => {
-      const copy = { ...prev };
-      updates.forEach(({ r, c, val }) => {
-        const yl = activeYLsList[r];
-        if (!yl) return;
-        const area = String(yl.area).substring(0, 3);
-        const day = Math.floor(c / 4) + 1;
-        const item = BREAKDOWN_ITEMS[c % 4];
-        const ylObj = copy[area] ? { ...copy[area] } : { pembagiTanggal: 25, days: {} };
-        const daysObj = { ...ylObj.days };
-        const dayObj = daysObj[String(day)] ? { ...daysObj[String(day)] } : { yo: 0, om: 0, os: 0, yt: 0 };
-        (dayObj as any)[item] = Number(val) || 0;
-        daysObj[String(day)] = dayObj;
-        ylObj.days = daysObj;
-        copy[area] = ylObj;
-      });
-      return copy;
-    });
-  }, [activeYLsList]);
-
-  const {
-    selection: breakdownGridSelectionNew,
-    setSelection: setBreakdownGridSelectionNew,
-    activeCell: breakdownActiveCell,
-    setActiveCell: setBreakdownActiveCell,
-    activeCellValue: breakdownActiveCellValue,
-    isActiveCellEditable: isBreakdownActiveCellEditable,
-    handleActiveCellValueChange: handleBreakdownActiveCellValueChange,
-    goToNextCell: goToNextBreakdownCell,
-    goToPrevCell: goToPrevBreakdownCell,
-    isMenuOpen: isBreakdownMenuOpenNew,
-    setIsMenuOpen: setIsBreakdownMenuOpenNew,
-    menuPos: breakdownMenuPosNew,
-    getCellProps: getBreakdownCellProps,
-    renderSelectionHandle: renderBreakdownSelectionHandle,
-    selectRow: selectBreakdownRow,
-    handleCopy: handleBreakdownGridCopy,
-    handleCut: handleBreakdownGridCut,
-    handlePaste: handleBreakdownGridPaste,
-    handleClear: handleBreakdownGridClear,
-    handleSelectAll: handleBreakdownSelectAll,
-    clipboardModal: breakdownClipboardModalNew,
-    confirmManualPaste: breakdownConfirmManualPaste,
-    closeClipboardModal: closeBreakdownClipboardModal,
-  } = useSimpleGrid({
-    totalRows: activeYLsList.length,
-    totalCols: 124, // 31 hari x 4 item (YO/OM/OS/YT)
-    getCellValue: getBreakdownCellValue,
-    setBatchCellValues: setBreakdownBatchCellValues,
-  });
-
-  const getBreakdownCellLabel = useCallback((r: number, c: number) => {
-    const yl = activeYLsList[r];
-    const day = Math.floor(c / 4) + 1;
-    const item = BREAKDOWN_ITEM_LABELS[BREAKDOWN_ITEMS[c % 4]];
-    if (!yl) return `Hari ${day} • ${item}`;
-    const name = String(yl.nama || "")
-      .trim()
-      .replace(/^\[\d+\]\s*/, "")
-      .replace(/^\d+(?:\s*[-–—.)/:]\s*|\s+)/, "")
-      .trim();
-    return `${name} • Hari ${day} • ${item}`;
-  }, [activeYLsList]);
-  // === akhir grid BD & Realisasi baru ===
 
   const [gridSelection, setGridSelection] = useState<{
     startR: number;
@@ -1981,6 +1899,93 @@ export function ManagerView({
     return hasil.length > 0 ? hasil : bdDays;
   }, [ylList, bdJadwalMap, globalMonth, bdDays, realizedDaysInfo, activeGridMap, gridSubMode]);
 
+  // === Grid BD & Realisasi — sistem spreadsheet baru (useSimpleGrid) ===
+  // Menggantikan sistem lama (gridSelection/touchStartRef/handleTouchMoveGrid
+  // di bawah) yang ternyata sudah mati total (tidak ada onTouchStart yang
+  // mengisi touchStartRef.current), sehingga sel BD & Realisasi sebelumnya
+  // sama sekali tidak bisa disentuh/dipilih.
+  const BREAKDOWN_ITEMS: Array<"yo" | "om" | "os" | "yt"> = ["yo", "om", "os", "yt"];
+  const BREAKDOWN_ITEM_LABELS: Record<string, string> = { yo: "YO", om: "OM", os: "OS", yt: "YT" };
+
+  const getBreakdownCellValue = useCallback((r: number, c: number) => {
+    const yl = activeYLsList[r];
+    if (!yl) return 0;
+    const area = String(yl.area).substring(0, 3);
+    const day = bdShownDays[Math.floor(c / 4)];
+    if (day === undefined) return 0;
+    const item = BREAKDOWN_ITEMS[c % 4];
+    const dData = activeGridMap[area]?.days?.[String(day)] || { yo: 0, om: 0, os: 0, yt: 0 };
+    return (dData as any)[item] || 0;
+  }, [activeYLsList, activeGridMap, bdShownDays]);
+
+  const setBreakdownBatchCellValues = useCallback((updates: { r: number; c: number; val: number | string }[]) => {
+    updateActiveGridMapRef.current(prev => {
+      const copy = { ...prev };
+      updates.forEach(({ r, c, val }) => {
+        const yl = activeYLsList[r];
+        if (!yl) return;
+        const area = String(yl.area).substring(0, 3);
+        // Kolom grid = kolom yang tampil (mengikuti tanggal jadwal kunjungan). Di luar kolom yang tampil diabaikan.
+        const day = bdShownDays[Math.floor(c / 4)];
+        if (day === undefined) return;
+        const item = BREAKDOWN_ITEMS[c % 4];
+        const ylObj = copy[area] ? { ...copy[area] } : { pembagiTanggal: 25, days: {} };
+        const daysObj = { ...ylObj.days };
+        const dayObj = daysObj[String(day)] ? { ...daysObj[String(day)] } : { yo: 0, om: 0, os: 0, yt: 0 };
+        (dayObj as any)[item] = Number(val) || 0;
+        daysObj[String(day)] = dayObj;
+        ylObj.days = daysObj;
+        copy[area] = ylObj;
+      });
+      return copy;
+    });
+  }, [activeYLsList, bdShownDays]);
+
+  const {
+    selection: breakdownGridSelectionNew,
+    setSelection: setBreakdownGridSelectionNew,
+    activeCell: breakdownActiveCell,
+    setActiveCell: setBreakdownActiveCell,
+    activeCellValue: breakdownActiveCellValue,
+    isActiveCellEditable: isBreakdownActiveCellEditable,
+    handleActiveCellValueChange: handleBreakdownActiveCellValueChange,
+    goToNextCell: goToNextBreakdownCell,
+    goToPrevCell: goToPrevBreakdownCell,
+    isMenuOpen: isBreakdownMenuOpenNew,
+    setIsMenuOpen: setIsBreakdownMenuOpenNew,
+    menuPos: breakdownMenuPosNew,
+    getCellProps: getBreakdownCellProps,
+    renderSelectionHandle: renderBreakdownSelectionHandle,
+    selectRow: selectBreakdownRow,
+    handleCopy: handleBreakdownGridCopy,
+    handleCut: handleBreakdownGridCut,
+    handlePaste: handleBreakdownGridPaste,
+    handleClear: handleBreakdownGridClear,
+    handleSelectAll: handleBreakdownSelectAll,
+    clipboardModal: breakdownClipboardModalNew,
+    confirmManualPaste: breakdownConfirmManualPaste,
+    closeClipboardModal: closeBreakdownClipboardModal,
+  } = useSimpleGrid({
+    totalRows: activeYLsList.length,
+    totalCols: bdShownDays.length * 4, // kolom tampil x 4 item (YO/OM/OS/YT)
+    getCellValue: getBreakdownCellValue,
+    setBatchCellValues: setBreakdownBatchCellValues,
+  });
+
+  const getBreakdownCellLabel = useCallback((r: number, c: number) => {
+    const yl = activeYLsList[r];
+    const day = bdShownDays[Math.floor(c / 4)] ?? Math.floor(c / 4) + 1;
+    const item = BREAKDOWN_ITEM_LABELS[BREAKDOWN_ITEMS[c % 4]];
+    if (!yl) return `Hari ${day} • ${item}`;
+    const name = String(yl.nama || "")
+      .trim()
+      .replace(/^\[\d+\]\s*/, "")
+      .replace(/^\d+(?:\s*[-–—.)/:]\s*|\s+)/, "")
+      .trim();
+    return `${name} • Hari ${day} • ${item}`;
+  }, [activeYLsList, bdShownDays]);
+  // === akhir grid BD & Realisasi baru ===
+
   // Lebar kolom per tanggal: BD = 4 varian; Realisasi ringkas = 2 kolom; Realisasi dibuka = 4 varian + Total
   const bdCollapsed = gridSubMode === "Realisasi" && !bdVarianOpen;
   const bdDayTotalOn = gridSubMode === "Realisasi" && bdVarianOpen;
@@ -2071,21 +2076,31 @@ export function ManagerView({
     const yl = activeYLsList[r];
     if (!yl) return 0;
     const targetMapToUse = (isViewingHistoricalMonth && historicalDataSnapshot?.targetYLMap) ? historicalDataSnapshot.targetYLMap : targetYLMap;
-    const tgt = targetMapToUse[yl.area] ?? { target: 0, bln_lalu: 0, thn_lalu: 0 };
-    const fields = ["target", "bln_lalu", "thn_lalu"] as const;
-    return tgt[fields[c]] ?? 0;
+    const tgt: any = targetMapToUse[yl.area] ?? { target: 0, bln_lalu: 0, thn_lalu: 0 };
+    return tgt[targetColToField(c).key] ?? 0;
   }, [activeYLsList, targetYLMap, isViewingHistoricalMonth, historicalDataSnapshot]);
 
   const setTargetBatchCellValues = useCallback((updates: { r: number; c: number; val: number | string }[]) => {
     handleUpdateTargetYLMap((prev: any) => {
       const next = { ...prev };
-      const fields = ["target", "bln_lalu", "thn_lalu"] as const;
+      const touched = new Set<string>();
       updates.forEach(({ r, c, val }) => {
         const yl = activeYLsList[r];
         if (!yl) return;
         const numVal = parseIndonesianDecimal(val);
         const existing = next[yl.area] ?? { target: 0, bln_lalu: 0, thn_lalu: 0 };
-        next[yl.area] = { ...existing, [fields[c]]: numVal };
+        const { key, group } = targetColToField(c);
+        next[yl.area] = { ...existing, [key]: numVal };
+        touched.add(`${yl.area}|${group}`);
+      });
+      // Total grup = jumlah varian (hanya untuk grup yang baru diubah; data total lama tidak disentuh)
+      touched.forEach((t) => {
+        const [area, group] = t.split("|");
+        const e = next[area];
+        next[area] = {
+          ...e,
+          [group]: round2(TARGET_VARIANTS.reduce((sum, v) => sum + (Number(e[`${group}_${v}`]) || 0), 0)),
+        };
       });
       return next;
     });
@@ -2118,7 +2133,7 @@ export function ManagerView({
     closeClipboardModal: closeTargetClipboardModal,
   } = useSimpleGrid({
     totalRows: activeYLsList.length,
-    totalCols: 3,
+    totalCols: 12,
     getCellValue: getTargetCellValue,
     setBatchCellValues: setTargetBatchCellValues
   });
@@ -2196,9 +2211,10 @@ export function ManagerView({
 
   const getTargetGridCellLabel = useCallback((r: number, c: number) => {
     const yl = activeYLsList[r];
-    const colNames = ["Target", "Bulan Lalu", "Tahun Lalu"];
-    if (!yl) return colNames[c] ?? "";
-    return `[${yl.area}] ${String(yl.nama || "").replace(/^\d+\s*/, "")} • ${colNames[c] ?? ""}`;
+    const grp = ["Target", "Bulan Lalu", "Tahun Lalu"][Math.floor(c / 4)] ?? "";
+    const colName = `${grp} ${["YO", "OM", "OS", "YT"][c % 4]}`;
+    if (!yl) return colName;
+    return `[${yl.area}] ${String(yl.nama || "").replace(/^\d+\s*/, "")} • ${colName}`;
   }, [activeYLsList]);
 
   const getTkuGridCellLabel = useCallback((r: number, c: number) => {
@@ -3008,11 +3024,21 @@ export function ManagerView({
         activeYls.forEach((yl: any) => {
           const area = yl.area;
           const prevEntry = next[area] || { target: 0, bln_lalu: 0, thn_lalu: 0 };
-          next[area] = {
+          const merged: any = {
             ...prevEntry,
             bln_lalu: res.bulanLalu.perYL[area] ?? prevEntry.bln_lalu,
             thn_lalu: res.tahunLalu.perYL[area] ?? prevEntry.thn_lalu,
           };
+          // Per varian: hanya bila arsip menyimpan rata-rata per varian untuk YL ini
+          ([["bln_lalu", res.bulanLalu], ["thn_lalu", res.tahunLalu]] as const).forEach(([grp, src]) => {
+            const pv = src.perYLProduk?.[area];
+            if (!pv) return;
+            TARGET_VARIANTS.forEach((v) => { merged[`${grp}_${v}`] = pv[v]; });
+            if (res[grp === "bln_lalu" ? "bulanLalu" : "tahunLalu"].perYL[area] === undefined) {
+              merged[grp] = round2(pv.yo + pv.om + pv.os + pv.yt);
+            }
+          });
+          next[area] = merged;
         });
         return next;
       });
@@ -3057,13 +3083,25 @@ export function ManagerView({
       (sum: number, yl: any) => sum + (Number(activeTargetYLMap[yl.area]?.target) || 0),
       0
     );
-    const targetTimTrunc = Math.trunc(sumTarget);
+    // Jika target per varian per YL sudah diisi, jumlahkan per varian (desimal dibuang tanpa dibulatkan).
+    const sumVar: Record<string, number> = {};
+    TARGET_VARIANTS.forEach((v) => {
+      sumVar[v] = activeYls.reduce((sum: number, yl: any) => sum + (Number(activeTargetYLMap[yl.area]?.[`target_${v}`]) || 0), 0);
+    });
+    const hasVariantTarget = TARGET_VARIANTS.some((v) => sumVar[v] > 0);
+    const targetTimTrunc = hasVariantTarget
+      ? TARGET_VARIANTS.reduce((t, v) => t + Math.trunc(sumVar[v]), 0)
+      : Math.trunc(sumTarget);
 
     handleUpdateTargetTKU((prev: any) => {
       const next = { ...prev };
       next.target = targetTimTrunc;
-      const other = (next.target_om || 0) + (next.target_os || 0) + (next.target_yt || 0);
-      next.target_yo = Math.max(0, targetTimTrunc - other);
+      if (hasVariantTarget) {
+        TARGET_VARIANTS.forEach((v) => { next[`target_${v}`] = Math.trunc(sumVar[v]); });
+      } else {
+        const other = (next.target_om || 0) + (next.target_os || 0) + (next.target_yt || 0);
+        next.target_yo = Math.max(0, targetTimTrunc - other);
+      }
       return next;
     });
 
@@ -3931,10 +3969,9 @@ export function ManagerView({
         {activeTab === "pengaturan" && !pengSub && <PengaturanHub onOpen={openPengaturanSub} />}
         {activeTab === "pengaturan" && pengSub === "tukar_botol" && <TukarBotolView />}
         {activeTab === "pengaturan" && pengSub === "konvensi" && (
-          <div className="bd-card p-6 text-center space-y-1">
-            <h2 className="bd-title">Konvensi</h2>
-            <p className="bd-sub">Segera hadir. Isinya menyusul.</p>
-          </div>
+          <React.Suspense fallback={<TabLoadingFallback />}>
+            <KonvensiView />
+          </React.Suspense>
         )}
 
         {(activeTab === "dashboard" || activeTab === "grafik") && (
@@ -4179,7 +4216,7 @@ export function ManagerView({
                             ) : (
                               <>
                                 {(["yo", "om", "os", "yt"] as const).map((k) => (
-                                  <td key={k} className={`bd-td ${data[k] ? "" : "bd-td-zero"}`}>{nf(data[k])}</td>
+                                  <td key={k} className={`bd-td bd-n-${k} ${data[k] ? "" : "bd-td-zero"}`}>{nf(data[k])}</td>
                                 ))}
                                 {bdDayTotalOn && <td className="bd-td">{nf(data.yo + data.om + data.os + data.yt)}</td>}
                               </>
@@ -4203,10 +4240,10 @@ export function ManagerView({
                           </>
                         );
                       })()}
-                      <td className="bd-td bd-g-sum">{nf(monthlyGridTotals.yo)}</td>
-                      <td className="bd-td bd-g-sum">{nf(monthlyGridTotals.om)}</td>
-                      <td className="bd-td bd-g-sum">{nf(monthlyGridTotals.os)}</td>
-                      <td className="bd-td bd-g-sum">{nf(monthlyGridTotals.yt)}</td>
+                      <td className="bd-td bd-g-sum bd-n-yo">{nf(monthlyGridTotals.yo)}</td>
+                      <td className="bd-td bd-g-sum bd-n-om">{nf(monthlyGridTotals.om)}</td>
+                      <td className="bd-td bd-g-sum bd-n-os">{nf(monthlyGridTotals.os)}</td>
+                      <td className="bd-td bd-g-sum bd-n-yt">{nf(monthlyGridTotals.yt)}</td>
                       <td className="bd-td bd-g-sumt">{nf(monthlyGridTotals.yo + monthlyGridTotals.om + monthlyGridTotals.os + monthlyGridTotals.yt)}</td>
 
                       {(() => {
@@ -4218,10 +4255,10 @@ export function ManagerView({
                         const rsum = ryo + rom + ros + ryt;
                         return (
                           <React.Fragment>
-                            <td className="bd-td bd-g-avg">{nf(ryo)}</td>
-                            <td className="bd-td bd-g-avg">{nf(rom)}</td>
-                            <td className="bd-td bd-g-avg">{nf(ros)}</td>
-                            <td className="bd-td bd-g-avg">{nf(ryt)}</td>
+                            <td className="bd-td bd-g-avg bd-n-yo">{nf(ryo)}</td>
+                            <td className="bd-td bd-g-avg bd-n-om">{nf(rom)}</td>
+                            <td className="bd-td bd-g-avg bd-n-os">{nf(ros)}</td>
+                            <td className="bd-td bd-g-avg bd-n-yt">{nf(ryt)}</td>
                             <td className="bd-td bd-td-avgt bd-g-avgt">{nf(rsum)}</td>
                           </React.Fragment>
                         );
@@ -4522,7 +4559,7 @@ export function ManagerView({
               <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[var(--line)] pb-3">
                 <div>
                   <h3 className="bd-title uppercase">Target & Realisasi per Yakult Lady</h3>
-                  <p className="bd-sub">Angka Target, Realisasi Bulan Lalu, dan Tahun Lalu mendukung format desimal 2 digit.</p>
+                  <p className="bd-sub">Target, Realisasi Bulan Lalu, dan Tahun Lalu diisi per varian (YO, OM, OS, YT); Total dihitung otomatis. Angka mendukung desimal 2 digit.</p>
                 </div>
                 <div className="flex flex-wrap items-center gap-2">
                   <button
@@ -4559,10 +4596,21 @@ export function ManagerView({
                 <table className="bd-table">
                   <thead>
                     <tr>
-                      <th className="bd-th-name">Yakult Lady</th>
-                      <th className="bd-grp py-2 px-2 text-center">Target Rata-Rata</th>
-                      <th className="bd-grp py-2 px-2 text-center">Realisasi Bulan Lalu</th>
-                      <th className="bd-grp py-2 px-2 text-center">Realisasi Tahun Lalu</th>
+                      <th rowSpan={2} className="bd-th-name">Yakult Lady</th>
+                      <th colSpan={5} className="bd-grp py-2 px-2 text-center">Target Rata-Rata</th>
+                      <th colSpan={5} className="bd-grp py-2 px-2 text-center">Realisasi Bulan Lalu</th>
+                      <th colSpan={5} className="bd-grp py-2 px-2 text-center">Realisasi Tahun Lalu</th>
+                    </tr>
+                    <tr>
+                      {TARGET_GROUPS.map((g) => (
+                        <React.Fragment key={g}>
+                          <th className="bd-grp bd-grp-sum py-1.5 px-2 text-center">Total</th>
+                          <th className="bd-v bd-v-yo py-1.5 px-2 text-center">YO</th>
+                          <th className="bd-v bd-v-om py-1.5 px-2 text-center">OM</th>
+                          <th className="bd-v bd-v-os py-1.5 px-2 text-center">OS</th>
+                          <th className="bd-v bd-v-yt py-1.5 px-2 text-center">YT</th>
+                        </React.Fragment>
+                      ))}
                     </tr>
                   </thead>
                   <tbody>
@@ -4584,24 +4632,18 @@ export function ManagerView({
                   <tfoot className="bd-tfoot font-mono tabular-nums">
                     <tr>
                       <td className="bd-td-name text-right font-bold">TOTAL</td>
-                      <td className="bd-td bd-num text-center text-xs sm:text-sm font-bold text-neutral-900 dark:text-white">
-                        {ylList
-                          .filter((y: any) => y.status !== "nonaktif")
-                          .reduce((sum: number, yl: any) => sum + (Number(activeTargetYLMap[yl.area]?.target) || 0), 0)
-                          .toLocaleString("id-ID", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
-                      </td>
-                      <td className="bd-td bd-num text-center text-xs sm:text-sm font-bold text-neutral-900 dark:text-white">
-                        {ylList
-                          .filter((y: any) => y.status !== "nonaktif")
-                          .reduce((sum: number, yl: any) => sum + (Number(activeTargetYLMap[yl.area]?.bln_lalu) || 0), 0)
-                          .toLocaleString("id-ID", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
-                      </td>
-                      <td className="bd-td bd-num text-center text-xs sm:text-sm font-bold text-neutral-900 dark:text-white">
-                        {ylList
-                          .filter((y: any) => y.status !== "nonaktif")
-                          .reduce((sum: number, yl: any) => sum + (Number(activeTargetYLMap[yl.area]?.thn_lalu) || 0), 0)
-                          .toLocaleString("id-ID", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
-                      </td>
+                      {TARGET_GROUPS.map((g) => (
+                        <React.Fragment key={g}>
+                          {["", ...TARGET_VARIANTS.map((v) => `_${v}`)].map((sfx, k) => (
+                            <td key={k} className={`bd-td bd-num text-center text-xs sm:text-sm font-bold ${k === 0 ? "text-neutral-900 dark:text-white" : `bd-v-${TARGET_VARIANTS[k - 1]}`}`}>
+                              {ylList
+                                .filter((y: any) => y.status !== "nonaktif")
+                                .reduce((sum: number, yl: any) => sum + (Number(activeTargetYLMap[yl.area]?.[`${g}${sfx}`]) || 0), 0)
+                                .toLocaleString("id-ID", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+                            </td>
+                          ))}
+                        </React.Fragment>
+                      ))}
                     </tr>
                   </tfoot>
                 </table>

@@ -140,7 +140,7 @@ export function useTbQueueSync() {
     };
     (window as any).__tbPing = pull;
     pull();
-    const iv = setInterval(pull, 8000);
+    const iv = setInterval(() => { if (!document.hidden) pull(); }, 8000);
     const vis = () => { if (!document.hidden) pull(); };
     document.addEventListener("visibilitychange", vis);
     return () => {

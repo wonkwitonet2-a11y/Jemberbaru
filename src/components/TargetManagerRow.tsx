@@ -1,13 +1,34 @@
 import React from "react";
 import { cleanYlName } from "../types";
 
+// Target / Bulan Lalu / Tahun Lalu per YL, sekarang PER VARIAN (YO/OM/OS/YT).
+// Data lama (hanya total: target, bln_lalu, thn_lalu) tetap terbaca. Bila varian sudah diisi,
+// total = jumlah varian (otomatis), sehingga semua layar lain yang memakai total tidak berubah.
+export const TARGET_GROUPS = ["target", "bln_lalu", "thn_lalu"] as const;
+export const TARGET_VARIANTS = ["yo", "om", "os", "yt"] as const;
+export type TargetEntry = {
+  target: number;
+  bln_lalu: number;
+  thn_lalu: number;
+  [key: string]: number;
+};
+
+export const targetFieldKey = (groupIdx: number, variantIdx: number) =>
+  `${TARGET_GROUPS[groupIdx]}_${TARGET_VARIANTS[variantIdx]}`;
+
+// Kolom grid 0..11 -> (grup, varian)
+export const targetColToField = (c: number) => ({
+  group: TARGET_GROUPS[Math.floor(c / 4)] ?? "target",
+  key: targetFieldKey(Math.floor(c / 4), c % 4),
+});
+
+export const round2 = (n: number) => Math.round((Number(n) || 0) * 100) / 100;
+
 interface TargetManagerRowProps {
   yl: any;
   idx: number;
-  targetYLMap: Record<string, { target: number; bln_lalu: number; thn_lalu: number }>;
-  setTargetYLMap: React.Dispatch<
-    React.SetStateAction<Record<string, { target: number; bln_lalu: number; thn_lalu: number }>>
-  >;
+  targetYLMap: Record<string, TargetEntry>;
+  setTargetYLMap: React.Dispatch<React.SetStateAction<Record<string, TargetEntry>>>;
   getTargetCellProps: (r: number, c: number) => { className?: string; [key: string]: any };
   renderTargetSelectionHandle?: (r: number, c: number) => React.ReactNode;
   selectTargetRow: (idx: number) => void;
@@ -15,8 +36,14 @@ interface TargetManagerRowProps {
   handleTargetGridPaste?: any;
 }
 
-// One row of the "Target Manager" table (Target / Bulan Lalu / Tahun Lalu per
-// YL). Memoized so it only re-renders when its own data actually changes.
+const formatVal = (v: any) => {
+  if (v === undefined || v === null || v === "") return "0";
+  const num = Number(v);
+  if (isNaN(num)) return "0";
+  return num.toLocaleString("id-ID", { minimumFractionDigits: 0, maximumFractionDigits: 2 });
+};
+
+// Satu baris tabel Target per YL. Memoized supaya hanya render ulang bila datanya berubah.
 function TargetManagerRowInner({
   yl,
   idx,
@@ -25,50 +52,35 @@ function TargetManagerRowInner({
   renderTargetSelectionHandle,
   selectTargetRow,
 }: TargetManagerRowProps) {
-  const ylTgt = targetYLMap[yl.area] ?? { target: 0, bln_lalu: 0, thn_lalu: 0 };
-
-  const cellProps0 = getTargetCellProps(idx, 0);
-  const cellProps1 = getTargetCellProps(idx, 1);
-  const cellProps2 = getTargetCellProps(idx, 2);
-
-  const formatVal = (v: any) => {
-    if (v === undefined || v === null || v === "") return "0";
-    const num = Number(v);
-    if (isNaN(num)) return "0";
-    return num.toLocaleString("id-ID", { minimumFractionDigits: 0, maximumFractionDigits: 2 });
-  };
+  const ylTgt: TargetEntry = targetYLMap[yl.area] ?? { target: 0, bln_lalu: 0, thn_lalu: 0 };
 
   return (
     <tr className="bd-row hover:bg-[var(--bg-hover)] transition-colors">
-      <td
-        data-r={idx}
-        className="bd-td-name"
-        onClick={() => selectTargetRow(idx)}
-      >
+      <td data-r={idx} className="bd-td-name" onClick={() => selectTargetRow(idx)}>
         <span className="bd-td-code">{yl.area}</span>
         <span>{cleanYlName(yl.nama)}</span>
       </td>
-      <td
-        {...cellProps0}
-        className={`bd-td bd-num select-none relative ${cellProps0.className || ""}`}
-      >
-        <span className="block truncate font-bold text-neutral-900 dark:text-white">{formatVal(ylTgt.target)}</span>
-        {renderTargetSelectionHandle && renderTargetSelectionHandle(idx, 0)}
-      </td>
-      <td
-        {...cellProps1}
-        className={`bd-td bd-num select-none relative ${cellProps1.className || ""}`}
-      >
-        <span className="block truncate font-bold text-neutral-900 dark:text-white">{formatVal(ylTgt.bln_lalu)}</span>
-        {renderTargetSelectionHandle && renderTargetSelectionHandle(idx, 1)}
-      </td>
-      <td
-        {...cellProps2}
-        className={`bd-td bd-num select-none relative ${cellProps2.className || ""}`}
-      >
-        <span className="block truncate font-bold text-neutral-900 dark:text-white">{formatVal(ylTgt.thn_lalu)}</span>
-        {renderTargetSelectionHandle && renderTargetSelectionHandle(idx, 2)}
-      </td>
+      {TARGET_GROUPS.map((g, gi) => (
+        <React.Fragment key={g}>
+          <td className="bd-td bd-num font-bold bg-[var(--bg-hover)] text-neutral-900 dark:text-white">
+            <span className="block truncate">{formatVal(ylTgt[g])}</span>
+          </td>
+          {TARGET_VARIANTS.map((v, vi) => {
+            const c = gi * 4 + vi;
+            const cellProps = getTargetCellProps(idx, c);
+            return (
+              <td
+                key={v}
+                {...cellProps}
+                className={`bd-td bd-num select-none relative bd-v-${v} ${cellProps.className || ""}`}
+              >
+                <span className="block truncate font-bold">{formatVal(ylTgt[`${g}_${v}`])}</span>
+                {renderTargetSelectionHandle && renderTargetSelectionHandle(idx, c)}
+              </td>
+            );
+          })}
+        </React.Fragment>
+      ))}
     </tr>
   );
 }

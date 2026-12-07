@@ -11,6 +11,7 @@ export interface MonthRealizationData {
   found: boolean;
   source: string;
   perYL: Record<string, number>; // Area -> realisasi rata-rata (desimal 2 digit)
+  perYLProduk?: Record<string, { yo: number; om: number; os: number; yt: number }>; // Area -> rata-rata per varian (jika arsip menyimpannya)
   totalTim: number; // Total Tim: diambil dari total 10 YL dibuang desimalnya tanpa pembulatan (Math.trunc)
   totalYLSpe: number; // Total murni 10 YL dengan 2 digit desimal (misal 3550.90)
   produk: {
@@ -48,6 +49,7 @@ export async function getMonthRealizationFromArchive(
   const monthLabel = `${INDO_MONTHS[monthIdx] || "Bulan"} ${year}`;
 
   const perYL: Record<string, number> = {};
+  const perYLProduk: Record<string, { yo: number; om: number; os: number; yt: number }> = {};
   let found = false;
   let source = "Tidak Ditemukan";
   let produk = { yo: 0, om: 0, os: 0, yt: 0 };
@@ -75,6 +77,8 @@ export async function getMonthRealizationFromArchive(
         if (r.area) {
           const val = parseFloat(String(r.totalRata2).replace(",", ".")) || 0;
           perYL[r.area] = Number(val.toFixed(2));
+          const pv = (x: any) => Number((parseFloat(String(x ?? "").replace(",", ".")) || 0).toFixed(2));
+          perYLProduk[r.area] = { yo: pv(r.yo), om: pv(r.om), os: pv(r.os), yt: pv(r.yt) };
           yoSum += parseFloat(r.yo) || 0;
           omSum += parseFloat(r.om) || 0;
           osSum += parseFloat(r.os) || 0;
@@ -271,6 +275,7 @@ export async function getMonthRealizationFromArchive(
     found,
     source,
     perYL,
+    perYLProduk,
     totalTim,
     totalYLSpe,
     produk,

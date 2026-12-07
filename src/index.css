@@ -176,6 +176,11 @@ body {
 @media (prefers-reduced-motion: reduce) {
   * { animation-duration: 0.01ms !important; transition-duration: 0.01ms !important; }
 }
+/* HP (layar kecil): buang blur latar dan animasi pantul yang berat di HP entri; isi tetap terbaca */
+@media (max-width: 640px) {
+  [class*="backdrop-blur"] { -webkit-backdrop-filter: none !important; backdrop-filter: none !important; }
+  .animate-bounce { animation: none !important; }
+}
 
 /* ==========================================================================
    KELAS KOMPONEN .joc-* (kini memakai variabel token; belum dipakai komponen,
@@ -373,6 +378,7 @@ html.dark .recharts-default-tooltip {
 .slide-theme-light .text-white {
   color: #0f172a !important;
 }
+.slide-theme-light .text-slate-50,
 .slide-theme-light .text-slate-100 {
   color: #0f172a !important;
 }
@@ -386,34 +392,63 @@ html.dark .recharts-default-tooltip {
   color: #475569 !important;
 }
 .slide-theme-light .text-slate-500 {
-  color: #64748b !important;
+  color: #475569 !important;
+}
+.slide-theme-light .text-slate-600,
+.slide-theme-light .text-slate-700,
+.slide-theme-light .text-slate-800,
+.slide-theme-light .text-slate-900 {
+  color: #0f172a !important;
 }
 
 /* 2. Warna Aksen Tulisan (Dibuat Lebih Pekat agar Terbaca Jelas di Background Terang) */
+.slide-theme-light .text-orange-200,
 .slide-theme-light .text-orange-300,
 .slide-theme-light .text-orange-400 {
   color: #c2410c !important;
 }
+.slide-theme-light .text-amber-100,
 .slide-theme-light .text-amber-200,
 .slide-theme-light .text-amber-300,
 .slide-theme-light .text-amber-400 {
   color: #b45309 !important;
 }
-.slide-theme-light .text-emerald-400,
-.slide-theme-light .text-emerald-300 {
+.slide-theme-light .text-emerald-200,
+.slide-theme-light .text-emerald-300,
+.slide-theme-light .text-emerald-400 {
   color: #047857 !important;
 }
+.slide-theme-light .text-teal-200,
+.slide-theme-light .text-teal-300,
+.slide-theme-light .text-teal-400 {
+  color: #0f766e !important;
+}
+.slide-theme-light .text-red-200,
+.slide-theme-light .text-red-300,
 .slide-theme-light .text-red-400,
+.slide-theme-light .text-rose-200,
+.slide-theme-light .text-rose-300,
 .slide-theme-light .text-rose-400 {
   color: #b91c1c !important;
 }
+.slide-theme-light .text-sky-200,
+.slide-theme-light .text-sky-300,
 .slide-theme-light .text-sky-400,
-.slide-theme-light .text-blue-400 {
+.slide-theme-light .text-blue-300,
+.slide-theme-light .text-blue-400,
+.slide-theme-light .text-indigo-300,
+.slide-theme-light .text-indigo-400 {
   color: #0369a1 !important;
 }
+.slide-theme-light .text-purple-300,
 .slide-theme-light .text-purple-400,
+.slide-theme-light .text-violet-300,
 .slide-theme-light .text-violet-400 {
   color: #6b21a8 !important;
+}
+.slide-theme-light .text-pink-300,
+.slide-theme-light .text-pink-400 {
+  color: #be185d !important;
 }
 
 /* 3. Kartu & Kotak: Diubah Menjadi Kartu Terang Bersih dengan Border Lembut */
@@ -423,6 +458,20 @@ html.dark .recharts-default-tooltip {
   background-color: rgba(255, 255, 255, 0.92) !important;
   border-color: rgba(203, 213, 225, 0.85) !important;
   box-shadow: 0 4px 12px rgba(15, 23, 42, 0.05), 0 1px 3px rgba(15, 23, 42, 0.03) !important;
+}
+.slide-theme-light [class*="bg-red-950"],
+.slide-theme-light [class*="bg-rose-950"] {
+  background-color: #fef2f2 !important;
+  border-color: #fecaca !important;
+}
+.slide-theme-light [class*="bg-amber-950"],
+.slide-theme-light [class*="bg-orange-950"] {
+  background-color: #fffbeb !important;
+  border-color: #fde68a !important;
+}
+.slide-theme-light [class*="bg-emerald-950"] {
+  background-color: #ecfdf5 !important;
+  border-color: #a7f3d0 !important;
 }
 
 /* 4. Garis & Border */
@@ -491,13 +540,19 @@ html.dark .recharts-default-tooltip {
   border-color: #cbd5e1 !important;
   color: #0f172a !important;
 }
+.slide-theme-light input.bg-transparent {
+  background-color: transparent !important;
+  border-color: transparent !important;
+}
 .slide-theme-light input::placeholder,
 .slide-theme-light textarea::placeholder {
-  color: #94a3b8 !important;
+  color: #64748b !important;
 }
 
 /* 8. Tombol Solid & Elemen yang Tetap Harus Putih */
 .slide-theme-light button[class*="bg-orange-"],
+.slide-theme-light button[class*="bg-brand-"],
+.slide-theme-light button[class*="bg-rose-"],
 .slide-theme-light button[class*="bg-emerald-"],
 .slide-theme-light button[class*="bg-red-"],
 .slide-theme-light button[class*="bg-blue-"],
@@ -511,8 +566,11 @@ html.dark .recharts-default-tooltip {
 }
 
 /* 9. Recharts SVG Elements di Slide */
-.slide-theme-light .recharts-cartesian-axis-tick text {
-  fill: #334155 !important;
+.slide-theme-light .recharts-cartesian-axis-tick text,
+.slide-theme-light .recharts-label text,
+.slide-theme-light text.recharts-label,
+.slide-theme-light .recharts-label-list text {
+  fill: #0f172a !important;
 }
 .slide-theme-light .recharts-legend-item-text {
   color: #0f172a !important;
@@ -552,6 +610,37 @@ html.dark .text-gray-800,
 html.dark .text-black {
   color: #ffffff !important;
 }
+
+/* Proteksi silang tema Slide Presentasi vs Mode Aplikasi (Gelap/Terang):
+   1) Saat aplikasi mode gelap (html.dark) tapi slide memilih tema terang (.slide-theme-light),
+      teks gelap di dalam slide tidak boleh berubah jadi putih.
+   2) Saat aplikasi mode terang tapi slide memilih tema gelap (.slide-theme-dark),
+      warna indikator BB (bbColorClass) tetap cerah & terbaca di background gelap. */
+html.dark .slide-theme-light,
+html.dark .slide-theme-light .text-neutral-900,
+html.dark .slide-theme-light .text-neutral-800,
+html.dark .slide-theme-light .text-slate-950,
+html.dark .slide-theme-light .text-slate-900,
+html.dark .slide-theme-light .text-slate-800,
+html.dark .slide-theme-light .text-gray-900,
+html.dark .slide-theme-light .text-gray-800,
+html.dark .slide-theme-light .text-black {
+  color: #0f172a !important;
+}
+html.dark .slide-theme-light .keep-white,
+html.dark .slide-theme-light .keep-white * {
+  color: #ffffff !important;
+}
+.slide-theme-dark .text-yellow-600 {
+  color: #fde047 !important;
+}
+.slide-theme-dark .text-\[\#e60000\] {
+  color: #ff4d4d !important;
+}
+.slide-theme-dark .text-green-600 {
+  color: #4ade80 !important;
+}
+
 
 /* ==========================================================================
    BREAKDOWN & REALISASI (Admin) — sistem gaya tunggal untuk terang & gelap.
@@ -687,6 +776,11 @@ html.dark { --variant-yo: #f87171; --variant-om: #fbbf24; --variant-os: #f472b6;
 .bd-table td.bd-g-avgt { background: var(--warn-soft); color: var(--warn-text); font-weight: 800; }
 .bd-table td.bd-g-cmp  { background: color-mix(in srgb, var(--accent-soft) 55%, var(--bg-card)); color: var(--accent-soft-text); font-weight: 600; }
 .bd-table td.bd-g-sum.bd-td-zero, .bd-table td.bd-g-avg.bd-td-zero, .bd-table td.bd-g-cmp.bd-td-zero { color: var(--ink-faint); }
+/* Warna ANGKA per varian: YO merah, OM kuning, OS pink, YT biru (sama dengan header kolomnya) */
+.bd-table td.bd-n-yo:not(.bd-td-zero) { color: var(--variant-yo); font-weight: 700; }
+.bd-table td.bd-n-om:not(.bd-td-zero) { color: var(--variant-om); font-weight: 700; }
+.bd-table td.bd-n-os:not(.bd-td-zero) { color: var(--variant-os); font-weight: 700; }
+.bd-table td.bd-n-yt:not(.bd-td-zero) { color: var(--variant-yt); font-weight: 700; }
 .bd-tfoot-all .bd-td { background: var(--bg-hover) !important; color: var(--ink); font-weight: 700; }
 .bd-tfoot-all .bd-td-name { background: var(--bg-hover) !important; }
 
@@ -1336,3 +1430,14 @@ html.dark .bk-light-surface input[type="date"] {
 html.dark .bk-light-surface table td,
 html.dark .bk-light-surface table th { border-color: #e2e8f0; }
 html.dark .bk-light-surface ::placeholder { color: #94a3b8; opacity: 1; }
+
+/* Tahap 5: warna angka per varian di Realisasi/LHPP admin sama dengan Breakdown (YO merah, OM kuning, OS pink, YT biru) */
+.lhpp-var :is(td,th)[data-c="0"],.lhpp-var :is(td,th)[data-c="4"],.lhpp-var :is(td,th)[data-c="8"],.lhpp-var :is(td,th)[data-c="13"],.lhpp-var :is(td,th)[data-c="17"] { color: var(--variant-yo) !important; }
+.lhpp-var :is(td,th)[data-c="1"],.lhpp-var :is(td,th)[data-c="5"],.lhpp-var :is(td,th)[data-c="9"],.lhpp-var :is(td,th)[data-c="14"],.lhpp-var :is(td,th)[data-c="18"] { color: var(--variant-om) !important; }
+.lhpp-var :is(td,th)[data-c="2"],.lhpp-var :is(td,th)[data-c="6"],.lhpp-var :is(td,th)[data-c="10"],.lhpp-var :is(td,th)[data-c="15"],.lhpp-var :is(td,th)[data-c="19"] { color: var(--variant-os) !important; }
+.lhpp-var :is(td,th)[data-c="3"],.lhpp-var :is(td,th)[data-c="7"],.lhpp-var :is(td,th)[data-c="11"],.lhpp-var :is(td,th)[data-c="16"],.lhpp-var :is(td,th)[data-c="20"] { color: var(--variant-yt) !important; }
+.lhpp-ylm td[data-c="0"]:not([class*="text-rose-6"]) { color: var(--variant-yo) !important; }
+.lhpp-ylm td[data-c="1"]:not([class*="text-rose-6"]) { color: var(--variant-om) !important; }
+.lhpp-ylm td[data-c="2"]:not([class*="text-rose-6"]) { color: var(--variant-os) !important; }
+.lhpp-ylm td[data-c="3"]:not([class*="text-rose-6"]) { color: var(--variant-yt) !important; }
+.lhpp-var td[data-c]:is([data-c="0"],[data-c="1"],[data-c="2"],[data-c="3"],[data-c="4"],[data-c="5"],[data-c="6"],[data-c="7"],[data-c="8"],[data-c="9"],[data-c="10"],[data-c="11"],[data-c="13"],[data-c="14"],[data-c="15"],[data-c="16"],[data-c="17"],[data-c="18"],[data-c="19"],[data-c="20"]) { font-weight: 700; }

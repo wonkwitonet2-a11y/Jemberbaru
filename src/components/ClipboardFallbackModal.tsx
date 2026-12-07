@@ -72,7 +72,17 @@ export function ClipboardFallbackModal({
           ref={textareaRef}
           value={text}
           readOnly={mode === "copy"}
+          data-no-grid-paste="1"
           onChange={(e) => setText(e.target.value)}
+          onPaste={(e) => {
+            // Tempel langsung dipakai: tidak perlu menekan "Gunakan Data" lagi.
+            if (mode !== "paste") return;
+            const t = e.clipboardData?.getData("text/plain");
+            if (t && t.trim().length > 0) {
+              e.preventDefault();
+              onConfirmPaste(t);
+            }
+          }}
           placeholder={mode === "paste" ? "Tempel data di sini..." : undefined}
           className="w-full h-40 border border-slate-300 dark:border-neutral-700 bg-white dark:bg-neutral-800 text-neutral-900 dark:text-neutral-100 rounded-lg p-2 text-xs font-mono"
         />

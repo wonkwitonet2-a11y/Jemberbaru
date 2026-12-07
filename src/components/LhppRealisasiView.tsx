@@ -1176,7 +1176,7 @@ function LhppRealisasiViewInner({
             />
           )}
           <div data-grid-container="true" className="overflow-x-auto rounded-lg sm:rounded-xl border border-neutral-200 dark:border-neutral-800 shadow-2xs">
-            <table className="w-full text-center text-[11px] font-mono border-collapse select-none whitespace-nowrap">
+            <table className="lhpp-ylm w-full text-center text-[11px] font-mono border-collapse select-none whitespace-nowrap">
               <thead>
                 <tr className="bg-neutral-100 dark:bg-neutral-800 text-neutral-800 dark:text-neutral-200 font-bold text-[10px] uppercase border-b border-neutral-200 dark:border-neutral-800">
                   <th className="py-1 px-2 border-r border-neutral-200 dark:border-neutral-800 bg-neutral-100 dark:bg-neutral-800 text-neutral-700 dark:text-neutral-300 text-left">TGL</th>
@@ -1278,7 +1278,7 @@ function LhppRealisasiViewInner({
           />
         )}
         <div className="overflow-x-auto max-h-[680px]">
-          <table className="w-max min-w-full text-left text-[11px] sm:text-[12px] font-mono border-collapse select-none whitespace-nowrap">
+          <table className="lhpp-var w-max min-w-full text-left text-[11px] sm:text-[12px] font-mono border-collapse select-none whitespace-nowrap">
             {/* Header Level 1 */}
             <thead className="sticky top-0 bg-neutral-50 dark:bg-neutral-800 text-neutral-700 dark:text-neutral-300 z-30 shadow-sm">
               <tr className="bg-neutral-50 dark:bg-neutral-800 text-neutral-800 dark:text-neutral-200 font-bold uppercase text-[11px] sm:text-[12px] divide-x divide-neutral-200 dark:divide-neutral-800">

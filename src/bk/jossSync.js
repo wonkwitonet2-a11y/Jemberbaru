@@ -20,6 +20,8 @@ export const JDEF = {
   jadwalRev: 0,
   pkV: 0,
   motV: 0,
+  kontesV: 0,
+  konvensiV: 0,
   lastHash: "",
   lastSync: 0,
   lastErr: "",
@@ -87,6 +89,13 @@ export const applyPk = (n, pk) => {
 export const applyKontes = (n, k) => {
   if (!isObj(k) || typeof k.v !== "number") return false;
   n.kontes = k;
+  return true;
+};
+
+/** Data konvensi milik YL ini dari Joss. Disimpan di HP, tidak dikirim balik ke Joss. */
+export const applyKonvensi = (n, k) => {
+  if (!isObj(k) || typeof k.v !== "number") return false;
+  n.konvensi = k;
   return true;
 };
 
@@ -255,6 +264,7 @@ export const syncState = (S) => {
   delete n.pk;
   delete n.mot;
   delete n.kontes;
+  delete n.konvensi;
   return n;
 };
 
@@ -434,6 +444,7 @@ export function createJossSync({ getJ, patchJ, getS, updS, replaceS, rekapRows, 
         applyPk(nextState, b.pk);
         applyMot(nextState, b.mot);
         applyKontes(nextState, b.kontes);
+        applyKonvensi(nextState, b.konvensi);
         replaceS(nextState);
         const h = hashStr(JSON.stringify(syncState(nextState)));
         patchJ({
@@ -446,6 +457,7 @@ export function createJossSync({ getJ, patchJ, getS, updS, replaceS, rekapRows, 
           pkV: isObj(b.pk) ? Number(b.pk.v) || 0 : c.pkV,
           motV: isObj(b.mot) ? Number(b.mot.v) || 0 : c.motV,
           kontesV: isObj(b.kontes) ? Number(b.kontes.v) || 0 : c.kontesV,
+          konvensiV: isObj(b.konvensi) ? Number(b.konvensi.v) || 0 : c.konvensiV,
           lastHash: h,
           lastSync: Date.now(),
           lastErr: "",
@@ -459,6 +471,7 @@ export function createJossSync({ getJ, patchJ, getS, updS, replaceS, rekapRows, 
           applyPk(n, b.pk);
           applyMot(n, b.mot);
           applyKontes(n, b.kontes);
+          applyKonvensi(n, b.konvensi);
         });
         patchJ({
           rev: Number(b.rev) || 0,
@@ -470,6 +483,7 @@ export function createJossSync({ getJ, patchJ, getS, updS, replaceS, rekapRows, 
           pkV: isObj(b.pk) ? Number(b.pk.v) || 0 : c.pkV,
           motV: isObj(b.mot) ? Number(b.mot.v) || 0 : c.motV,
           kontesV: isObj(b.kontes) ? Number(b.kontes.v) || 0 : c.kontesV,
+          konvensiV: isObj(b.konvensi) ? Number(b.konvensi.v) || 0 : c.konvensiV,
           lastSync: Date.now(),
           lastErr: "",
         });
@@ -487,7 +501,7 @@ export function createJossSync({ getJ, patchJ, getS, updS, replaceS, rekapRows, 
     const c = getJ();
     const curS = getS();
     const hasJossSg = !!(curS && curS.seragam && curS.seragam.src === "joss");
-    const r = await jossCall(c, "pull", { since_op: c.appliedOp, seragam_v: hasJossSg ? c.seragamV : 0, pk_v: curS && curS.pk ? c.pkV || 0 : 0, mot_v: curS && curS.mot ? c.motV || 0 : 0, kontes_v: curS && curS.kontes ? c.kontesV || 0 : 0, master_rev: curS && curS.master && curS.master.data ? c.masterRev || 0 : 0 });
+    const r = await jossCall(c, "pull", { since_op: c.appliedOp, seragam_v: hasJossSg ? c.seragamV : 0, pk_v: curS && curS.pk ? c.pkV || 0 : 0, mot_v: curS && curS.mot ? c.motV || 0 : 0, kontes_v: curS && curS.kontes ? c.kontesV || 0 : 0, konvensi_v: curS && curS.konvensi ? c.konvensiV || 0 : 0, master_rev: curS && curS.master && curS.master.data ? c.masterRev || 0 : 0 });
     if (r.status !== 200 || !r.body.ok) throw jerr(r);
     const b = r.body;
     const ops = Array.isArray(b.ops) ? b.ops : [];
@@ -496,9 +510,10 @@ export function createJossSync({ getJ, patchJ, getS, updS, replaceS, rekapRows, 
     const newPk = !!(b.pk && Array.isArray(b.pk.items));
     const newMot = !!(b.mot && Array.isArray(b.mot.items));
     const newKontes = isObj(b.kontes) && typeof b.kontes.v === "number";
+    const newKonvensi = isObj(b.konvensi) && typeof b.konvensi.v === "number";
     handleSesi(b.sesi);
     handleJadwal(b.jadwal);
-    if (ops.length || newSeragam || newMaster || newPk || newMot || newKontes) {
+    if (ops.length || newSeragam || newMaster || newPk || newMot || newKontes || newKonvensi) {
       updS((n) => {
         if (ops.length) n.koreksiLog = [...(n.koreksiLog || []), ...applyOps(n, ops)].slice(-200);
         if (newSeragam) n.seragam = { v: b.seragam.v, items: b.seragam.items, src: "joss" };
@@ -506,6 +521,7 @@ export function createJossSync({ getJ, patchJ, getS, updS, replaceS, rekapRows, 
         if (newPk) applyPk(n, b.pk);
         if (newMot) applyMot(n, b.mot);
         if (newKontes) applyKontes(n, b.kontes);
+        if (newKonvensi) applyKonvensi(n, b.konvensi);
       });
     }
     patchJ({
@@ -515,9 +531,10 @@ export function createJossSync({ getJ, patchJ, getS, updS, replaceS, rekapRows, 
       pkV: newPk ? Number(b.pk.v) || 0 : c.pkV,
       motV: newMot ? Number(b.mot.v) || 0 : c.motV,
       kontesV: newKontes ? Number(b.kontes.v) || 0 : c.kontesV,
+      konvensiV: newKonvensi ? Number(b.konvensi.v) || 0 : c.konvensiV,
       srvRev: Number(b.rev) || 0,
     });
-    return { changed: ops.length > 0 || newSeragam || newMaster || newPk || newMot || newKontes, more: !!b.more_ops };
+    return { changed: ops.length > 0 || newSeragam || newMaster || newPk || newMot || newKontes || newKonvensi, more: !!b.more_ops };
   }
 
   /** Terapkan jadwal kunjungan dari Joss bila berbeda dengan data BK, lalu ingat revisinya. */

@@ -27,20 +27,21 @@ import { safeFetchJson, parseJsonResponse } from "../lib/safeFetch";
 import { getFallbackEvaluasiData } from "../lib/fallbackData";
 const BkTeamEvalSection = React.lazy(() => import("./BkTeamEvalSection"));
 import { loadFromSupabase, getSupabaseDebugInfo } from "../lib/supabaseClient";
+import { FitToWidth } from "./FitToWidth";
 
 // Nama depan YL: "Ria Resti W" -> "Ria"
 const firstName = (full: string): string => (full || "").trim().split(/\s+/)[0] || "";
 
 // Kolom Area & Nama YL tetap di kiri saat tabel digulir ke samping (100% solid & tidak transparan).
-const STICKY_NAMA_CLS = "sticky left-[48px] eval-sticky-col-1 min-w-[88px] max-w-[115px] shadow-[1px_0_0_0_rgba(0,0,0,0.1)] dark:shadow-[1px_0_0_0_rgba(255,255,255,0.1)]";
+const STICKY_NAMA_CLS = "sticky left-[44px] eval-sticky-col-1 min-w-[74px] max-w-[100px] shadow-[1px_0_0_0_rgba(0,0,0,0.1)] dark:shadow-[1px_0_0_0_rgba(255,255,255,0.1)]";
 const stickyCellCls = (cIdx: number, role: string, isHighlighted: boolean = false): string => {
   if (role === "yl") {
     if (cIdx === 0) return `sticky left-0 eval-sticky-col-0 w-[42px] min-w-[42px] max-w-[42px] border-r border-neutral-200 dark:border-neutral-800 ${isHighlighted ? "!bg-amber-100 dark:!bg-amber-950/80" : ""}`;
     if (cIdx === 1) return `sticky left-[42px] eval-sticky-col-1 min-w-[65px] max-w-[80px] border-r border-neutral-300 dark:border-neutral-700 shadow-[1px_0_0_0_rgba(0,0,0,0.08)] dark:shadow-[1px_0_0_0_rgba(255,255,255,0.08)] ${isHighlighted ? "!bg-amber-100 dark:!bg-amber-950/80" : ""}`;
     return "";
   }
-  if (cIdx === 0) return `sticky left-0 eval-sticky-col-0 w-[48px] min-w-[48px] max-w-[48px] border-r border-neutral-200 dark:border-neutral-800 ${isHighlighted ? "!bg-amber-100 dark:!bg-amber-950/80" : ""}`;
-  if (cIdx === 1) return `sticky left-[48px] eval-sticky-col-1 min-w-[88px] max-w-[115px] border-r border-neutral-300 dark:border-neutral-700 shadow-[1px_0_0_0_rgba(0,0,0,0.08)] dark:shadow-[1px_0_0_0_rgba(255,255,255,0.08)] ${isHighlighted ? "!bg-amber-100 dark:!bg-amber-950/80" : ""}`;
+  if (cIdx === 0) return `sticky left-0 eval-sticky-col-0 w-[44px] min-w-[44px] max-w-[44px] border-r border-neutral-200 dark:border-neutral-800 ${isHighlighted ? "!bg-amber-100 dark:!bg-amber-950/80" : ""}`;
+  if (cIdx === 1) return `sticky left-[44px] eval-sticky-col-1 min-w-[74px] max-w-[100px] border-r border-neutral-300 dark:border-neutral-700 shadow-[1px_0_0_0_rgba(0,0,0,0.08)] dark:shadow-[1px_0_0_0_rgba(255,255,255,0.08)] ${isHighlighted ? "!bg-amber-100 dark:!bg-amber-950/80" : ""}`;
   return "";
 };
 
@@ -49,7 +50,7 @@ const stickyCellCls = (cIdx: number, role: string, isHighlighted: boolean = fals
  * baris saat penuh. Urutan nama diatur ulang (first-fit decreasing) berdasarkan lebar
  * teks yang diukur, supaya jumlah baris di card sesedikit mungkin.
  */
-const PackedNames: React.FC<{ names: string[] }> = ({ names }) => {
+const PackedNames: React.FC<{ names: string[]; className?: string }> = ({ names, className = "text-sm" }) => {
   const ref = React.useRef<HTMLDivElement>(null);
   const [width, setWidth] = useState(0);
 
@@ -58,11 +59,22 @@ const PackedNames: React.FC<{ names: string[] }> = ({ names }) => {
   useEffect(() => {
     const el = ref.current;
     if (!el) return;
-    setWidth(el.clientWidth);
+    const update = () => {
+      const w = el.clientWidth;
+      setWidth((prev) => (prev === w ? prev : w));
+    };
+    update();
     if (typeof ResizeObserver === "undefined") return;
-    const ro = new ResizeObserver(() => setWidth(el.clientWidth));
+    let raf = 0;
+    const ro = new ResizeObserver(() => {
+      cancelAnimationFrame(raf);
+      raf = requestAnimationFrame(update);
+    });
     ro.observe(el);
-    return () => ro.disconnect();
+    return () => {
+      cancelAnimationFrame(raf);
+      ro.disconnect();
+    };
   }, []);
 
   const lines = useMemo(() => {
@@ -70,7 +82,7 @@ const PackedNames: React.FC<{ names: string[] }> = ({ names }) => {
     const ctx = document.createElement("canvas").getContext("2d");
     if (!ctx) return null;
     const fs = ref.current ? getComputedStyle(ref.current) : null;
-    ctx.font = fs ? `${fs.fontWeight} ${fs.fontSize} ${fs.fontFamily}` : "700 12px sans-serif";
+    ctx.font = fs ? `${fs.fontWeight} ${fs.fontSize} ${fs.fontFamily}` : "700 14px sans-serif";
     const gap = ctx.measureText(" ").width;
     // lebar tiap item termasuk koma di belakangnya
     const items = firsts.map((n) => ({ n, w: ctx.measureText(n + ",").width }));
@@ -86,13 +98,13 @@ const PackedNames: React.FC<{ names: string[] }> = ({ names }) => {
       }
     }
     return rows.map((r) => r.items.map((i) => i.n));
-  }, [width, firsts]);
+  }, [width, firsts, className]);
 
   // Koma di akhir tiap nama, kecuali nama paling terakhir
   const lastRow = lines ? lines.length - 1 : -1;
 
   return (
-    <div ref={ref} className="text-xs font-bold text-neutral-950 dark:text-white leading-tight">
+    <div ref={ref} className={`${className} font-bold text-neutral-950 dark:text-white leading-tight`}>
       {lines
         ? lines.map((row, i) => (
             <div key={i} className="whitespace-nowrap">
@@ -104,6 +116,120 @@ const PackedNames: React.FC<{ names: string[] }> = ({ names }) => {
   );
 };
 
+
+/**
+ * Panggung Slide Layar Penuh (Proyektor / Laptop / HP Portrait & Landscape):
+ * Seluruh isi slide (Tabel + Ringkasan Prestasi + Performa Terbaik & Turun) diskalakan
+ * seragam agar SELALU muat 100% utuh di layar tanpa terpotong kanan/bawah dan tanpa
+ * ada kartu yang saling menumpuk, sekaligus menjaga ukuran font tabel & ringkasan tetap sama.
+ */
+function FullscreenSlideStage({
+  isFullCols,
+  isYlRole,
+  children,
+}: {
+  isFullCols: boolean;
+  isYlRole: boolean;
+  children: (ctx: { isPortrait: boolean }) => React.ReactNode;
+}) {
+  const outerRef = React.useRef<HTMLDivElement>(null);
+  const stageRef = React.useRef<HTMLDivElement>(null);
+  const [boxSize, setBoxSize] = useState<{ w: number; h: number }>({
+    w: typeof window !== "undefined" ? window.innerWidth : 1280,
+    h: typeof window !== "undefined" ? window.innerHeight : 720,
+  });
+  const [stageHeight, setStageHeight] = useState<number>(620);
+
+  const isPortrait = boxSize.h > boxSize.w * 1.1;
+  const stageW = isPortrait
+    ? isFullCols
+      ? 1480
+      : 820
+    : isYlRole
+    ? 1620
+    : isFullCols
+    ? 1960
+    : 1140;
+
+  React.useLayoutEffect(() => {
+    const outer = outerRef.current;
+    if (!outer) return;
+    const measureOuter = () => {
+      const w = outer.clientWidth || window.innerWidth;
+      const h = outer.clientHeight || window.innerHeight;
+      setBoxSize((prev) => (Math.abs(prev.w - w) < 2 && Math.abs(prev.h - h) < 2 ? prev : { w, h }));
+    };
+    measureOuter();
+    if (typeof ResizeObserver === "undefined") {
+      window.addEventListener("resize", measureOuter);
+      return () => window.removeEventListener("resize", measureOuter);
+    }
+    let raf = 0;
+    const ro = new ResizeObserver(() => {
+      cancelAnimationFrame(raf);
+      raf = requestAnimationFrame(measureOuter);
+    });
+    ro.observe(outer);
+    window.addEventListener("orientationchange", measureOuter);
+    return () => {
+      cancelAnimationFrame(raf);
+      ro.disconnect();
+      window.removeEventListener("orientationchange", measureOuter);
+    };
+  }, []);
+
+  React.useLayoutEffect(() => {
+    const stage = stageRef.current;
+    if (!stage) return;
+    const measureStage = () => {
+      const h = stage.scrollHeight || 600;
+      setStageHeight((prev) => (Math.abs(prev - h) < 2 ? prev : h));
+    };
+    measureStage();
+    if (typeof ResizeObserver === "undefined") return;
+    let raf = 0;
+    const ro = new ResizeObserver(() => {
+      cancelAnimationFrame(raf);
+      raf = requestAnimationFrame(measureStage);
+    });
+    ro.observe(stage);
+    return () => {
+      cancelAnimationFrame(raf);
+      ro.disconnect();
+    };
+  }, [stageW, isPortrait, isFullCols]);
+
+  const availW = Math.max(240, boxSize.w - 16);
+  const availH = Math.max(200, boxSize.h - 16);
+  const rawScale = Math.min(availW / stageW, availH / Math.max(200, stageHeight));
+  const scale = Math.max(0.2, Math.min(2.2, rawScale));
+
+  const scaledW = Math.floor(stageW * scale);
+  const scaledH = Math.floor(stageHeight * scale);
+
+  return (
+    <div
+      ref={outerRef}
+      style={{ height: "100dvh" }}
+      className="fixed inset-0 z-[9999] bg-neutral-950 text-neutral-100 overflow-hidden flex items-center justify-center p-2"
+    >
+      <div style={{ width: scaledW, height: scaledH, position: "relative", flexShrink: 0 }}>
+        <div
+          ref={stageRef}
+          style={{
+            width: stageW,
+            transform: `scale(${scale})`,
+            transformOrigin: "top left",
+            WebkitTextSizeAdjust: "100%",
+            textSizeAdjust: "100%",
+          }}
+        >
+          {children({ isPortrait })}
+        </div>
+      </div>
+    </div>
+  );
+}
 
 export interface EvaluasiViewProps {
   evaluasiData?: any;
@@ -131,6 +257,50 @@ export function EvaluasiView({
   const [localEval, setLocalEval] = useState<any>(evaluasiData || null);
   const [showFullEvalTable, setShowFullEvalTable] = useState<boolean>(false);
   const [isFullscreenEval, setIsFullscreenEval] = useState<boolean>(false);
+
+  const enterFullscreenEval = useCallback(() => {
+    setIsFullscreenEval(true);
+    try {
+      const el = document.documentElement;
+      if (el.requestFullscreen && !document.fullscreenElement) {
+        Promise.resolve(el.requestFullscreen())
+          .then(() => {
+            try {
+              const orient = screen.orientation as any;
+              if (orient && typeof orient.lock === "function") {
+                Promise.resolve(orient.lock("landscape")).catch(() => {});
+              }
+            } catch { /* abaikan jika browser tidak mendukung lock orientasi */ }
+          })
+          .catch(() => {});
+      }
+    } catch { /* abaikan di iframe bila diblokir */ }
+  }, []);
+
+  const exitFullscreenEval = useCallback(() => {
+    setIsFullscreenEval(false);
+    try {
+      const orient = screen.orientation as any;
+      if (orient && typeof orient.unlock === "function") {
+        orient.unlock();
+      }
+    } catch { /* abaikan */ }
+    try {
+      if (document.fullscreenElement && document.exitFullscreen) {
+        Promise.resolve(document.exitFullscreen()).catch(() => {});
+      }
+    } catch { /* abaikan */ }
+  }, []);
+
+  useEffect(() => {
+    if (!isFullscreenEval) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === "Escape") exitFullscreenEval();
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [isFullscreenEval, exitFullscreenEval]);
+
   const [isAiLoading, setIsAiLoading] = useState<boolean>(false);
   const [aiInsight, setAiInsight] = useState<string>("");
   const [testimoni, setTestimoni] = useState<{ label: string; text: string } | null>(null);
@@ -350,7 +520,10 @@ export function EvaluasiView({
         const response = await fetch("/api/gemini/evaluate", {
           method: "POST",
           headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ data: activeEvaluasiData })
+          body: JSON.stringify({
+            data: activeEvaluasiData,
+            month: globalMonth || (selectedDate ? selectedDate.substring(0, 7) : new Date().toISOString().substring(0, 7)),
+          })
         });
         const d = await parseJsonResponse(response);
         setAiInsight(d?.insight || "Tidak ada hasil analisis.");
@@ -1262,59 +1435,74 @@ export function EvaluasiView({
 
   const activeTotalRow = role === "yl" ? ylDailyEvaluation.totalRow : activeEvaluasiData?.totalRow;
 
-  return (
-    <div
-      className={
-        isFullscreenEval
-          ? "fixed inset-0 z-[9999] bg-neutral-950 text-neutral-100 overflow-y-auto p-1.5 lg:p-4 space-y-2"
-          : "space-y-3"
-      }
-    >
-      {/* Optional Top Navigation Bar if onBack is provided (e.g. in YL View) */}
-      {onBack && !isFullscreenEval && (
-        <div className="flex items-center justify-between bg-white dark:bg-neutral-900 p-2 sm:p-2.5 rounded-xl border border-neutral-200 dark:border-neutral-800 shadow-xs">
-          <button
-            onClick={onBack}
-            className="flex items-center gap-1.5 text-xs font-bold text-neutral-700 dark:text-neutral-200 hover:text-red-600 dark:hover:text-red-400 px-2 py-1 rounded-lg transition-colors cursor-pointer"
-          >
-            <ChevronLeft className="w-4 h-4" />
-            <span>Kembali ke Beranda</span>
-          </button>
-          <div className="flex items-center gap-2">
-            <span className="text-[10px] sm:text-xs font-bold text-neutral-500 dark:text-neutral-400 uppercase tracking-wider">
-              {globalMonth ? `Periode: ${globalMonth}` : "Evaluasi Harian Tim"}
-            </span>
-            <button
-              onClick={fetchEvaluasi}
-              disabled={isFetching}
-              className="p-1 text-neutral-500 hover:text-neutral-800 dark:text-neutral-400 dark:hover:text-neutral-200 rounded cursor-pointer"
-              title="Refresh Data Evaluasi"
-            >
-              <RefreshCw className={`w-3.5 h-3.5 ${isFetching ? "animate-spin" : ""}`} />
-            </button>
-          </div>
-        </div>
-      )}
+  const aiCard = (
+  <div className={`ev-card ev-ai ${isFullscreenEval ? "col-span-12" : "col-span-1 lg:col-span-12"} relative overflow-hidden`}>
+    <div className="flex items-center justify-between mb-2 gap-2">
+      <h3 className="ev-title !mb-0">
+        <Sparkles className="w-4 h-4 animate-pulse" /> Analisis & Evaluasi AI Jember 1
+      </h3>
+      <button
+        onClick={runAiInsight}
+        disabled={isAiLoading}
+        className="bg-indigo-600 hover:bg-indigo-700 text-white font-bold text-[11px] px-3 py-1.5 rounded-lg transition-all shadow-sm flex items-center gap-1 disabled:opacity-50 cursor-pointer shrink-0"
+      >
+        {isAiLoading ? "Sedang Menganalisis..." : "Jalankan Analisis AI"}
+      </button>
+    </div>
 
-      <div className="grid grid-cols-1 lg:grid-cols-12 gap-2 items-stretch">
+    {isAiLoading ? (
+      <div className="flex flex-col items-center justify-center py-5 text-center">
+        <div className="w-7 h-7 border-4 border-indigo-600 border-t-transparent rounded-full animate-spin"></div>
+        <span className="ev-ai-loading mt-2">
+          Menganalisis evaluasi harian dan data BK dengan Gemini...
+        </span>
+      </div>
+    ) : aiInsight ? (
+      <div
+        className="ev-ai-body max-h-[320px] overflow-y-auto"
+        dangerouslySetInnerHTML={{ __html: aiInsight }}
+      />
+    ) : (
+      <p className="ev-muted italic">
+        Klik tombol di atas untuk memanggil modul kecerdasan buatan Gemini guna menganalisis laporan dropping tim
+        secara mendalam.
+      </p>
+    )}
+  </div>
+  );
+
+  const renderMainStage = (isPortraitStage: boolean) => (
+      <div className={isFullscreenEval ? "grid grid-cols-12 gap-2.5 items-stretch" : "grid grid-cols-1 lg:grid-cols-12 gap-2.5 items-stretch"}>
         {/* 1. PALING ATAS (KIRI): Kartu Tabel Laporan Evaluasi Harian */}
-        <div className={`col-span-1 ${role === "yl" ? "lg:col-span-12 w-full" : "lg:col-span-9"} bd-card text-neutral-900 dark:text-neutral-100 p-1 flex flex-col justify-between overflow-hidden h-full`}>
+        <div
+          className={`${
+            role === "yl"
+              ? "col-span-1 lg:col-span-12"
+              : isFullscreenEval
+              ? isPortraitStage
+                ? "col-span-12"
+                : isFullCols
+                ? "col-span-9"
+                : "col-span-8"
+              : "col-span-1 lg:col-span-9"
+          } w-full min-w-0 bd-card text-neutral-900 dark:text-neutral-100 p-1 flex flex-col overflow-hidden h-full`}
+        >
           {/* Header — satu baris ramping; tombol Acak Testimoni ada di sini */}
-          <div className="py-1.5 px-2 bg-[var(--bg-header)] text-[var(--ink)] border-b border-[var(--line)] flex flex-wrap sm:flex-nowrap items-center justify-between shrink-0 rounded-t-xl gap-1.5">
+          <div className="py-1.5 px-2.5 bg-[var(--bg-header)] text-[var(--ink)] border-b border-[var(--line)] flex flex-wrap sm:flex-nowrap items-center justify-between shrink-0 rounded-t-xl gap-1.5">
             <div className="flex items-center gap-1.5 min-w-0">
-              <h3 className="bd-title uppercase tracking-tight flex items-center gap-1 min-w-0 !text-[11px] sm:!text-xs">
-                <MenuTitleIcon id="evaluasi" role={role === "yl" ? "yl" : "manager"} className="w-3.5 h-3.5 shrink-0 text-brand-600 dark:text-brand-400" />
+              <h3 className="bd-title !text-sm uppercase tracking-tight flex items-center gap-1.5 min-w-0">
+                <MenuTitleIcon id="evaluasi" role={role === "yl" ? "yl" : "manager"} className="w-4 h-4 shrink-0 text-brand-600 dark:text-brand-400" />
                 <span className="truncate">
                   {role === "yl"
                     ? `Evaluasi Harian Perkunjungan (${cleanYlName(currentYlName || "Yakult Lady")})`
                     : "Laporan Evaluasi Harian"}
                 </span>
               </h3>
-              <div className="text-[10px] bg-brand-500/15 text-brand-300 border border-brand-500/30 px-1.5 py-px rounded-md font-bold whitespace-nowrap shrink-0">
+              <div className="text-[11px] bg-brand-500/15 text-brand-700 dark:text-brand-300 border border-brand-500/30 px-1.5 py-px rounded-md font-bold whitespace-nowrap shrink-0">
                 {role === "yl" ? "32 Kolom" : showFullEvalTable ? "32 Kolom" : "8 Kategori"}
               </div>
               {role === "yl" && (
-                <div className="text-[10px] bg-amber-500/15 border border-amber-500/30 text-amber-300 px-1.5 py-px rounded-md font-bold whitespace-nowrap shrink-0">
+                <div className="text-[11px] bg-amber-500/15 border border-amber-500/30 text-amber-700 dark:text-amber-300 px-1.5 py-px rounded-md font-bold whitespace-nowrap shrink-0">
                   {ylDailyEvaluation.totalKunjungan} Hari Kunjungan
                 </div>
               )}
@@ -1326,7 +1514,7 @@ export function EvaluasiView({
                     e.stopPropagation();
                     handleAcakTestimoni();
                   }}
-                  className="text-neutral-200 bg-neutral-800 hover:bg-neutral-700 hover:text-white border border-neutral-700 px-2 py-0.5 rounded-lg transition-all flex items-center gap-1 font-bold text-[10px] cursor-pointer whitespace-nowrap"
+                  className="text-neutral-200 bg-neutral-800 hover:bg-neutral-700 hover:text-white border border-neutral-700 px-2 py-0.5 rounded-lg transition-all flex items-center gap-1 font-bold text-[11px] cursor-pointer whitespace-nowrap"
                   title="Acak Testimoni"
                 >
                   <Dices className="w-3 h-3 text-brand-400" />
@@ -1339,15 +1527,15 @@ export function EvaluasiView({
                     e.stopPropagation();
                     setShowFullEvalTable(!showFullEvalTable);
                   }}
-                  className="text-neutral-200 bg-neutral-800 hover:bg-neutral-700 hover:text-white border border-neutral-700 px-2 py-0.5 rounded-lg transition-all flex items-center gap-1 font-bold text-[10px] cursor-pointer whitespace-nowrap"
+                  className="text-neutral-200 bg-neutral-800 hover:bg-neutral-700 hover:text-white border border-neutral-700 px-2 py-0.5 rounded-lg transition-all flex items-center gap-1 font-bold text-[11px] cursor-pointer whitespace-nowrap"
                 >
                   {showFullEvalTable ? "Sembunyikan Kolom" : "Tabel Lengkap"}
                 </button>
               )}
               {!isFullscreenEval ? (
                 <button
-                  onClick={() => setIsFullscreenEval(true)}
-                  className="text-neutral-200 bg-neutral-800 hover:bg-neutral-700 hover:text-white border border-neutral-700 px-2 py-0.5 rounded-lg transition-all flex items-center gap-1 font-bold text-[10px] cursor-pointer whitespace-nowrap"
+                  onClick={enterFullscreenEval}
+                  className="text-neutral-200 bg-neutral-800 hover:bg-neutral-700 hover:text-white border border-neutral-700 px-2 py-0.5 rounded-lg transition-all flex items-center gap-1 font-bold text-[11px] cursor-pointer whitespace-nowrap"
                   title="Layar Penuh"
                 >
                   <Maximize2 className="w-3 h-3 text-brand-400" />
@@ -1355,8 +1543,8 @@ export function EvaluasiView({
                 </button>
               ) : (
                 <button
-                  onClick={() => setIsFullscreenEval(false)}
-                  className="text-neutral-200 bg-neutral-800 hover:bg-neutral-700 hover:text-white border border-neutral-700 px-2 py-0.5 rounded-lg transition-all flex items-center gap-1 font-bold text-[10px] cursor-pointer whitespace-nowrap"
+                  onClick={exitFullscreenEval}
+                  className="text-neutral-200 bg-neutral-800 hover:bg-neutral-700 hover:text-white border border-neutral-700 px-2 py-0.5 rounded-lg transition-all flex items-center gap-1 font-bold text-[11px] cursor-pointer whitespace-nowrap"
                   title="Keluar Layar Penuh"
                 >
                   <Minimize2 className="w-3 h-3 text-brand-400" />
@@ -1367,52 +1555,53 @@ export function EvaluasiView({
           </div>
 
           <div
-            className="overflow-x-auto overflow-y-visible flex-1 cursor-pointer bg-white dark:bg-neutral-900"
+            className="flex-1 overflow-y-visible cursor-pointer bg-white dark:bg-neutral-900"
             onClick={() => {
-              if (!isFullscreenEval) setIsFullscreenEval(true);
+              if (!isFullscreenEval) enterFullscreenEval();
             }}
             title={isFullscreenEval ? "" : "Klik tabel untuk masuk Mode Presentasi Slide"}
           >
-            <table className="w-full text-left border-collapse relative text-xs lg:text-sm bg-white dark:bg-neutral-900 text-neutral-800 dark:text-neutral-200 font-sans tabular-nums font-semibold eval-table">
-              <thead className="sticky top-0 z-20 eval-table-header text-brand-900 dark:text-brand-300 text-[10px] lg:text-[11.5px] uppercase tracking-normal lg:tracking-wider text-center font-bold">
+            <FitToWidth maxScale={1} minScale={isFullCols ? 0.3 : 0.35}>
+            <table className={`w-full text-left border-collapse relative ${isFullCols ? "text-sm" : "text-lg"} bg-white dark:bg-neutral-900 text-neutral-800 dark:text-neutral-200 font-sans tabular-nums font-bold eval-table`}>
+              <thead className="sticky top-0 z-20 eval-table-header text-brand-900 dark:text-brand-300 text-xs uppercase tracking-normal text-center font-bold leading-tight">
                 {/* Row 0 */}
                 <tr className="border-b border-brand-200 dark:border-brand-800">
-                  <th rowSpan={3} className={`py-1 px-1 border-r border-brand-200 dark:border-brand-800 text-neutral-900 dark:text-neutral-100 eval-sticky-col-0 ${role === "yl" ? "sticky left-0 w-[42px] min-w-[42px] max-w-[42px]" : "sticky left-0 w-[48px] min-w-[48px] max-w-[48px]"}`}>
+                  <th rowSpan={3} className={`py-1 px-1 border-r border-brand-200 dark:border-brand-800 text-neutral-900 dark:text-neutral-100 eval-sticky-col-0 ${role === "yl" ? "sticky left-0 w-[42px] min-w-[42px] max-w-[42px]" : "sticky left-0 w-[44px] min-w-[44px] max-w-[44px]"}`}>
                     {role === "yl" ? "Tanggal" : "Area"}
                   </th>
                   <th
                     rowSpan={3}
-                    className={`py-1 px-1.5 border-r border-brand-200 dark:border-brand-800 text-left text-neutral-900 dark:text-neutral-100 eval-sticky-col-1 ${role === "yl" ? "sticky left-[42px] min-w-[65px] max-w-[80px]" : "sticky left-[48px] min-w-[88px] max-w-[115px] shadow-[1px_0_0_0_rgba(0,0,0,0.1)] dark:shadow-[1px_0_0_0_rgba(255,255,255,0.1)]"}`}
+                    className={`py-1 px-1.5 border-r border-brand-200 dark:border-brand-800 text-left text-neutral-900 dark:text-neutral-100 eval-sticky-col-1 ${role === "yl" ? "sticky left-[42px] min-w-[65px] max-w-[80px]" : "sticky left-[44px] min-w-[74px] max-w-[100px] shadow-[1px_0_0_0_rgba(0,0,0,0.1)] dark:shadow-[1px_0_0_0_rgba(255,255,255,0.1)]"}`}
                   >
                     {role === "yl" ? "Hari" : "Nama YL"}
                   </th>
                   {isFullCols ? (
                     <>
-                      <th rowSpan={3} className="py-1 px-1 border-r border-brand-200 dark:border-brand-800 text-neutral-700 dark:text-neutral-300">
+                      <th rowSpan={3} className="py-1.5 px-2 border-r border-brand-200 dark:border-brand-800 text-neutral-700 dark:text-neutral-300">
                         Rata Mgg Lalu
                       </th>
-                      <th colSpan={5} className="py-1 px-1 border-r border-brand-200 dark:border-brand-800 text-indigo-800 dark:text-indigo-300">
+                      <th colSpan={5} className="py-1 px-2 border-r border-brand-200 dark:border-brand-800 text-indigo-800 dark:text-indigo-300 bg-brand-100/70 dark:bg-brand-900/50">
                         Penjualan Hari Ini
                       </th>
-                      <th colSpan={6} className="py-1 px-1 border-r border-brand-200 dark:border-brand-800 text-emerald-800 dark:text-emerald-300">
+                      <th colSpan={6} className="py-1.5 px-2 border-r border-brand-200 dark:border-brand-800 text-emerald-800 dark:text-emerald-300">
                         Bulan Ini
                       </th>
-                      <th rowSpan={3} className="py-1 px-1 border-r border-brand-200 dark:border-brand-800 text-neutral-700 dark:text-neutral-300">
+                      <th rowSpan={3} className="py-1.5 px-2 border-r border-brand-200 dark:border-brand-800 text-neutral-700 dark:text-neutral-300">
                         Rata Mgg Ini
                       </th>
-                      <th rowSpan={3} className="py-1 px-1 border-r border-brand-200 dark:border-brand-800 text-neutral-700 dark:text-neutral-300">
+                      <th rowSpan={3} className="py-1.5 px-2 border-r border-brand-200 dark:border-brand-800 text-neutral-700 dark:text-neutral-300">
                         vs Mgg Lalu
                       </th>
-                      <th colSpan={3} className="py-1 px-1 border-r border-brand-200 dark:border-brand-800 text-sky-800 dark:text-sky-300">
+                      <th colSpan={3} className="py-1.5 px-2 border-r border-brand-200 dark:border-brand-800 text-sky-800 dark:text-sky-300">
                         Potensi Rmh
                       </th>
-                      <th colSpan={3} className="py-1 px-1 border-r border-brand-200 dark:border-brand-800 text-purple-800 dark:text-purple-300">
+                      <th colSpan={3} className="py-1.5 px-2 border-r border-brand-200 dark:border-brand-800 text-purple-800 dark:text-purple-300">
                         RB vs Pelanggan
                       </th>
-                      <th colSpan={3} className="py-1 px-1 border-r border-brand-200 dark:border-brand-800 text-amber-800 dark:text-amber-300">
+                      <th colSpan={3} className="py-1.5 px-2 border-r border-brand-200 dark:border-brand-800 text-amber-800 dark:text-amber-300">
                         Propaganda (PB)
                       </th>
-                      <th colSpan={3} className="py-1 px-1 border-r border-brand-200 dark:border-brand-800 text-teal-800 dark:text-teal-300">
+                      <th colSpan={3} className="py-1.5 px-2 border-r border-brand-200 dark:border-brand-800 text-teal-800 dark:text-teal-300">
                         Sampah Botol
                       </th>
                       <th colSpan={4} className="py-1 px-1 text-rose-800 dark:text-rose-300">
@@ -1426,135 +1615,122 @@ export function EvaluasiView({
                     </>
                   ) : (
                     <>
-                      <th colSpan={5} className="py-1 px-1 border-r border-brand-200 dark:border-brand-800 text-indigo-800 dark:text-indigo-300">
-                        Penjualan Hari Ini
+                      <th rowSpan={3} className="py-1.5 px-1.5 border-r border-brand-200 dark:border-brand-800 text-indigo-800 dark:text-indigo-300 bg-brand-100/70 dark:bg-brand-900/50 whitespace-normal">
+                        Penjualan<br />Hari Ini
                       </th>
-                      <th rowSpan={3} className="py-1 px-1 border-r border-brand-200 dark:border-brand-800 text-emerald-800 dark:text-emerald-300">
-                        Rata Bulan Ini
+                      <th rowSpan={3} className="py-1.5 px-1.5 border-r border-brand-200 dark:border-brand-800 text-emerald-800 dark:text-emerald-300 whitespace-normal">
+                        Rata<br />Bulan Ini
                       </th>
-                      <th rowSpan={3} className="py-1 px-1 border-r border-brand-200 dark:border-brand-800 text-neutral-700 dark:text-neutral-300">
-                        vs Mgg Lalu
+                      <th rowSpan={3} className="py-1.5 px-1.5 border-r border-brand-200 dark:border-brand-800 text-neutral-700 dark:text-neutral-300 whitespace-normal">
+                        vs Mgg<br />Lalu
                       </th>
-                      <th rowSpan={3} className="py-1 px-1 border-r border-brand-200 dark:border-brand-800 text-sky-800 dark:text-sky-300">
-                        Persen Rumah
+                      <th rowSpan={3} className="py-1.5 px-1.5 border-r border-brand-200 dark:border-brand-800 text-sky-800 dark:text-sky-300 whitespace-normal">
+                        Persen<br />Rumah
                       </th>
-                      <th rowSpan={3} className="py-1 px-1 border-r border-brand-200 dark:border-brand-800 text-purple-800 dark:text-purple-300">
-                        Persen RB vs PLG
+                      <th rowSpan={3} className="py-1.5 px-1.5 border-r border-brand-200 dark:border-brand-800 text-purple-800 dark:text-purple-300 whitespace-normal">
+                        Persen RB<br />vs PLG
                       </th>
-                      <th colSpan={2} className="py-1 px-1 border-r border-brand-200 dark:border-brand-800 text-amber-800 dark:text-amber-300">
+                      <th colSpan={2} className="py-1 px-1.5 border-r border-brand-200 dark:border-brand-800 text-amber-800 dark:text-amber-300 whitespace-nowrap">
                         PB Hari Ini
                       </th>
-                      <th rowSpan={3} className="py-1 px-1 border-r border-brand-200 dark:border-brand-800 text-teal-800 dark:text-teal-300">
-                        Akm Sampah
+                      <th rowSpan={3} className="py-1.5 px-1.5 border-r border-brand-200 dark:border-brand-800 text-teal-800 dark:text-teal-300 whitespace-normal">
+                        Akm<br />Sampah
                       </th>
-                      <th rowSpan={3} className="py-1 px-1 text-rose-800 dark:text-rose-300">
-                        BB Hari Ini
+                      <th rowSpan={3} className="py-1.5 px-1.5 text-rose-800 dark:text-rose-300 whitespace-normal">
+                        BB<br />Hari Ini
                       </th>
                     </>
                   )}
                 </tr>
                 {/* Row 1 */}
                 <tr className="border-b border-brand-200 dark:border-brand-800">
-                  {/* Penjualan Hari Ini */}
-                  <th rowSpan={2} className="py-0.5 px-1 border-r border-[var(--line)] bd-v-yo font-bold">
-                    YO
-                  </th>
-                  <th rowSpan={2} className="py-0.5 px-1 border-r border-[var(--line)] bd-v-om font-bold">
-                    OM
-                  </th>
-                  <th rowSpan={2} className="py-0.5 px-1 border-r border-[var(--line)] bd-v-os font-bold">
-                    OS
-                  </th>
-                  <th rowSpan={2} className="py-0.5 px-1 border-r border-[var(--line)] bd-v-yt font-bold">
-                    YT
-                  </th>
-                  <th
-                    rowSpan={2}
-                    className="py-0.5 px-1 border-r border-brand-200 dark:border-brand-800 font-bold text-neutral-900 dark:text-neutral-100 bg-brand-100/70 dark:bg-brand-900/50"
-                  >
-                    ALL
-                  </th>
-
                   {isFullCols ? (
                     <>
+                      {/* Penjualan Hari Ini per varian (hanya tabel utuh) */}
+                      <th rowSpan={2} className="py-0.5 px-1 border-r border-[var(--line)] bd-v-yo font-bold">YO</th>
+                      <th rowSpan={2} className="py-0.5 px-1 border-r border-[var(--line)] bd-v-om font-bold">OM</th>
+                      <th rowSpan={2} className="py-0.5 px-1 border-r border-[var(--line)] bd-v-os font-bold">OS</th>
+                      <th rowSpan={2} className="py-0.5 px-1 border-r border-[var(--line)] bd-v-yt font-bold">YT</th>
+                      <th rowSpan={2} className="py-1 px-2 border-r border-brand-200 dark:border-brand-800 font-bold text-neutral-900 dark:text-neutral-100 bg-brand-100/70 dark:bg-brand-900/50">ALL</th>
+
                       {/* Bulan Ini */}
                       <th
                         rowSpan={2}
-                        className="py-0.5 px-1 border-r border-brand-200 dark:border-brand-800 font-bold text-neutral-900 dark:text-neutral-100 bg-brand-100/70 dark:bg-brand-900/50"
+                        className="py-1 px-2 border-r border-brand-200 dark:border-brand-800 font-bold text-neutral-900 dark:text-neutral-100 bg-brand-100/70 dark:bg-brand-900/50"
                       >
                         Akm
                       </th>
-                      <th colSpan={5} className="py-0.5 px-1 border-r border-brand-200 dark:border-brand-800 text-emerald-800 dark:text-emerald-300 font-bold">
+                      <th colSpan={5} className="py-1 px-2 border-r border-brand-200 dark:border-brand-800 text-emerald-800 dark:text-emerald-300 font-bold">
                         Rata-Rata (Rt2)
                       </th>
 
                       {/* Potensi Rmh */}
-                      <th rowSpan={2} className="py-0.5 px-1 border-r border-brand-200 dark:border-brand-800 text-sky-800 dark:text-sky-300 font-bold">
+                      <th rowSpan={2} className="py-1 px-2 border-r border-brand-200 dark:border-brand-800 text-sky-800 dark:text-sky-300 font-bold">
                         Hari
                       </th>
-                      <th rowSpan={2} className="py-0.5 px-1 border-r border-brand-200 dark:border-brand-800 text-sky-800 dark:text-sky-300 font-bold">
+                      <th rowSpan={2} className="py-1 px-2 border-r border-brand-200 dark:border-brand-800 text-sky-800 dark:text-sky-300 font-bold">
                         Akm
                       </th>
                       <th
                         rowSpan={2}
-                        className="py-0.5 px-1 border-r border-brand-200 dark:border-brand-800 font-bold text-neutral-900 dark:text-neutral-100 bg-brand-100/70 dark:bg-brand-900/50"
+                        className="py-1 px-2 border-r border-brand-200 dark:border-brand-800 font-bold text-neutral-900 dark:text-neutral-100 bg-brand-100/70 dark:bg-brand-900/50"
                       >
                         %
                       </th>
 
                       {/* RB vs Pelanggan */}
-                      <th rowSpan={2} className="py-0.5 px-1 border-r border-brand-200 dark:border-brand-800 text-purple-800 dark:text-purple-300 font-bold">
+                      <th rowSpan={2} className="py-1 px-2 border-r border-brand-200 dark:border-brand-800 text-purple-800 dark:text-purple-300 font-bold">
                         Pelanggan
                       </th>
-                      <th rowSpan={2} className="py-0.5 px-1 border-r border-brand-200 dark:border-brand-800 text-purple-800 dark:text-purple-300 font-bold">
+                      <th rowSpan={2} className="py-1 px-2 border-r border-brand-200 dark:border-brand-800 text-purple-800 dark:text-purple-300 font-bold">
                         RB
                       </th>
                       <th
                         rowSpan={2}
-                        className="py-0.5 px-1 border-r border-brand-200 dark:border-brand-800 font-bold text-neutral-900 dark:text-neutral-100 bg-brand-100/70 dark:bg-brand-900/50"
+                        className="py-1 px-2 border-r border-brand-200 dark:border-brand-800 font-bold text-neutral-900 dark:text-neutral-100 bg-brand-100/70 dark:bg-brand-900/50"
                       >
                         %
                       </th>
 
                       {/* Propaganda Baru */}
-                      <th rowSpan={2} className="py-0.5 px-1 border-r border-brand-200 dark:border-brand-800 text-amber-800 dark:text-amber-300 font-bold">
+                      <th rowSpan={2} className="py-1 px-2 border-r border-brand-200 dark:border-brand-800 text-amber-800 dark:text-amber-300 font-bold">
                         Pagi
                       </th>
-                      <th rowSpan={2} className="py-0.5 px-1 border-r border-brand-200 dark:border-brand-800 text-amber-800 dark:text-amber-300 font-bold">
+                      <th rowSpan={2} className="py-1 px-2 border-r border-brand-200 dark:border-brand-800 text-amber-800 dark:text-amber-300 font-bold">
                         Sore
                       </th>
                       <th
                         rowSpan={2}
-                        className="py-0.5 px-1 border-r border-brand-200 dark:border-brand-800 font-bold text-neutral-900 dark:text-neutral-100 bg-brand-100/70 dark:bg-brand-900/50"
+                        className="py-1 px-2 border-r border-brand-200 dark:border-brand-800 font-bold text-neutral-900 dark:text-neutral-100 bg-brand-100/70 dark:bg-brand-900/50"
                       >
                         Akm
                       </th>
 
                       {/* Sampah Botol */}
-                      <th rowSpan={2} className="py-0.5 px-1 border-r border-brand-200 dark:border-brand-800 text-teal-800 dark:text-teal-300 font-bold">
+                      <th rowSpan={2} className="py-1 px-2 border-r border-brand-200 dark:border-brand-800 text-teal-800 dark:text-teal-300 font-bold">
                         Hari
                       </th>
-                      <th rowSpan={2} className="py-0.5 px-1 border-r border-brand-200 dark:border-brand-800 text-teal-800 dark:text-teal-300 font-bold">
+                      <th rowSpan={2} className="py-1 px-2 border-r border-brand-200 dark:border-brand-800 text-teal-800 dark:text-teal-300 font-bold">
                         Akm
                       </th>
                       <th
                         rowSpan={2}
-                        className="py-0.5 px-1 border-r border-brand-200 dark:border-brand-800 font-bold text-neutral-900 dark:text-neutral-100 bg-brand-100/70 dark:bg-brand-900/50"
+                        className="py-1 px-2 border-r border-brand-200 dark:border-brand-800 font-bold text-neutral-900 dark:text-neutral-100 bg-brand-100/70 dark:bg-brand-900/50"
                       >
                         vs 900
                       </th>
 
                       {/* Kembali Botol */}
-                      <th rowSpan={2} className="py-0.5 px-1 border-r border-brand-200 dark:border-brand-800 text-rose-800 dark:text-rose-300 font-bold">
+                      <th rowSpan={2} className="py-1 px-2 border-r border-brand-200 dark:border-brand-800 text-rose-800 dark:text-rose-300 font-bold">
                         Hari
                       </th>
                       <th
                         rowSpan={2}
-                        className="py-0.5 px-1 border-r border-brand-200 dark:border-brand-800 font-bold text-neutral-900 dark:text-neutral-100 bg-brand-100/70 dark:bg-brand-900/50"
+                        className="py-1 px-2 border-r border-brand-200 dark:border-brand-800 font-bold text-neutral-900 dark:text-neutral-100 bg-brand-100/70 dark:bg-brand-900/50"
                       >
                         %
                       </th>
-                      <th rowSpan={2} className="py-0.5 px-1 border-r border-brand-200 dark:border-brand-800 text-rose-800 dark:text-rose-300 font-bold">
+                      <th rowSpan={2} className="py-1 px-2 border-r border-brand-200 dark:border-brand-800 text-rose-800 dark:text-rose-300 font-bold">
                         Akm
                       </th>
                       <th rowSpan={2} className="py-0.5 px-1 text-neutral-900 dark:text-neutral-100 font-bold bg-brand-100/70 dark:bg-brand-900/50">
@@ -1563,7 +1739,7 @@ export function EvaluasiView({
                     </>
                   ) : (
                     <>
-                      <th rowSpan={2} className="py-0.5 px-1 border-r border-brand-200 dark:border-brand-800 text-amber-800 dark:text-amber-300 font-bold">
+                      <th rowSpan={2} className="py-1 px-2 border-r border-brand-200 dark:border-brand-800 text-amber-800 dark:text-amber-300 font-bold">
                         Pagi
                       </th>
                       <th rowSpan={2} className="py-0.5 px-1 text-amber-800 dark:text-amber-300 font-bold">
@@ -1589,7 +1765,7 @@ export function EvaluasiView({
                       <th className="py-0.5 px-1 border-r border-[var(--line)] bd-v-yt font-bold">
                         YT
                       </th>
-                      <th className="py-0.5 px-1 border-r border-brand-200 dark:border-brand-800 font-bold text-neutral-900 dark:text-neutral-100 bg-brand-100/70 dark:bg-brand-900/50">
+                      <th className="py-1 px-2 border-r border-brand-200 dark:border-brand-800 font-bold text-neutral-900 dark:text-neutral-100 bg-brand-100/70 dark:bg-brand-900/50">
                         ALL
                       </th>
                     </>
@@ -1624,7 +1800,7 @@ export function EvaluasiView({
                     });
                   }
 
-                  const visibleCols = [0, 1, 3, 4, 5, 6, 7, 13, 15, 18, 21, 22, 23, 26, 28];
+                  const visibleCols = [0, 1, 7, 13, 15, 18, 21, 22, 23, 26, 28];
                   const displayRows = role === "yl" ? ylDailyEvaluation.rows : (activeEvaluasiData?.dataRows || []);
                   const displayTotalRow = role === "yl" ? ylDailyEvaluation.totalRow : activeEvaluasiData?.totalRow;
 
@@ -1668,6 +1844,7 @@ export function EvaluasiView({
                         }`}
                       >
                         {(row || []).map((val: any, cIdx: number) => {
+                          if (cIdx >= 3 && cIdx <= 6 && !isFullCols) return null; // varian hari ini: sembunyi di tabel mini, tampil di tabel utuh
                           if (!isFullCols && !visibleCols.includes(cIdx)) return null;
                           let isTopPerf = false;
                           if (role === "yl") {
@@ -1695,7 +1872,7 @@ export function EvaluasiView({
                           return (
                             <td
                               key={cIdx}
-                              className={`py-0.5 px-1 border-r border-neutral-100 dark:border-neutral-800 text-center whitespace-nowrap ${stickyCellCls(cIdx, role, isCurrentYl || isToday)} ${
+                              className={`py-1.5 ${isFullCols ? "px-1.5" : "px-1.5"} border-r border-neutral-100 dark:border-neutral-800 text-center whitespace-nowrap ${stickyCellCls(cIdx, role, isCurrentYl || isToday)} ${
                                 cIdx === 1
                                   ? (role === "yl"
                                       ? val === "Min"
@@ -1710,14 +1887,14 @@ export function EvaluasiView({
                               {cIdx === 0 && isToday ? (
                                 <span className="flex items-center justify-center gap-1">
                                   <span>{displayVal}</span>
-                                  <span className="text-[9px] bg-red-600 text-white font-bold px-1 rounded-sm">
+                                  <span className="text-[11px] bg-red-600 text-white font-bold px-1 rounded-sm">
                                     Hari Ini
                                   </span>
                                 </span>
                               ) : cIdx === 1 && isCurrentYl ? (
                                 <span className="flex items-center gap-1">
                                   <span>{displayVal}</span>
-                                  <span className="text-[9px] bg-red-600 text-white font-bold px-1 rounded-sm">
+                                  <span className="text-[11px] bg-red-600 text-white font-bold px-1 rounded-sm">
                                     Anda
                                   </span>
                                 </span>
@@ -1750,13 +1927,14 @@ export function EvaluasiView({
                 {activeTotalRow && (
                   <tr className="eval-row-total font-bold border-t-2 border-neutral-300 dark:border-neutral-700 text-neutral-900 dark:text-neutral-100">
                     {(activeTotalRow || []).map((val: any, cIdx: number) => {
-                      const visibleCols = [0, 1, 3, 4, 5, 6, 7, 13, 15, 18, 21, 22, 23, 26, 28];
-                      if (!isFullCols && !visibleCols.includes(cIdx)) return null;
+                      const visibleCols = [0, 1, 7, 13, 15, 18, 21, 22, 23, 26, 28];
+                      if (cIdx >= 3 && cIdx <= 6 && !isFullCols) return null; // varian hari ini: sembunyi di tabel mini, tampil di tabel utuh
+                          if (!isFullCols && !visibleCols.includes(cIdx)) return null;
                       const displayVal = cIdx === 1 && typeof val === "string" && role !== "yl" ? firstName(cleanYlName(val)) : val;
                       return (
                         <td
                           key={cIdx}
-                          className={`py-0.5 px-1 border-r border-neutral-200 dark:border-neutral-800 text-center whitespace-nowrap ${stickyCellCls(cIdx, role)} ${
+                          className={`py-1.5 px-1.5 border-r border-neutral-200 dark:border-neutral-800 text-center whitespace-nowrap ${stickyCellCls(cIdx, role)} ${
                             cIdx === 1 ? "text-left font-sans" : "font-sans tabular-nums"
                           }`}
                         >
@@ -1782,12 +1960,13 @@ export function EvaluasiView({
                 )}
               </tbody>
             </table>
+            </FitToWidth>
           </div>
 
           {/* Action Footer */}
           {role !== "yl" && (
-            <div className="bg-neutral-50 dark:bg-neutral-800/40 py-1 px-2 text-xs font-bold flex flex-wrap items-center justify-between gap-1 border-t border-neutral-200 dark:border-neutral-800 shrink-0">
-              <div className="flex items-center gap-1 text-[10px] text-neutral-600 dark:text-neutral-400">
+            <div className="mt-auto bg-neutral-50 dark:bg-neutral-800/40 py-1 px-2 text-xs font-bold flex flex-wrap items-center justify-between gap-1 border-t border-neutral-200 dark:border-neutral-800 shrink-0 rounded-b-xl">
+              <div className="flex items-center gap-1 text-[11px] text-neutral-600 dark:text-neutral-400">
                 <span className="inline-block w-2.5 h-2.5 bg-emerald-200 border border-emerald-400 rounded mr-0.5" />
                 Sel hijau = Performa terbaik harian.
               </div>
@@ -1798,211 +1977,232 @@ export function EvaluasiView({
         {/* 2, 3, 4: HIDE SUMMARY, PERFORMANCE, & AI ANALYSIS IF ROLE IS YL */}
         {role !== "yl" && (
           <>
-            {/* 2. PALING ATAS (KANAN): RINGKASAN PRESTASI */}
-            <div className="col-span-1 lg:col-span-3 bg-white dark:bg-neutral-900 rounded-2xl p-1.5 sm:p-2 border-2 border-neutral-200 dark:border-neutral-800 shadow-md flex flex-col justify-between h-full text-neutral-900 dark:text-neutral-100">
-          <div className="flex items-center justify-between shrink-0 mb-1 pb-1 border-b border-neutral-100 dark:border-neutral-800">
-            <h3 className="text-sm sm:text-[14px] font-bold text-neutral-900 dark:text-neutral-100 uppercase tracking-tight flex items-center gap-1.5 min-w-0">
-              <Award className="w-3.5 h-3.5 text-brand-600 dark:text-brand-400" /> Ringkasan Prestasi
+            {/* 2. PALING ATAS (KANAN): RINGKASAN PRESTASI — font & tinggi disamakan dengan tabel evaluasi */}
+            <div
+              className={`${
+                isFullscreenEval
+                  ? isPortraitStage
+                    ? "col-span-12 p-2"
+                    : isFullCols
+                    ? "col-span-3 p-2"
+                    : "col-span-4 p-2"
+                  : "col-span-1 lg:col-span-3 p-2"
+              } min-w-0 bg-white dark:bg-neutral-900 rounded-2xl border-2 border-neutral-200 dark:border-neutral-800 shadow-md flex flex-col h-full overflow-hidden text-neutral-900 dark:text-neutral-100`}
+            >
+          <div className="flex items-center justify-between shrink-0 mb-1.5 pb-1.5 border-b border-neutral-100 dark:border-neutral-800">
+            <h3 className="text-sm font-bold text-neutral-900 dark:text-neutral-100 uppercase tracking-tight flex items-center gap-1.5 min-w-0">
+              <Award className="w-4 h-4 text-brand-600 dark:text-brand-400 shrink-0" /> Ringkasan Prestasi
             </h3>
-            <span className="text-[10px] font-bold text-brand-700 dark:text-brand-300 bg-brand-50 dark:bg-brand-950/40 border border-brand-200 dark:border-brand-800 px-1.5 py-0.5 rounded whitespace-nowrap shrink-0 ml-2">8 Kategori</span>
+            <span className="text-[11px] font-bold text-brand-700 dark:text-brand-300 bg-brand-50 dark:bg-brand-950/40 border border-brand-200 dark:border-brand-800 px-1.5 py-0.5 rounded whitespace-nowrap shrink-0 ml-2">8 Kategori</span>
           </div>
 
-          <div className="grid grid-cols-2 md:grid-cols-4 lg:grid-cols-2 gap-1 flex-1 items-stretch">
+          {(() => {
+            const lblCls = "text-xs font-bold text-neutral-700 dark:text-neutral-300 whitespace-nowrap";
+            const nameCls = "text-base font-bold text-neutral-950 dark:text-white truncate leading-tight";
+            const packCls = "text-base";
+            const valCls = "text-base font-black font-mono tabular-nums leading-tight";
+            const unitCls = "text-xs font-semibold text-neutral-500 dark:text-neutral-400";
+            const emptyCls = "text-xs text-neutral-400 italic";
+            return (
+          <div className={`grid ${isFullscreenEval && isPortraitStage ? "grid-cols-4 gap-1.5" : isFullscreenEval ? "grid-cols-2 grid-rows-4 gap-1.5" : "grid-cols-2 md:grid-cols-4 lg:grid-cols-2 lg:grid-rows-4 gap-1.5"} flex-1 items-stretch min-h-0`}>
             {/* Block 1 */}
-            <div className="bg-white dark:bg-neutral-900 p-1 rounded-md border border-brand-200 dark:border-brand-800 shadow-[0_1px_2px_rgba(0,0,0,0.02)] flex flex-col justify-between text-neutral-900 dark:text-neutral-100">
+            <div className="bg-white dark:bg-neutral-900 p-2 rounded-lg border border-brand-200 dark:border-brand-800 shadow-[0_1px_2px_rgba(0,0,0,0.02)] flex flex-col justify-center gap-1 text-neutral-900 dark:text-neutral-100">
               <div className="flex items-center justify-between gap-1 leading-none">
-                <TrendingUp className="w-3 h-3 text-brand-600 dark:text-brand-400 shrink-0" />
-                <span className="min-w-0 flex items-center gap-0.5 text-[11px] font-bold text-neutral-700 dark:text-neutral-300 whitespace-nowrap">
+                <TrendingUp className="w-3.5 h-3.5 text-brand-600 dark:text-brand-400 shrink-0" />
+                <span className={`min-w-0 flex items-center gap-0.5 ${lblCls}`}>
                   <span className="truncate">PJL Hari Ini</span>
                   <ArrowUp className="w-3 h-3 shrink-0 text-neutral-500 dark:text-neutral-400" />
                 </span>
               </div>
               {evaluasiBlocks?.block1 ? (
-                <div className="mt-0.5 leading-tight">
-                  <p className="text-xs font-bold text-neutral-950 dark:text-white truncate">
+                <div className="mt-1 leading-tight">
+                  <p className={nameCls}>
                     {cleanYlName(evaluasiBlocks!.block1.nama)}
                   </p>
-                  <p className="text-sm font-black text-neutral-900 dark:text-white font-mono tabular-nums">
+                  <p className={`${valCls} text-neutral-900 dark:text-white`}>
                     {evaluasiBlocks!.block1.jualHariIni}{" "}
-                    <span className="text-[10px] font-semibold text-neutral-500 dark:text-neutral-400">btl</span>
+                    <span className={unitCls}>btl</span>
                   </p>
                 </div>
               ) : (
-                <p className="text-[11px] text-neutral-400 italic">Memuat...</p>
+                <p className={emptyCls}>Memuat...</p>
               )}
             </div>
 
             {/* Block 2 */}
-            <div className="bg-white dark:bg-neutral-900 p-1 rounded-md border border-amber-200 dark:border-amber-800 shadow-[0_1px_2px_rgba(0,0,0,0.02)] flex flex-col justify-between text-neutral-900 dark:text-neutral-100">
+            <div className="bg-white dark:bg-neutral-900 p-2 rounded-lg border border-amber-200 dark:border-amber-800 shadow-[0_1px_2px_rgba(0,0,0,0.02)] flex flex-col justify-center gap-1 text-neutral-900 dark:text-neutral-100">
               <div className="flex items-center justify-between gap-1 leading-none">
-                <Clock className="w-3 h-3 text-amber-600 dark:text-amber-400 shrink-0" />
-                <span className="min-w-0 flex items-center gap-0.5 text-[11px] font-bold text-neutral-700 dark:text-neutral-300 whitespace-nowrap">
+                <Clock className="w-3.5 h-3.5 text-amber-600 dark:text-amber-400 shrink-0" />
+                <span className={`min-w-0 flex items-center gap-0.5 ${lblCls}`}>
                   <span className="truncate">Rata2</span>
                   <ArrowUp className="w-3 h-3 shrink-0 text-neutral-500 dark:text-neutral-400" />
                 </span>
               </div>
               {evaluasiBlocks?.block2 ? (
                 <div className="mt-0.5 leading-tight">
-                  <p className="text-xs font-bold text-neutral-950 dark:text-white truncate">
+                  <p className={nameCls}>
                     {cleanYlName(evaluasiBlocks!.block2.nama)}
                   </p>
-                  <p className="text-sm font-black text-neutral-900 dark:text-white font-mono tabular-nums">
+                  <p className={`${valCls} text-neutral-900 dark:text-white`}>
                     {Math.trunc(evaluasiBlocks!.block2.rata2BulanBerjalan)}{" "}
-                    <span className="text-[10px] font-semibold text-neutral-500 dark:text-neutral-400">btl/hr</span>
+                    <span className={unitCls}>btl/hr</span>
                   </p>
                 </div>
               ) : (
-                <p className="text-[11px] text-neutral-400 italic">Memuat...</p>
+                <p className={emptyCls}>Memuat...</p>
               )}
             </div>
 
             {/* Block 3 */}
-            <div className="bg-white dark:bg-neutral-900 p-1 rounded-md border border-emerald-200 dark:border-emerald-800 shadow-[0_1px_2px_rgba(0,0,0,0.02)] flex flex-col justify-between text-neutral-900 dark:text-neutral-100">
+            <div className="bg-white dark:bg-neutral-900 p-2 rounded-lg border border-emerald-200 dark:border-emerald-800 shadow-[0_1px_2px_rgba(0,0,0,0.02)] flex flex-col justify-center gap-1 text-neutral-900 dark:text-neutral-100">
               <div className="flex items-center justify-between gap-1 leading-none">
-                <Zap className="w-3 h-3 text-emerald-600 dark:text-emerald-400 shrink-0" />
-                <span className="min-w-0 flex items-center gap-0.5 text-[11px] font-bold text-neutral-700 dark:text-neutral-300 whitespace-nowrap">
+                <Zap className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400 shrink-0" />
+                <span className={`min-w-0 flex items-center gap-0.5 ${lblCls}`}>
                   <span className="truncate">vs Mgg Lalu</span>
                   <ArrowUp className="w-3 h-3 shrink-0 text-neutral-500 dark:text-neutral-400" />
                 </span>
               </div>
               {evaluasiBlocks?.block3 ? (
                 <div className="mt-0.5 leading-tight">
-                  <p className="text-xs font-bold text-neutral-950 dark:text-white truncate">
+                  <p className={nameCls}>
                     {cleanYlName(evaluasiBlocks!.block3.nama)}
                   </p>
-                  <p className="text-sm font-black text-emerald-600 dark:text-emerald-400 font-mono tabular-nums">
+                  <p className={`${valCls} text-emerald-600 dark:text-emerald-400`}>
                     +{Math.trunc(evaluasiBlocks!.block3.vsMingguLaluPct)}%
                   </p>
                 </div>
               ) : (
-                <p className="text-[11px] text-neutral-400 italic">Memuat...</p>
+                <p className={emptyCls}>Memuat...</p>
               )}
             </div>
 
             {/* Block 4 */}
-            <div className="bg-white dark:bg-neutral-900 p-1 rounded-md border border-brand-200 dark:border-brand-800 shadow-[0_1px_2px_rgba(0,0,0,0.02)] flex flex-col justify-between text-neutral-900 dark:text-neutral-100">
+            <div className="bg-white dark:bg-neutral-900 p-2 rounded-lg border border-brand-200 dark:border-brand-800 shadow-[0_1px_2px_rgba(0,0,0,0.02)] flex flex-col justify-center gap-1 text-neutral-900 dark:text-neutral-100">
               <div className="flex items-center justify-between gap-1 leading-none">
-                <Home className="w-3 h-3 text-brand-600 dark:text-brand-400 shrink-0" />
-                <span className="min-w-0 flex items-center gap-0.5 text-[11px] font-bold text-neutral-700 dark:text-neutral-300 whitespace-nowrap">
+                <Home className="w-3.5 h-3.5 text-brand-600 dark:text-brand-400 shrink-0" />
+                <span className={`min-w-0 flex items-center gap-0.5 ${lblCls}`}>
                   <span className="truncate">% Rumah</span>
                   <ArrowUp className="w-3 h-3 shrink-0 text-neutral-500 dark:text-neutral-400" />
                 </span>
               </div>
               {evaluasiBlocks?.block4 ? (
                 <div className="mt-0.5 leading-tight">
-                  <p className="text-xs font-bold text-neutral-950 dark:text-white truncate">
+                  <p className={nameCls}>
                     {cleanYlName(evaluasiBlocks!.block4.nama)}
                   </p>
-                  <p className="text-sm font-black text-brand-600 dark:text-brand-400 font-mono tabular-nums">
+                  <p className={`${valCls} text-brand-600 dark:text-brand-400`}>
                     {Math.trunc(evaluasiBlocks!.block4.persenRumah)}%
                   </p>
                 </div>
               ) : (
-                <p className="text-[11px] text-neutral-400 italic">Memuat...</p>
+                <p className={emptyCls}>Memuat...</p>
               )}
             </div>
 
             {/* Block 5 */}
-            <div className="bg-white dark:bg-neutral-900 p-1 rounded-md border border-purple-200 dark:border-purple-800 shadow-[0_1px_2px_rgba(0,0,0,0.02)] flex flex-col justify-between text-neutral-900 dark:text-neutral-100">
+            <div className="bg-white dark:bg-neutral-900 p-2 rounded-lg border border-purple-200 dark:border-purple-800 shadow-[0_1px_2px_rgba(0,0,0,0.02)] flex flex-col justify-center gap-1 text-neutral-900 dark:text-neutral-100">
               <div className="flex items-center justify-between gap-1 leading-none">
-                <UserCheck className="w-3 h-3 text-purple-600 dark:text-purple-400 shrink-0" />
-                <span className="min-w-0 flex items-center gap-0.5 text-[11px] font-bold text-neutral-700 dark:text-neutral-300 whitespace-nowrap">
+                <UserCheck className="w-3.5 h-3.5 text-purple-600 dark:text-purple-400 shrink-0" />
+                <span className={`min-w-0 flex items-center gap-0.5 ${lblCls}`}>
                   <span className="truncate">% RB/PLG</span>
                   <ArrowUp className="w-3 h-3 shrink-0 text-neutral-500 dark:text-neutral-400" />
                 </span>
               </div>
               {evaluasiBlocks?.block5 ? (
                 <div className="mt-0.5 leading-tight">
-                  <p className="text-xs font-bold text-neutral-950 dark:text-white truncate">
+                  <p className={nameCls}>
                     {cleanYlName(evaluasiBlocks!.block5.nama)}
                   </p>
-                  <p className="text-sm font-black text-purple-600 dark:text-purple-400 font-mono tabular-nums">
+                  <p className={`${valCls} text-purple-600 dark:text-purple-400`}>
                     {Math.trunc(evaluasiBlocks!.block5.persenRbVsPlg)}%
                   </p>
                 </div>
               ) : (
-                <p className="text-[11px] text-neutral-400 italic">Memuat...</p>
+                <p className={emptyCls}>Memuat...</p>
               )}
             </div>
 
             {/* Block 6 */}
-            <div className="bg-white dark:bg-neutral-900 p-1 rounded-md border border-indigo-200 dark:border-indigo-800 shadow-[0_1px_2px_rgba(0,0,0,0.02)] flex flex-col justify-between text-neutral-900 dark:text-neutral-100">
+            <div className="bg-white dark:bg-neutral-900 p-2 rounded-lg border border-indigo-200 dark:border-indigo-800 shadow-[0_1px_2px_rgba(0,0,0,0.02)] flex flex-col justify-center gap-1 text-neutral-900 dark:text-neutral-100">
               <div className="flex items-center justify-between gap-1 leading-none">
-                <Megaphone className="w-3 h-3 text-indigo-600 dark:text-indigo-400 shrink-0" />
-                <span className="min-w-0 flex items-center gap-0.5 text-[11px] font-bold text-neutral-700 dark:text-neutral-300 whitespace-nowrap">
+                <Megaphone className="w-3.5 h-3.5 text-indigo-600 dark:text-indigo-400 shrink-0" />
+                <span className={`min-w-0 flex items-center gap-0.5 ${lblCls}`}>
                   <span className="truncate">PB Hari Ini</span>
                   <ArrowUp className="w-3 h-3 shrink-0 text-neutral-500 dark:text-neutral-400" />
                 </span>
               </div>
               {evaluasiBlocks?.block6 ? (
                 <div className="mt-0.5 leading-tight">
-                  <p className="text-xs font-bold text-neutral-950 dark:text-white truncate">
+                  <p className={nameCls}>
                     {cleanYlName(evaluasiBlocks!.block6.nama)}
                   </p>
-                  <p className="text-sm font-black text-neutral-900 dark:text-white font-mono tabular-nums">
+                  <p className={`${valCls} text-neutral-900 dark:text-white`}>
                     {evaluasiBlocks!.block6.propagandaHariIni}{" "}
-                    <span className="text-[10px] font-semibold text-neutral-500 dark:text-neutral-400">PB</span>
+                    <span className={unitCls}>PB</span>
                   </p>
                 </div>
               ) : (
-                <p className="text-[11px] text-neutral-400 italic">Memuat...</p>
+                <p className={emptyCls}>Memuat...</p>
               )}
             </div>
 
             {/* Block 7 */}
-            <div className="bg-white dark:bg-neutral-900 p-1 rounded-md border border-teal-200 dark:border-teal-800 shadow-[0_1px_2px_rgba(0,0,0,0.02)] flex flex-col justify-between text-neutral-900 dark:text-neutral-100">
+            <div className="bg-white dark:bg-neutral-900 p-2 rounded-lg border border-teal-200 dark:border-teal-800 shadow-[0_1px_2px_rgba(0,0,0,0.02)] flex flex-col justify-center gap-1 text-neutral-900 dark:text-neutral-100">
               <div className="flex items-center justify-between gap-1 leading-none">
-                <Trash2 className="w-3 h-3 text-teal-600 dark:text-teal-400 shrink-0" />
-                <span className="min-w-0 flex items-center gap-0.5 text-[11px] font-bold text-neutral-700 dark:text-neutral-300 whitespace-nowrap">
+                <Trash2 className="w-3.5 h-3.5 text-teal-600 dark:text-teal-400 shrink-0" />
+                <span className={`min-w-0 flex items-center gap-0.5 ${lblCls}`}>
                   <span className="truncate">Akm Sampah</span>
                   <ArrowUp className="w-3 h-3 shrink-0 text-neutral-500 dark:text-neutral-400" />
                 </span>
               </div>
               {evaluasiBlocks?.block7 ? (
                 <div className="mt-0.5 leading-tight">
-                  <p className="text-xs font-bold text-neutral-950 dark:text-white truncate">
+                  <p className={nameCls}>
                     {cleanYlName(evaluasiBlocks!.block7.nama)}
                   </p>
-                  <p className="text-sm font-black text-neutral-900 dark:text-white font-mono tabular-nums">
+                  <p className={`${valCls} text-neutral-900 dark:text-white`}>
                     {evaluasiBlocks!.block7.sampahBotol}{" "}
-                    <span className="text-[10px] font-semibold text-neutral-500 dark:text-neutral-400">btl</span>
+                    <span className={unitCls}>btl</span>
                   </p>
                 </div>
               ) : (
-                <p className="text-[11px] text-neutral-400 italic">Memuat...</p>
+                <p className={emptyCls}>Memuat...</p>
               )}
             </div>
 
             {/* Block 8 */}
-            <div className="bg-white dark:bg-neutral-900 p-1 rounded-md border border-rose-300 dark:border-rose-800 shadow-[0_1px_2px_rgba(0,0,0,0.02)] flex flex-col justify-between text-neutral-900 dark:text-neutral-100">
+            <div className="bg-white dark:bg-neutral-900 p-2 rounded-lg border border-rose-300 dark:border-rose-800 shadow-[0_1px_2px_rgba(0,0,0,0.02)] flex flex-col justify-center gap-1 text-neutral-900 dark:text-neutral-100">
               <div className="flex items-center justify-between gap-1 leading-none">
-                <AlertTriangle className="w-3 h-3 text-rose-600 dark:text-rose-400 shrink-0" />
-                <span className="min-w-0 flex items-center gap-0.5 text-[11px] font-bold text-neutral-700 dark:text-neutral-300 whitespace-nowrap">
+                <AlertTriangle className="w-3.5 h-3.5 text-rose-600 dark:text-rose-400 shrink-0" />
+                <span className={`min-w-0 flex items-center gap-0.5 ${lblCls}`}>
                   <span className="truncate">BB Hari Ini</span>
                   <ArrowUp className="w-3 h-3 shrink-0 text-rose-600 dark:text-rose-400" />
                 </span>
               </div>
               {evaluasiBlocks?.block8 ? (
-                <div className="mt-0.5 leading-tight">
+                <div className="mt-1 leading-tight">
                   {(evaluasiBlocks!.block8 as any).allTied ? (
-                    <p className="text-xs font-bold text-neutral-950 dark:text-white">Semua</p>
+                    <p className={nameCls}>Semua</p>
                   ) : (
-                    <PackedNames names={(evaluasiBlocks!.block8 as any).names as string[]} />
+                    <PackedNames names={(evaluasiBlocks!.block8 as any).names as string[]} className={packCls} />
                   )}
-                  <p className="text-sm font-black text-rose-600 dark:text-rose-400 font-mono tabular-nums">
+                  <p className={`${valCls} text-rose-600 dark:text-rose-400`}>
                     {Number((evaluasiBlocks!.block8 as any).bbHari ?? (evaluasiBlocks!.block8 as any).bb ?? 0).toLocaleString("id-ID")}{" "}
-                    <span className="text-[10px] font-semibold text-neutral-500 dark:text-neutral-400">btl</span>
+                    <span className={unitCls}>btl</span>
                   </p>
                 </div>
               ) : (
-                <p className="text-[11px] text-neutral-400 italic">Belum ada BB</p>
+                <p className={emptyCls}>Belum ada BB</p>
               )}
             </div>
           </div>
+            );
+          })()}
         </div>
 
-        {/* 3. BARIS KEDUA: PERFORMA TERBAIK & PERFORMA TURUN */}
-        <div className="col-span-1 lg:col-span-12 grid grid-cols-1 md:grid-cols-2 gap-2">
+        {/* 3. BARIS KEDUA: PERFORMA TERBAIK & PERFORMA TURUN (hanya mode normal; layar penuh fokus ke Tabel & Ringkasan) */}
+        {!isFullscreenEval && (
+        <div className="col-span-1 lg:col-span-12 grid grid-cols-1 md:grid-cols-2 gap-2.5">
           {/* Top Performer Card */}
           <div className="ev-card ev-ok">
             <div>
@@ -2074,50 +2274,57 @@ export function EvaluasiView({
             </div>
           </div>
         </div>
+        )}
 
-        {/* 4. BARIS KETIGA: AI DEEP EVALUATION CARD (Paling Bawah) */}
-        <div className="ev-card ev-ai col-span-1 lg:col-span-12 relative overflow-hidden">
-          <div className="flex items-center justify-between mb-2 gap-2">
-            <h3 className="ev-title !mb-0">
-              <Sparkles className="w-4 h-4 animate-pulse" /> Analisis & Evaluasi AI Jember 1
-            </h3>
-            <button
-              onClick={runAiInsight}
-              disabled={isAiLoading}
-              className="bg-indigo-600 hover:bg-indigo-700 text-white font-bold text-[11px] px-3 py-1.5 rounded-lg transition-all shadow-sm flex items-center gap-1 disabled:opacity-50 cursor-pointer shrink-0"
-            >
-              {isAiLoading ? "Sedang Menganalisis..." : "Jalankan Analisis AI"}
-            </button>
-          </div>
-
-          {isAiLoading ? (
-            <div className="flex flex-col items-center justify-center py-5 text-center">
-              <div className="w-7 h-7 border-4 border-indigo-600 border-t-transparent rounded-full animate-spin"></div>
-              <span className="ev-ai-loading mt-2">
-                Menganalisis data lembar evaluasi harian dengan Gemini...
-              </span>
-            </div>
-          ) : aiInsight ? (
-            <div
-              className="ev-ai-body max-h-[320px] overflow-y-auto"
-              dangerouslySetInnerHTML={{ __html: aiInsight }}
-            />
-          ) : (
-            <p className="ev-muted italic">
-              Klik tombol di atas untuk memanggil modul kecerdasan buatan Gemini guna menganalisis laporan dropping tim
-              secara mendalam.
-            </p>
-          )}
-        </div>
+        {role !== "manager" && !isFullscreenEval && aiCard}
           </>
         )}
       </div>
+  );
 
-      {role === "manager" && (
+  return (
+    <div className={isFullscreenEval ? "" : "space-y-3"}>
+      {/* Optional Top Navigation Bar if onBack is provided (e.g. in YL View) */}
+      {onBack && !isFullscreenEval && (
+        <div className="flex items-center justify-between bg-white dark:bg-neutral-900 p-2 sm:p-2.5 rounded-xl border border-neutral-200 dark:border-neutral-800 shadow-xs">
+          <button
+            onClick={onBack}
+            className="flex items-center gap-1.5 text-xs font-bold text-neutral-700 dark:text-neutral-200 hover:text-red-600 dark:hover:text-red-400 px-2 py-1 rounded-lg transition-colors cursor-pointer"
+          >
+            <ChevronLeft className="w-4 h-4" />
+            <span>Kembali ke Beranda</span>
+          </button>
+          <div className="flex items-center gap-2">
+            <span className="text-[10px] sm:text-xs font-bold text-neutral-500 dark:text-neutral-400 uppercase tracking-wider">
+              {globalMonth ? `Periode: ${globalMonth}` : "Evaluasi Harian Tim"}
+            </span>
+            <button
+              onClick={fetchEvaluasi}
+              disabled={isFetching}
+              className="p-1 text-neutral-500 hover:text-neutral-800 dark:text-neutral-400 dark:hover:text-neutral-200 rounded cursor-pointer"
+              title="Refresh Data Evaluasi"
+            >
+              <RefreshCw className={`w-3.5 h-3.5 ${isFetching ? "animate-spin" : ""}`} />
+            </button>
+          </div>
+        </div>
+      )}
+
+      {isFullscreenEval ? (
+        <FullscreenSlideStage isFullCols={isFullCols} isYlRole={role === "yl"}>
+          {({ isPortrait }) => renderMainStage(isPortrait)}
+        </FullscreenSlideStage>
+      ) : (
+        renderMainStage(false)
+      )}
+
+      {role === "manager" && !isFullscreenEval && (
         <React.Suspense fallback={null}>
           <BkTeamEvalSection month={globalMonth} />
         </React.Suspense>
       )}
+
+      {role === "manager" && !isFullscreenEval && <div className="mt-4">{aiCard}</div>}
 
       {testimoni &&
         createPortal(

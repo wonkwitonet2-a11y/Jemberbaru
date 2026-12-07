@@ -25,5 +25,5 @@
     "allowImportingTsExtensions": true,
     "noEmit": true
   },
-  "exclude": ["dist", "joc_ref", "node_modules"]
+  "exclude": ["dist", "joc_ref", "node_modules", "public/assets"]
 }

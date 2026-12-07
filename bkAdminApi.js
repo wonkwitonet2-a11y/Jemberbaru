@@ -3033,9 +3033,35 @@ export function createBkAdminRouter(express, { repo, getManagerPin, getJossDb, r
         repo.listAllRekap(targetYm, { aktif: true }),
       ]);
       const rkMap = new Map((rekapRes?.items || []).map((r) => [r.yl_id, r]));
-      const items = (states || []).map((s) => {
+      // Master Joss (realisasi/LHP, breakdown, terjual asli, BB) TIDAK ikut tersimpan di
+      // bk_state.data (dibuang saat sinkron). Tanpa master ini Rata2 LHP & angka turunannya
+      // di Rekap admin kosong, padahal di BK YL ada. Sertakan master per YL untuk bulan ini.
+      let jossDbForMaster = null;
+      if (typeof getJossDb === "function") {
+        try { jossDbForMaster = await getJossDb(); } catch { jossDbForMaster = null; }
+      }
+      const loadMasterForMonth = async (ylId) => {
+        try {
+          const cur = typeof repo.getYlMaster === "function" ? await repo.getYlMaster(ylId) : null;
+          const curData = cur && cur.data && typeof cur.data === "object" ? cur.data : null;
+          if (curData && curData.bulan === targetYm) return { rev: Number(cur.rev || 0), data: curData };
+          if (jossDbForMaster && typeof repo.getYlById === "function") {
+            const ylRow = await repo.getYlById(ylId);
+            if (ylRow) {
+              const built = buildBkMasterDataForYl(jossDbForMaster, ylRow, targetYm);
+              if (built && built.ok) return { rev: Number(cur?.rev || 0), data: built.data };
+            }
+          }
+          return curData ? { rev: Number(cur.rev || 0), data: curData } : null;
+        } catch {
+          return null;
+        }
+      };
+      const masters = await Promise.all((states || []).map((s) => loadMasterForMonth(s.yl.yl_id)));
+      const items = (states || []).map((s, idx) => {
         const rk = rkMap.get(s.yl.yl_id) || null;
         return {
+          master: masters[idx] || null,
           yl_id: s.yl.yl_id,
           nama: s.yl.nama,
           area: s.yl.area,

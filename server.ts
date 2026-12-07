@@ -11,6 +11,7 @@ import { buildAiDataContext, buildPeriodContext, monthKeysForPeriod, resolveActi
 import { findFaqAnswer, isWorkRelatedQuery } from "./src/lib/yakultFaq.ts";
 import { DEFAULT_COMP_CONFIG, normalizeCompConfig, calcCompensation } from "./src/lib/compensation.ts";
 import { kontesNormalisasi, kontesRentang } from "./src/lib/kontes.ts";
+import { konvensiNormalisasi, konvensiTampilUntuk } from "./src/lib/konvensi.ts";
 import { mountBkAdminApi, resolveYlAreaFromJossDb, resolveYlNameFromJossDb, hashToken, generateYlToken, constantTimePinEqual, createFailRateLimiter, getClientIp } from "./bkAdminApi.js";
 import { foldBkPlanIntoJossDb } from "./bkBreakdown.js";
 import { pathToFileURL } from "node:url";
@@ -3186,6 +3187,87 @@ app.get("/api/getKontesData", async (req, res) => {
   }
 });
 
+// ---------------------------------------------------------------------------
+// KONVENSI tahunan YL: syarat disimpan di db.konvensiKonfig (bisa diatur admin, berubah tiap tahun).
+// Penjualan harian dan botol memakai sumber yang sama dengan Kontes (BD & Realisasi + BK), ditarik setahun penuh.
+// Perhitungan lulus/gugur dilakukan di src/lib/konvensi.ts (fungsi murni).
+// ---------------------------------------------------------------------------
+let konvensiCache: { key: string; at: number; data: any } = { key: "", at: 0, data: null };
+// Tarikan data setahun (dipakai admin dan BK). Di-cache 60 detik supaya banyak YL yang sinkron bersamaan tidak membaca ulang semua data.
+async function konvensiTarikCache(db: any, kcfg: any, tahun: number, segar = false): Promise<any> {
+  const key = String(tahun);
+  if (!konvensiCache.data || konvensiCache.key !== key || Date.now() - konvensiCache.at > 60_000 || segar) {
+    const r = await kontesTarikData(db, kcfg, `${tahun}-01-01`, `${tahun}-12-31`);
+    if (!r.ok) return r;
+    konvensiCache = { key, at: Date.now(), data: r };
+  }
+  return konvensiCache.data;
+}
+// Data Konvensi untuk BK satu YL. Saklar OFF atau YL tidak dipilih admin -> {on:false} (BK menyembunyikan menu Konvensi).
+// Hitungan lulus/gugur dilakukan di BK dengan mesin yang sama (src/lib/konvensi.ts), jadi yang dikirim hanya data mentah milik YL ini.
+async function konvensiUntukBk(db: any, area: string): Promise<any | null> {
+  try {
+    const cfg = konvensiNormalisasi(db.konvensiKonfig);
+    if (!konvensiTampilUntuk(cfg, area)) return { on: false };
+    const kcfg = kontesNormalisasi(db.kontesKonfig);
+    const r = await konvensiTarikCache(db, kcfg, cfg.tahun);
+    if (!r.ok) return null;
+    const y = r.yl[area] || { sales: {}, botol: {}, nama: "" };
+    const tkuJadwal = await kontesTkuDariJadwal();
+    const tku = ((area && tkuJadwal[area]) || kcfg.yl?.[area]?.tku || "center") as "center" | "ganjil" | "genap";
+    return {
+      on: true,
+      config: cfg,
+      tahun: cfg.tahun,
+      hariIni: new Date(Date.now() + WIB_MS).toISOString().slice(0, 10),
+      tku,
+      nama: y.nama || "",
+      syarat: cfg.yl?.[area]?.syarat ?? null,
+      hari: kcfg.rules[tku].hari,
+      hariBuka: r.hariBuka || {},
+      sales: y.sales || {},
+      botol: y.botol || {},
+    };
+  } catch (e: any) {
+    console.warn("[konvensi] data BK gagal:", e?.message || e);
+    return null;
+  }
+}
+app.get("/api/getKonvensi", async (req, res) => {
+  try {
+    const db = loadData();
+    const cfg = konvensiNormalisasi(db.konvensiKonfig);
+    const q = Number(req.query.tahun);
+    const tahun = Number.isFinite(q) && q >= 2000 && q <= 2100 ? Math.round(q) : cfg.tahun;
+    const kcfg = kontesNormalisasi(db.kontesKonfig);
+    const r = await konvensiTarikCache(db, kcfg, tahun, req.query.segar === "1");
+    if (!r.ok) return res.status(400).json(r);
+    const yl: Record<string, any> = {};
+    Object.keys(r.yl).forEach((a) => { yl[a] = { nama: r.yl[a].nama, area: a, sales: r.yl[a].sales, botol: r.yl[a].botol }; });
+    const tkuManual: Record<string, string> = {};
+    Object.keys(kcfg.yl || {}).forEach((a) => { if (kcfg.yl[a]?.tku) tkuManual[a] = kcfg.yl[a].tku; });
+    res.json({
+      ok: true, config: cfg, tahun,
+      hariIni: new Date(Date.now() + WIB_MS).toISOString().slice(0, 10),
+      tkuJadwal: await kontesTkuDariJadwal(), tkuManual,
+      hari: { center: kcfg.rules.center.hari, ganjil: kcfg.rules.ganjil.hari, genap: kcfg.rules.genap.hari },
+      hariBuka: r.hariBuka, yl,
+    });
+  } catch (err: any) {
+    console.warn("[konvensi] gagal menarik data:", err?.message || err);
+    res.status(500).json({ ok: false, error: "Gagal menarik data konvensi." });
+  }
+});
+
+app.post("/api/saveKonvensiConfig", async (req, res) => {
+  const { config } = req.body || {};
+  if (!config || typeof config !== "object" || Array.isArray(config)) return res.status(400).json({ ok: false, error: "Pengaturan konvensi tidak valid." });
+  const db = loadData();
+  db.konvensiKonfig = konvensiNormalisasi(config);
+  await saveData(db);
+  res.json({ ok: true, config: db.konvensiKonfig });
+});
+
 // Kelompok TKU tiap YL (Center / Dropping Ganjil / Dropping Genap) diambil dari Jadwal Kunjungan
 // yang sudah diatur admin di menu Target & Kompensasi (bk_jadwal.cfg.mode). Pola "manual" atau belum diatur
 // tidak dihitung di sini, jadi kelompoknya memakai isian manual di Pengaturan Kontes. Di-cache 60 detik.
@@ -3231,9 +3313,12 @@ async function getKontesForBk(ylRow: any): Promise<any | null> {
   const db = loadData();
   const cfg = kontesNormalisasi(db.kontesKonfig);
   const area = normArea(resolveYlAreaFromJossDb(db, ylRow));
+  // Konvensi ikut di paket yang sama dengan Kontes (satu versi, satu sinkron). Tidak mengubah isi Kontes.
+  const konv = await konvensiUntukBk(db, area);
   const withV = (p: any) => {
-    const h = crypto.createHash("sha1").update(JSON.stringify(p)).digest("hex").slice(0, 6);
-    return { v: parseInt(h, 16) || 1, ...p };
+    const q = { ...p, konvensi: konv };
+    const h = crypto.createHash("sha1").update(JSON.stringify(q)).digest("hex").slice(0, 6);
+    return { v: parseInt(h, 16) || 1, ...q };
   };
   if (!cfg.enabled) return withV({ on: false });
   const s0 = area ? cfg.yl[area] : undefined;
@@ -6956,13 +7041,62 @@ app.get("/api/getDashboardDP1", async (req, res) => {
 });
 
 // 9. Gemini AI Evaluation - Deeper, structured and highly Jember 1 specific
+// Ringkasan Evaluasi BK (harian semua YL) untuk konteks Analisa AI admin.
+// Sumber sama dengan bagian "Evaluasi BK" di bawah Evaluasi Harian (computeTeamEval, cache 60 dtk).
+async function buildBkEvalTextForAi(month: string): Promise<string> {
+  const kosong = "Data Evaluasi BK belum tersedia untuk bulan ini (jangan mengarang angka BK).";
+  try {
+    if (!/^\d{4}-\d{2}$/.test(month) || month < BK_CUTOFF_MONTH || !bkAdminHandle || typeof bkAdminHandle.computeTeamEval !== "function") return kosong;
+    let out: any;
+    const hit = bkTeamEvalCache.get(month);
+    if (hit && Date.now() - hit.at < 60_000) out = hit.data;
+    else {
+      out = await bkAdminHandle.computeTeamEval(month);
+      if (bkTeamEvalCache.size > 6) bkTeamEvalCache.clear();
+      bkTeamEvalCache.set(month, { at: Date.now(), data: out });
+    }
+    const dates = Object.keys(out?.days || {}).sort();
+    if (!out?.found || dates.length === 0) return kosong;
+    const pct = (a: number, b: number) => (b > 0 ? Math.round((a / b) * 100) : 0);
+    const yls: any[] = out.yls || [];
+    const lines: string[] = [];
+    lines.push("Istilah BK: PLG=pelanggan terjadwal, RK=rumah didatangi, RA=ada orang, RB=rumah beli, %Beli=RB/PLG, PB=propaganda baru, tot=total botol.");
+    lines.push("PER HARI (tim, 10 hari terakhir yang ada datanya):");
+    for (const d of dates.slice(-10)) {
+      const t = out.days[d].team || {};
+      const pv = out.days[d].prev || {};
+      lines.push(`- ${d}: ${t.tot || 0} btl (pagi ${t.pagi || 0}, sore ${t.sore || 0}), ${t.yl || 0} YL, PLG ${t.plg || 0}, RK ${t.rk || 0}, RA ${t.ra || 0}, RB ${t.rb || 0}, %Beli ${pct(t.rb || 0, t.plg || 0)}%, PB ${t.pbN || 0}, pembanding minggu lalu: ${pv.tot || 0} btl`);
+    }
+    const agg = new Map<number, { tot: number; hari: number; plg: number; rb: number; pb: number }>();
+    for (const d of dates) {
+      for (const r of out.days[d].rows || []) {
+        const a = agg.get(r.i) || { tot: 0, hari: 0, plg: 0, rb: 0, pb: 0 };
+        a.tot += r.tot || 0; a.plg += r.plg || 0; a.rb += r.rb || 0; a.pb += r.pbN || 0;
+        if ((r.tot || 0) > 0) a.hari++;
+        agg.set(r.i, a);
+      }
+    }
+    lines.push("PER YL (akumulasi bulan berjalan, urut botol terbanyak):");
+    [...agg.entries()].sort((x, y) => y[1].tot - x[1].tot).forEach(([i, a]) => {
+      const y = yls[i] || {};
+      lines.push(`- ${y.area ? "Area " + y.area + " " : ""}${y.nama || "YL"}: ${a.tot} btl dalam ${a.hari} hari (rata-rata ${a.hari ? Math.floor(a.tot / a.hari) : 0}/hari), %Beli ${pct(a.rb, a.plg)}%, PB ${a.pb}`);
+    });
+    return lines.join("\n");
+  } catch {
+    return kosong;
+  }
+}
+
 app.post("/api/gemini/evaluate", async (req, res) => {
-  const { data } = req.body;
+  const { data, month } = req.body;
   if (!process.env.GEMINI_API_KEY) {
     return res.json({
       insight: "<b>Mode Demo:</b> Kunci API Gemini tidak terkonfigurasi di server. Silakan hubungi admin untuk menyetel GEMINI_API_KEY di panel Secrets agar mendapatkan analisis berbasis AI yang mendalam."
     });
   }
+
+  const bkMonth = /^\d{4}-\d{2}$/.test(String(month || "")) ? String(month) : "";
+  const bkText = bkMonth ? await buildBkEvalTextForAi(bkMonth) : "Bulan tidak dikirim, data Evaluasi BK tidak dilampirkan.";
 
   const prompt = `
 Anda adalah konsultan bisnis senior khusus manajemen sales Yakult Lady (YL) Unit DP Jember 1.
@@ -6976,12 +7110,17 @@ PENTING UNTUK DIPAHAMI TERKAIT METRIK:
 Berikut adalah data kinerja harian tim YL saat ini:
 ${JSON.stringify(data)}
 
+EVALUASI BK (Buku Kunjungan, dari catatan lapangan tiap YL; bulan ${bkMonth || "-"}):
+${bkText}
+Gunakan data BK ini bersama data harian di atas. Kaitkan hubungan antara %Beli rumah, PB, dan jumlah botol. Jika data BK kosong, katakan jujur dan jangan mengarang.
+
 Berdasarkan data di atas, tolong berikan analisis performa yang SANGAT mendalam, komprehensif, dan taktis dalam Bahasa Indonesia. Format dalam HTML bersih (gunakan tag seperti <p>, <b>, <ul>, <li>, <strong>, dll) dengan struktur sebagai berikut:
 
 1. <b>🚨 HIGHLIGHT OPERASIONAL UTAMA:</b> Ringkasan singkat performa tim hari ini, termasuk pencapaian target kumulatif dan metrik penting lainnya.
 2. <b>🏆 ANALISIS PERFORMA TERBAIK (SQUAD JUARA):</b> YL dengan kinerja terbaik dari segi penjualan, pertumbuhan, propaganda, atau rasio kunjungan. Berikan apresiasi spesifik.
 3. <b>⚠️ AREA PERBAIKAN & NEGATIF HIGHLIGHTS:</b> Identifikasi YL yang memerlukan perhatian khusus (misalnya tingkat Balik Botol / BB yang tinggi, atau rasio kunjungan yang rendah). Berikan saran taktis perbaikan rute.
-4. <b>💡 REKOMENDASI STRATEGIS & RENCANA AKSI:</b> Rekomendasi konkret untuk Manager DP Jember 1 guna meningkatkan efisiensi operasional tim di lapangan esok hari.
+4. <b>📒 EVALUASI BK (BUKU KUNJUNGAN):</b> Ringkas tren harian BK, YL dengan %Beli rumah tertinggi/terendah, dan kaitannya dengan penjualan.
+5. <b>💡 REKOMENDASI STRATEGIS & RENCANA AKSI:</b> Rekomendasi konkret untuk Manager DP Jember 1 guna meningkatkan efisiensi operasional tim di lapangan esok hari.
 `;
 
   try {

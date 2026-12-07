@@ -1,4 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useState } from "react";
+import { createPortal } from "react-dom";
 import { RefreshCw, Download, Users, FileSpreadsheet, Info } from "lucide-react";
 import {
   P,
@@ -7,6 +8,7 @@ import {
   lhpOf,
   kpBuild,
   KPGrid,
+  KPViewer,
   kpXlsx,
   rkBuild,
   rkMet,
@@ -17,9 +19,17 @@ import {
   SheetView,
   normalizeViewerState,
 } from "../bk/App.jsx";
+import { applyMasterToBkState } from "../bk/jossSync.js";
 import { YLLady, MotivasiConfig, Transaction, cleanYlName } from "../types";
 import { getStoredManagerPin } from "../lib/storage";
 import { downloadBlob } from "../utils/fileDownloader";
+
+const TypedKPViewer = KPViewer as React.ComponentType<{
+  M: any;
+  lock?: boolean;
+  ctl?: any;
+  onZoom?: (z: number) => void;
+}>;
 
 export interface PlgPjlViewProps {
   ylList?: any[];
@@ -255,6 +265,13 @@ function buildTeamRekapSheet(entries: ComputedYlEntry[], ym: string) {
   return { cells, mg, nr: totalRow, nc: 92, W, fr: 9 };
 }
 
+const VAR_FC: Record<string, string> = {
+  YO: "var(--variant-yo)",
+  OM: "var(--variant-om)",
+  OS: "var(--variant-os)",
+  YT: "var(--variant-yt)",
+};
+
 function buildTeamRrkSheet(entries: ComputedYlEntry[], weeks: Array<{ no: number; days: string[] }>, pEnd: string) {
   const cells: Record<number, { v?: any; s: Record<string, any> }> = {};
   const mg: number[][] = [];
@@ -341,7 +358,7 @@ function buildTeamRrkSheet(entries: ComputedYlEntry[], weeks: Array<{ no: number
     r++;
     w.days.forEach((_, i) =>
       ["Sesi", "Kunjungan", "OM05", "OS05", "YO05", "YT05"].forEach((t, j) =>
-        box(r, 1 + 6 * i + j, r, 1 + 6 * i + j, t, {}, 1)
+        box(r, 1 + 6 * i + j, r, 1 + 6 * i + j, t, { fc: VAR_FC[t.slice(0, 2)] }, 1)
       )
     );
     r++;
@@ -352,7 +369,7 @@ function buildTeamRrkSheet(entries: ComputedYlEntry[], weeks: Array<{ no: number
         box(r, c0, r, c0, x ? x.jam : "", {}, 1);
         box(r, c0 + 1, r, c0 + 1, x ? x.kun : "", {}, 1);
         P.forEach((p: string, j: number) =>
-          box(r, c0 + 2 + j, r, c0 + 2 + j, x ? x.v[p] : "", {}, 1)
+          box(r, c0 + 2 + j, r, c0 + 2 + j, x ? x.v[p] : "", { fc: VAR_FC[p] }, 1)
         );
       });
       r++;
@@ -434,7 +451,7 @@ function buildTeamKpState(entries: ComputedYlEntry[], ym: string) {
         });
       }
 
-      const lhp = lhpOf(s, d);
+      const lhp = lhpOf(s, d, Boolean(s.master && s.master.data));
       const lhpSum = P.reduce((acc: number, p: string) => acc + Number(lhp?.[p] || 0), 0);
       if (lhpSum > 0) {
         if (!mergedLhpd[d]) mergedLhpd[d] = { OM: 0, OS: 0, YO: 0, YT: 0 };
@@ -793,6 +810,8 @@ function PlgPjlViewInner({
   const [errorMsg, setErrorMsg] = useState<string>("");
   const [items, setItems] = useState<BkPlgPjlApiItem[]>([]);
   const [kpZoom, setKpZoom] = useState<number>(1);
+  const [kpFull, setKpFull] = useState<boolean>(false);
+  const kpCtl = useMemo<any>(() => ({}), []);
   const [kpLock, setKpLock] = useState<boolean>(true);
   const [exportMsg, setExportMsg] = useState<string>("");
 
@@ -851,7 +870,13 @@ function PlgPjlViewInner({
         kode: state.kp?.kode || item.yl_id,
         area: state.kp?.area || item.area || KPDEF.area,
       };
-      const rk = rkBuild(state, activeMonth);
+      // Pasang master Joss (LHP/realisasi, breakdown, BB) seperti di HP YL, supaya angka sama
+      const masterWrap = (item as any).master;
+      if (masterWrap && masterWrap.data && typeof masterWrap.data === "object") {
+        applyMasterToBkState(state, { rev: Math.max(1, Number(masterWrap.rev || 0)), data: masterWrap.data });
+      }
+      const jossOn = Boolean(state.master && state.master.data);
+      const rk = rkBuild(state, activeMonth, jossOn);
       const met = rkMet(rk, kc);
       return { item, state, kc, rk, met };
     });
@@ -866,6 +891,13 @@ function PlgPjlViewInner({
       setSelectedYl("ALL");
     }
   }, [computedEntries, selectedYl]);
+
+  // Report KP hanya per YL: bila masih "Semua YL", otomatis pilih YL pertama
+  useEffect(() => {
+    if (subTab === "kp" && selectedYl === "ALL" && computedEntries.length > 0) {
+      setSelectedYl(computedEntries[0].item.yl_id);
+    }
+  }, [subTab, selectedYl, computedEntries]);
 
   const selectedEntry = useMemo(
     () =>
@@ -986,13 +1018,16 @@ function PlgPjlViewInner({
   // KP sheet memoized
   const kpData = useMemo(() => {
     if (subTab !== "kp" || !/^\d{4}-\d{2}$/.test(activeMonth)) return null;
+    // KP hanya per YL (tampilan gabungan semua YL dihapus)
     if (selectedEntry) {
-      return kpBuild(selectedEntry.state, activeMonth);
+      return kpBuild(
+        selectedEntry.state,
+        activeMonth,
+        Boolean(selectedEntry.state.master && selectedEntry.state.master.data)
+      );
     }
-    if (computedEntries.length === 0) return null;
-    const mergedState = buildTeamKpState(computedEntries, activeMonth);
-    return kpBuild(mergedState, activeMonth);
-  }, [subTab, activeMonth, selectedEntry, computedEntries]);
+    return null;
+  }, [subTab, activeMonth, selectedEntry]);
 
   if (historicalData) {
     return (
@@ -1216,7 +1251,10 @@ function PlgPjlViewInner({
               <button
                 key={id}
                 type="button"
-                onClick={() => setSubTab(id)}
+                onClick={() => {
+                  setSubTab(id);
+                  if (id === "kp") setKpFull(true);
+                }}
                 className={`px-3 py-1.5 rounded-lg text-xs font-bold transition-colors cursor-pointer ${
                   subTab === id
                     ? "bg-red-700 text-white shadow-xs"
@@ -1236,9 +1274,11 @@ function PlgPjlViewInner({
               aria-label="Pilih Yakult Lady"
               className="w-full sm:w-64 h-9 px-2.5 rounded-xl border border-neutral-300 dark:border-neutral-700 bg-neutral-50 dark:bg-neutral-800 text-xs font-bold text-neutral-900 dark:text-neutral-100 cursor-pointer"
             >
-              <option value="ALL">
-                Semua YL (Total Tim · {computedEntries.length} YL)
-              </option>
+              {subTab !== "kp" && (
+                <option value="ALL">
+                  Semua YL (Total Tim · {computedEntries.length} YL)
+                </option>
+              )}
               {computedEntries.map((ent) => (
                 <option key={ent.item.yl_id} value={ent.item.yl_id}>
                   {shortYlLabel(ent.item.nama, ent.item.yl_id)}
@@ -1512,58 +1552,62 @@ function PlgPjlViewInner({
               </div>
             )}
 
-            {/* SUBTAB 3: REPORT KP */}
-            {subTab === "kp" && kpData && (
-              <div className="space-y-3">
-                <div className="bg-white rounded-xl border border-slate-200 px-3 py-2.5 flex flex-wrap items-center justify-between gap-2">
+            {/* SUBTAB 3: REPORT KP — hanya per YL, langsung layar penuh */}
+            {subTab === "kp" && kpData && (() => {
+              const kpTools = (
+                <div className="flex flex-wrap items-center justify-between gap-2">
                   <label className="text-xs font-medium text-slate-700 flex items-center gap-1.5 cursor-pointer">
-                    <input
-                      type="checkbox"
-                      checked={kpLock}
-                      onChange={(e) => setKpLock(e.target.checked)}
-                    />
-                    <span>Kunci kolom nama saat geser</span>
+                    <input type="checkbox" checked={kpLock} onChange={(e) => setKpLock(e.target.checked)} />
+                    <span>Kunci kolom nama</span>
                   </label>
-
-                  <div className="flex items-center gap-2">
+                  <div className="flex items-center gap-1.5">
                     <div className="flex items-center rounded-lg border border-slate-300 bg-white overflow-hidden h-8">
-                      <button
-                        type="button"
-                        onClick={() =>
-                          setKpZoom((v) => Math.max(0.5, Math.round((v - 0.15) * 100) / 100))
-                        }
-                        aria-label="Perkecil"
-                        className="w-8 h-full text-base font-bold text-slate-800 hover:bg-slate-100 cursor-pointer"
-                      >
-                        −
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => setKpZoom(1)}
-                        aria-label="Reset zoom"
-                        className="min-w-[52px] h-full px-1 border-x border-slate-300 text-xs font-bold text-slate-800 tabular-nums hover:bg-slate-100 cursor-pointer"
-                      >
-                        {Math.round(kpZoom * 100)}%
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() =>
-                          setKpZoom((v) => Math.min(3, Math.round((v + 0.15) * 100) / 100))
-                        }
-                        aria-label="Perbesar"
-                        className="w-8 h-full text-base font-bold text-slate-800 hover:bg-slate-100 cursor-pointer"
-                      >
-                        +
-                      </button>
+                      <button type="button" onClick={() => kpCtl.zout && kpCtl.zout()} aria-label="Perkecil" className="w-8 h-full text-base font-bold text-slate-800 hover:bg-slate-100 cursor-pointer">−</button>
+                      <button type="button" onClick={() => kpCtl.reset && kpCtl.reset()} aria-label="Reset zoom normal" title="Reset ke ukuran normal (100%)" className="min-w-[52px] h-full px-1 border-x border-slate-300 text-xs font-bold text-slate-800 tabular-nums hover:bg-slate-100 cursor-pointer">{Math.round(kpZoom * 100)}%</button>
+                      <button type="button" onClick={() => kpCtl.zin && kpCtl.zin()} aria-label="Perbesar" className="w-8 h-full text-base font-bold text-slate-800 hover:bg-slate-100 cursor-pointer">+</button>
                     </div>
+                    <button type="button" onClick={() => kpCtl.fit && kpCtl.fit()} aria-label="Pas lebar layar" title="Tampilkan seluruh kolom pas layar" className="h-8 px-2.5 rounded-lg border border-slate-300 bg-white text-xs font-bold text-slate-800 hover:bg-slate-100 cursor-pointer">Pas</button>
                   </div>
                 </div>
-
-                <div className="bg-white rounded-xl border border-slate-200 shadow-xs overflow-auto max-h-[75vh]">
-                  <KPGrid M={kpData} lock={kpLock} z={kpZoom} />
+              );
+              if (kpFull) {
+                return createPortal(
+                  <div className="bk-light-surface fixed inset-x-0 top-0 z-[9999] bg-slate-50 flex flex-col gap-2 p-2" style={{ height: "100dvh" }}>
+                    <div className="shrink-0 flex flex-wrap items-center gap-2">
+                      <select
+                        value={selectedYl}
+                        onChange={(e) => setSelectedYl(e.target.value)}
+                        aria-label="Pilih Yakult Lady"
+                        className="h-8 min-w-0 flex-1 px-2 rounded-lg border border-slate-300 bg-white text-xs font-bold text-slate-900 cursor-pointer"
+                      >
+                        {computedEntries.map((ent) => (
+                          <option key={ent.item.yl_id} value={ent.item.yl_id}>
+                            {shortYlLabel(ent.item.nama, ent.item.yl_id)}
+                            {ent.item.area ? ` (${shortArea(ent.item.area, ent.item.yl_id)})` : ""}
+                          </option>
+                        ))}
+                      </select>
+                      <button type="button" onClick={handleDownloadXlsx} className="h-8 px-3 rounded-lg bg-emerald-700 text-white text-xs font-bold cursor-pointer">Unduh .xlsx</button>
+                      <button type="button" onClick={() => setKpFull(false)} className="h-8 px-3 rounded-lg bg-slate-800 text-white text-xs font-bold cursor-pointer">Tutup</button>
+                    </div>
+                    <div className="shrink-0">{kpTools}</div>
+                    <TypedKPViewer M={kpData} lock={kpLock} ctl={kpCtl} onZoom={setKpZoom} />
+                  </div>,
+                  document.body
+                );
+              }
+              return (
+                <div className="space-y-3">
+                  <div className="bg-white rounded-xl border border-slate-200 px-3 py-2.5 space-y-2">
+                    {kpTools}
+                    <button type="button" onClick={() => setKpFull(true)} className="h-8 px-3 rounded-lg bg-slate-800 text-white text-xs font-bold cursor-pointer">Layar penuh</button>
+                  </div>
+                  <div className="flex flex-col min-h-0" style={{ height: "75dvh" }}>
+                    <TypedKPViewer M={kpData} lock={kpLock} ctl={kpCtl} onZoom={setKpZoom} />
+                  </div>
                 </div>
-              </div>
-            )}
+              );
+            })()}
           </>
         )}
       </div>

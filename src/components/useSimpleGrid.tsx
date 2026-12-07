@@ -715,11 +715,23 @@ export function useSimpleGrid({
     };
 
     const handleNativePaste = (e: ClipboardEvent) => {
-      const activeTag = (e.target as HTMLElement)?.tagName?.toLowerCase();
-      if (activeTag === "input" || activeTag === "textarea") return;
+      // Sudah ditangani handler lain (mis. onPaste sel / grid lain): jangan diproses ganda.
+      if (e.defaultPrevented) return;
+      const targetEl = e.target as HTMLElement | null;
+      const activeTag = targetEl?.tagName?.toLowerCase();
+      const isField = activeTag === "input" || activeTag === "textarea";
+      if (isField && targetEl?.closest?.("[data-no-grid-paste]")) return;
       if (!selectionRef.current) return;
 
       const text = e.clipboardData?.getData("text/plain");
+      // Kalau fokus ada di kolom input (mis. bilah input spreadsheet) dan isi yang
+      // ditempel hanya SATU nilai, biarkan input menanganinya sendiri. Kalau isinya
+      // tabel (ada tab / banyak baris) dari Spreadsheets, tempel langsung ke grid
+      // tanpa kotak konfirmasi.
+      if (isField) {
+        const isTable = !!text && (text.includes("\t") || /\r?\n./.test(text.replace(/\s+$/, "")));
+        if (!isTable) return;
+      }
       if (text && text.length > 0) {
         e.preventDefault();
         handlePaste(text, selectionRef.current);

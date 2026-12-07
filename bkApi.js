@@ -28,7 +28,7 @@ const int0 = (v) => Number.isInteger(v) && v >= 0;
 const num = (v) => { const n = Number(v); return Number.isFinite(n) && n >= 0 ? Math.round(n) : 0; };
 
 /** Logika sinkron. `repo` = akses data (lihat supabaseRepo / memoryRepo). */
-export function createBkService(repo, { now = () => new Date(), verifySessionToken = null, onPushed = null, onFoto = null, getMotivasi = null, getKontes = null } = {}) {
+export function createBkService(repo, { now = () => new Date(), verifySessionToken = null, onPushed = null, onFoto = null, getMotivasi = null, getKontes = null, getKonvensi = null } = {}) {
   const hasSesi = typeof repo.getSesi === 'function';
   const sesiSvc = hasSesi ? createSesiService(repo, { now: () => now().getTime() }) : null;
   const sesiOf = async (yl, b) => {
@@ -77,6 +77,15 @@ export function createBkService(repo, { now = () => new Date(), verifySessionTok
       return await getKontes(row);
     } catch (e) {
       console.error('[bk] kontes:', e && e.message);
+      return null;
+    }
+  };
+  const konvensiOf = async (row) => {
+    if (typeof getKonvensi !== 'function') return null;
+    try {
+      return await getKonvensi(row);
+    } catch (e) {
+      console.error('[bk] konvensi:', e && e.message);
       return null;
     }
   };
@@ -138,6 +147,8 @@ export function createBkService(repo, { now = () => new Date(), verifySessionTok
     if (mot && mot.v !== (int0(b.mot_v) ? b.mot_v : 0)) body.mot = mot;
     const kon = await kontesOf(a.row);
     if (kon && kon.v !== (int0(b.kontes_v) ? b.kontes_v : 0)) body.kontes = kon;
+    const konv = await konvensiOf(a.row);
+    if (konv && konv.v !== (int0(b.konvensi_v) ? b.konvensi_v : 0)) body.konvensi = konv;
     return { status: 200, body };
   }
 
@@ -187,6 +198,7 @@ export function createBkService(repo, { now = () => new Date(), verifySessionTok
         pk: await pkOf(),
         mot: motOf(),
         kontes: await kontesOf(a.row),
+        konvensi: await konvensiOf(a.row),
       },
     };
   }
@@ -347,11 +359,11 @@ function rateGuard(now = () => Date.now()) {
   };
 }
 
-export function mountBkApi(app, express, { repo, getClient, verifySessionToken, onPushed, onFoto, getMotivasi, getKontes } = {}) {
+export function mountBkApi(app, express, { repo, getClient, verifySessionToken, onPushed, onFoto, getMotivasi, getKontes, getKonvensi } = {}) {
   let service = null;
   try {
     const r = repo || (typeof getClient === 'function' ? supabaseRepo(getClient) : null);
-    if (r) service = createBkService(r, { verifySessionToken, onPushed, onFoto, getMotivasi, getKontes });
+    if (r) service = createBkService(r, { verifySessionToken, onPushed, onFoto, getMotivasi, getKontes, getKonvensi });
   } catch (e) {
     console.error('[bk] gagal menyiapkan penyimpanan:', e && e.message);
   }

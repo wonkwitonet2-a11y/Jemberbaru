@@ -6,6 +6,25 @@ import './index.css';
 import './theme.css';
 import {installNativeClipboard} from './lib/nativeClipboard';
 
+// Abaikan notifikasi bawaan Chromium saat layout berubah cepat di dalam ResizeObserver (mis. Recharts ResponsiveContainer),
+// supaya tidak memicu error global palsu. Error lain tetap diteruskan normal.
+if (typeof window !== 'undefined') {
+  window.addEventListener(
+    'error',
+    (e) => {
+      const msg = e?.message || '';
+      if (
+        msg === 'ResizeObserver loop completed with undelivered notifications.' ||
+        msg === 'ResizeObserver loop limit exceeded'
+      ) {
+        e.stopImmediatePropagation();
+        e.preventDefault();
+      }
+    },
+    true,
+  );
+}
+
 // The workspace reserves /api for its shared API service. Route this app's
 // legacy JOSS endpoints through a private path when the browser allows fetch to
 // be overridden. Some app builders expose window.fetch as a read-only getter.

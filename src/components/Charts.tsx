@@ -742,15 +742,25 @@ export const TrenHarianJocChart = memo(function TrenHarianJocChart({ data, month
   useEffect(() => {
     const el = wrapRef.current;
     if (!el) return;
-    const update = () => setWidth(Math.max(280, Math.floor(el.clientWidth)));
+    const update = () => {
+      const w = Math.max(280, Math.floor(el.clientWidth));
+      setWidth((prev) => (prev === w ? prev : w));
+    };
     update();
     if (typeof ResizeObserver === "undefined") {
       window.addEventListener("resize", update);
       return () => window.removeEventListener("resize", update);
     }
-    const ro = new ResizeObserver(update);
+    let raf = 0;
+    const ro = new ResizeObserver(() => {
+      cancelAnimationFrame(raf);
+      raf = requestAnimationFrame(update);
+    });
     ro.observe(el);
-    return () => ro.disconnect();
+    return () => {
+      cancelAnimationFrame(raf);
+      ro.disconnect();
+    };
   }, []);
 
   const { days, today, year, monthIndex } = useMemo(() => {

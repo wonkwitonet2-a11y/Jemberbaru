@@ -155,7 +155,9 @@ function BreakdownGridRowInner({
         }
 
         const cells = items.map((item, itemIdx) => {
-          const cIdx = (day - 1) * 4 + itemIdx;
+          // Indeks kolom grid = urutan kolom yang tampil (jadwal kunjungan), supaya paste/copy/isi-seret mengikuti kolom di layar
+          const colPos = visibleDays ? visibleDays.indexOf(day) : day - 1;
+          const cIdx = colPos * 4 + itemIdx;
           const cellProps = getCellProps ? getCellProps(rIdx, cIdx) : {};
           const val = dData[item] || 0;
 
@@ -163,7 +165,7 @@ function BreakdownGridRowInner({
             <td
               key={`${area}-${day}-${item}`}
               {...cellProps}
-              className={`bd-td select-none ${val ? "" : "bd-td-zero"} ${
+              className={`bd-td bd-n-${item} select-none ${val ? "" : "bd-td-zero"} ${
                 isUnderTarget && !cellProps.className?.includes("!bg-") ? "bd-td-warn" : ""
               } ${cellProps.className || ""}`}
             >
@@ -191,27 +193,27 @@ function BreakdownGridRowInner({
         const wt = w.yo + w.om + w.os + w.yt;
         return (
           <>
-            <td className={numCls(w.yo, "bd-td-sum bd-g-sum select-text cursor-text")}>{nf(w.yo)}</td>
-            <td className={numCls(w.om, "bd-td-sum bd-g-sum select-text cursor-text")}>{nf(w.om)}</td>
-            <td className={numCls(w.os, "bd-td-sum bd-g-sum select-text cursor-text")}>{nf(w.os)}</td>
-            <td className={numCls(w.yt, "bd-td-sum bd-g-sum select-text cursor-text")}>{nf(w.yt)}</td>
+            <td className={numCls(w.yo, "bd-td-sum bd-g-sum bd-n-yo select-text cursor-text")}>{nf(w.yo)}</td>
+            <td className={numCls(w.om, "bd-td-sum bd-g-sum bd-n-om select-text cursor-text")}>{nf(w.om)}</td>
+            <td className={numCls(w.os, "bd-td-sum bd-g-sum bd-n-os select-text cursor-text")}>{nf(w.os)}</td>
+            <td className={numCls(w.yt, "bd-td-sum bd-g-sum bd-n-yt select-text cursor-text")}>{nf(w.yt)}</td>
             <td className={numCls(wt, "bd-td-total bd-g-sumt select-text cursor-text")}>{nf(wt)}</td>
           </>
         );
       })()}
 
       {/* Akumulasi 4 item + total */}
-      <td className={numCls(totYo, "bd-td-sum bd-g-sum select-text cursor-text")}>{nf(totYo)}</td>
-      <td className={numCls(totOm, "bd-td-sum bd-g-sum select-text cursor-text")}>{nf(totOm)}</td>
-      <td className={numCls(totOs, "bd-td-sum bd-g-sum select-text cursor-text")}>{nf(totOs)}</td>
-      <td className={numCls(totYt, "bd-td-sum bd-g-sum select-text cursor-text")}>{nf(totYt)}</td>
+      <td className={numCls(totYo, "bd-td-sum bd-g-sum bd-n-yo select-text cursor-text")}>{nf(totYo)}</td>
+      <td className={numCls(totOm, "bd-td-sum bd-g-sum bd-n-om select-text cursor-text")}>{nf(totOm)}</td>
+      <td className={numCls(totOs, "bd-td-sum bd-g-sum bd-n-os select-text cursor-text")}>{nf(totOs)}</td>
+      <td className={numCls(totYt, "bd-td-sum bd-g-sum bd-n-yt select-text cursor-text")}>{nf(totYt)}</td>
       <td className={numCls(grandTotal, "bd-td-total bd-g-sumt select-text cursor-text")}>{nf(grandTotal)}</td>
 
       {/* Rata-rata 4 item + total */}
-      <td className={numCls(avgYo, "bd-td-avg bd-g-avg select-text cursor-text")}>{nf(avgYo)}</td>
-      <td className={numCls(avgOm, "bd-td-avg bd-g-avg select-text cursor-text")}>{nf(avgOm)}</td>
-      <td className={numCls(avgOs, "bd-td-avg bd-g-avg select-text cursor-text")}>{nf(avgOs)}</td>
-      <td className={numCls(avgYt, "bd-td-avg bd-g-avg select-text cursor-text")}>{nf(avgYt)}</td>
+      <td className={numCls(avgYo, "bd-td-avg bd-g-avg bd-n-yo select-text cursor-text")}>{nf(avgYo)}</td>
+      <td className={numCls(avgOm, "bd-td-avg bd-g-avg bd-n-om select-text cursor-text")}>{nf(avgOm)}</td>
+      <td className={numCls(avgOs, "bd-td-avg bd-g-avg bd-n-os select-text cursor-text")}>{nf(avgOs)}</td>
+      <td className={numCls(avgYt, "bd-td-avg bd-g-avg bd-n-yt select-text cursor-text")}>{nf(avgYt)}</td>
       <td className="bd-td bd-td-avgt bd-g-avgt select-text cursor-text">{nf(avgTotal)}</td>
 
       {/* Target & pembanding */}

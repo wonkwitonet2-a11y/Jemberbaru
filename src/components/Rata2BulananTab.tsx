@@ -789,7 +789,7 @@ export function Rata2BulananTab({ ylList = [], defaultYearMonth }: Rata2BulananT
                   {/* YO */}
                   <td
                     {...getRata2CellProps(idx, 0)}
-                    className={`p-2 border-r border-slate-200 dark:border-slate-800 text-right font-bold font-mono tabular-nums text-neutral-900 dark:text-white relative select-none ${getRata2CellProps(idx, 0).className}`}
+                    className={`p-2 border-r border-slate-200 dark:border-slate-800 text-right font-bold font-mono tabular-nums text-neutral-900 dark:text-white bd-v-yo relative select-none ${getRata2CellProps(idx, 0).className}`}
                   >
                     {isEditing ? (
                       <input
@@ -809,7 +809,7 @@ export function Rata2BulananTab({ ylList = [], defaultYearMonth }: Rata2BulananT
                   {/* OM */}
                   <td
                     {...getRata2CellProps(idx, 1)}
-                    className={`p-2 border-r border-slate-200 dark:border-slate-800 text-right font-bold font-mono tabular-nums text-neutral-900 dark:text-white relative select-none ${getRata2CellProps(idx, 1).className}`}
+                    className={`p-2 border-r border-slate-200 dark:border-slate-800 text-right font-bold font-mono tabular-nums text-neutral-900 dark:text-white bd-v-om relative select-none ${getRata2CellProps(idx, 1).className}`}
                   >
                     {isEditing ? (
                       <input
@@ -829,7 +829,7 @@ export function Rata2BulananTab({ ylList = [], defaultYearMonth }: Rata2BulananT
                   {/* OS */}
                   <td
                     {...getRata2CellProps(idx, 2)}
-                    className={`p-2 border-r border-slate-200 dark:border-slate-800 text-right font-bold font-mono tabular-nums text-neutral-900 dark:text-white relative select-none ${getRata2CellProps(idx, 2).className}`}
+                    className={`p-2 border-r border-slate-200 dark:border-slate-800 text-right font-bold font-mono tabular-nums text-neutral-900 dark:text-white bd-v-os relative select-none ${getRata2CellProps(idx, 2).className}`}
                   >
                     {isEditing ? (
                       <input
@@ -849,7 +849,7 @@ export function Rata2BulananTab({ ylList = [], defaultYearMonth }: Rata2BulananT
                   {/* YT */}
                   <td
                     {...getRata2CellProps(idx, 3)}
-                    className={`p-2 border-r border-slate-200 dark:border-slate-800 text-right font-bold font-mono tabular-nums text-neutral-900 dark:text-white relative select-none ${getRata2CellProps(idx, 3).className}`}
+                    className={`p-2 border-r border-slate-200 dark:border-slate-800 text-right font-bold font-mono tabular-nums text-neutral-900 dark:text-white bd-v-yt relative select-none ${getRata2CellProps(idx, 3).className}`}
                   >
                     {isEditing ? (
                       <input
