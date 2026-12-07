@@ -116,7 +116,7 @@ export function BkAdminEmbed({
         area: resolvedArea,
       });
       setRev(Number(stateJson.rev || 0));
-      setSrvWarning(stateJson.mode === "memory" || stateJson.warning ? String(stateJson.warning || "Server memakai mode memori: data BK tidak permanen.") : "");
+      setSrvWarning(stateJson.warning ? String(stateJson.warning) : "");
 
       const rawData =
         stateJson.data && typeof stateJson.data === "object" ? stateJson.data : null;

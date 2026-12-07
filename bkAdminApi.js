@@ -1625,6 +1625,102 @@ export function resolveYlAreaFromJossDb(db, ylRow) {
 /**
  * In-memory repository untuk pratinjau (tanpa Supabase) dan pengujian unit.
  */
+/**
+ * Membuat repo memori BK PERMANEN: setiap perubahan disimpan ke tabel app_store (jalur yang sama dengan data Joss,
+ * jadi tidak butuh tabel bk_* maupun service key terpisah) dan dibaca ulang bila instance lain mengubahnya.
+ * store = { loadAll(), listMeta(), loadKeys(keys), save(key, obj) }. Bila simpan gagal, request ikut gagal (HP YL tahu & mengulang).
+ */
+export async function attachBkPersistence(repo, store, { log = console } = {}) {
+  const META = "bk_store_meta";
+  const STATE_PREFIX = "bk_store_state_";
+  const sig = new Map();
+  const seen = new Map();
+  let chain = Promise.resolve();
+  let lastCheck = 0;
+
+  const parts = () => {
+    const e = repo._export();
+    const out = {};
+    out[META] = { yl: e.yl, masters: e.masters, rekap: e.rekap, koreksi: e.koreksi, logs: e.logs, seragam: e.seragam, jadwal: e.jadwal };
+    for (const st of e.states) out[STATE_PREFIX + st.yl_id] = st;
+    return out;
+  };
+  const stamp = (v) => {
+    const n = Date.parse(String(v || ""));
+    return Number.isFinite(n) ? n : 0;
+  };
+  const apply = (rows) => {
+    const meta = rows.find((r) => r.key === META);
+    const states = rows.filter((r) => String(r.key).startsWith(STATE_PREFIX)).map((r) => r.data);
+    repo._import({ meta: meta ? meta.data : null, states });
+    const cur = parts();
+    for (const r of rows) {
+      seen.set(r.key, stamp(r.updated_at));
+      sig.set(r.key, JSON.stringify(cur[r.key]));
+    }
+  };
+  const flush = () => {
+    const run = chain.then(async () => {
+      const cur = parts();
+      for (const [k, v] of Object.entries(cur)) {
+        const sg = JSON.stringify(v);
+        if (sig.get(k) === sg) continue;
+        const at = await store.save(k, v);
+        sig.set(k, sg);
+        if (at) seen.set(k, stamp(at));
+      }
+    });
+    chain = run.catch(() => {});
+    return run;
+  };
+  const refresh = async (force) => {
+    const now = Date.now();
+    if (!force && now - lastCheck < 1500) return;
+    lastCheck = now;
+    const metas = await store.listMeta();
+    const stale = (metas || []).filter((m) => seen.get(m.key) !== stamp(m.updated_at)).map((m) => m.key);
+    if (!stale.length) return;
+    apply(await store.loadKeys(stale));
+  };
+
+  const initial = await store.loadAll();
+  if (initial.length) apply(initial);
+
+  const MUT = new Set(["upsertYl", "updateYlToken", "updateYlAktif", "saveYlState", "createKoreksi", "upsertYlMaster", "saveSeragam", "saveJadwal", "appendAdminLog", "casState", "upsertRekap"]);
+  const isRead = (n) => /^(get|list|compute)/.test(n);
+  const wrapObj = (obj) => {
+    for (const n of Object.keys(obj)) {
+      const f = obj[n];
+      if (n.startsWith("_") || typeof f !== "function") continue;
+      if (n === "asBkApiRepo") {
+        obj[n] = function () {
+          const o = f.apply(obj, arguments);
+          wrapObj(o);
+          return o;
+        };
+      } else if (MUT.has(n)) {
+        obj[n] = async function (...a) {
+          try { await refresh(true); } catch (e) { log.warn("[bkPersist] refresh gagal:", e && e.message); }
+          const r = await f.apply(obj, a);
+          await flush();
+          return r;
+        };
+      } else if (isRead(n)) {
+        obj[n] = async function (...a) {
+          try { await refresh(false); } catch (e) { log.warn("[bkPersist] refresh gagal:", e && e.message); }
+          return f.apply(obj, a);
+        };
+      }
+    }
+  };
+  wrapObj(repo);
+  repo.persisted = true;
+  repo.warning = null;
+  if (typeof process !== "undefined" && process.once) process.once("SIGTERM", () => { flush().catch(() => {}); });
+  log.log("[bkPersist] Data BK disimpan permanen di app_store (" + initial.length + " baris dimuat).");
+  return repo;
+}
+
 export function createMemoryBkAdminRepo(seed = {}) {
   const ylMap = new Map();
   const stateMap = new Map();
@@ -1663,6 +1759,39 @@ export function createMemoryBkAdminRepo(seed = {}) {
     ...sesiStore,
     ...jadwalStore,
     ...pkStore,
+
+    // Dipakai attachBkPersistence (simpan ke app_store seperti data Joss) — bukan bagian API publik.
+    _export() {
+      return {
+        yl: [...ylMap.values()],
+        states: [...stateMap.values()],
+        masters: [...masterMap.values()],
+        rekap: rekapList,
+        koreksi: koreksiList,
+        logs: adminLogs.slice(-200),
+        seragam: seragamRow,
+        jadwal: jadwalStore._jadwal ? [...jadwalStore._jadwal.values()] : [],
+      };
+    },
+    _import({ meta = null, states = [] } = {}) {
+      if (meta && typeof meta === "object") {
+        ylMap.clear();
+        for (const r of meta.yl || []) ylMap.set(r.yl_id, { ...r });
+        masterMap.clear();
+        for (const r of meta.masters || []) masterMap.set(r.yl_id, { ...r });
+        rekapList.splice(0, rekapList.length, ...(meta.rekap || []).map((r) => ({ ...r })));
+        koreksiList.splice(0, koreksiList.length, ...(meta.koreksi || []).map((r) => ({ ...r })));
+        adminLogs.splice(0, adminLogs.length, ...(meta.logs || []).map((r) => ({ ...r })));
+        nextLogId = adminLogs.reduce((m, l) => Math.max(m, Number(l.id) || 0), 0) + 1;
+        nextKoreksiId = koreksiList.reduce((m, k) => Math.max(m, Number(k.id) || 0), 0) + 1;
+        if (meta.seragam && typeof meta.seragam === "object") seragamRow = { ...meta.seragam };
+        if (jadwalStore._jadwal) {
+          jadwalStore._jadwal.clear();
+          for (const r of meta.jadwal || []) jadwalStore._jadwal.set(r.yl_id, { ...r });
+        }
+      }
+      for (const st of states) if (st && st.yl_id) stateMap.set(st.yl_id, { ...st });
+    },
 
     async listYl({ aktif } = {}) {
       const ymNow = currentYearMonth();
@@ -3806,6 +3935,18 @@ export function isMissingTableError(err) {
  */
 export async function mountBkAdminApi(app, express, options = {}) {
   let repo = options.repo || null;
+  const makeMemoryRepo = async () => {
+    const r = createMemoryBkAdminRepo();
+    const ps = typeof options.persistStore === "function" ? options.persistStore() : options.persistStore;
+    if (ps) {
+      try {
+        await attachBkPersistence(r, ps);
+      } catch (e) {
+        console.error("[bkAdminApi] Gagal memakai penyimpanan permanen app_store, tetap mode memori:", e?.message || e);
+      }
+    }
+    return r;
+  };
   _tbDbGetter = typeof options.getJossDb === "function" ? options.getJossDb : null;
 
   if (!repo) {
@@ -3845,16 +3986,16 @@ export async function mountBkAdminApi(app, express, options = {}) {
 
       if (missingTables.length > 0) {
         const warningMsg = `Tabel Supabase (${missingTables.join(", ")}) belum dibuat — memakai mode memori sementara. Jalankan sql/001_bk_schema.sql di SQL Editor Supabase.`;
-        repo = createMemoryBkAdminRepo();
-        repo.warning = warningMsg;
+        repo = await makeMemoryRepo();
+        if (!repo.persisted) repo.warning = warningMsg;
         console.warn(`[bkAdminApi] ${warningMsg}`);
       } else {
         repo = createSupabaseBkAdminRepo(sbClient);
         console.log("[bkAdminApi] Menggunakan database Supabase (service key).");
       }
     } else {
-      repo = createMemoryBkAdminRepo();
-      console.warn(`[bkAdminApi] ${MEMORY_MODE_WARNING} (SUPABASE_URL / SUPABASE_SERVICE_KEY belum diisi).`);
+      repo = await makeMemoryRepo();
+      if (!repo.persisted) console.warn(`[bkAdminApi] ${MEMORY_MODE_WARNING} (SUPABASE_URL / SUPABASE_SERVICE_KEY belum diisi).`);
     }
   }
 

@@ -7397,6 +7397,34 @@ async function onBkFoto(info: { yl: string; row: any; foto: string }) {
 async function startServer() {
   // Pasang endpoint admin BK dan endpoint sinkron BK (bkApi.js) sebelum API 404 fallback, static files, dan wildcard '*'
   bkAdminHandle = await mountBkAdminApi(app, express, {
+    // Cadangan permanen: bila tabel bk_* / service key belum siap, data BK disimpan di app_store (jalur yang sama dengan Joss)
+    persistStore: () => {
+      if (!supabase) return null;
+      const tbl = () => supabase.from("app_store") as any;
+      return {
+        async loadAll() {
+          const { data, error } = await tbl().select("key, data, updated_at").like("key", "bk_store_%");
+          if (error) throw new Error(error.message);
+          return data || [];
+        },
+        async listMeta() {
+          const { data, error } = await tbl().select("key, updated_at").like("key", "bk_store_%");
+          if (error) throw new Error(error.message);
+          return data || [];
+        },
+        async loadKeys(keys: string[]) {
+          const { data, error } = await tbl().select("key, data, updated_at").in("key", keys);
+          if (error) throw new Error(error.message);
+          return data || [];
+        },
+        async save(key: string, obj: any) {
+          const at = new Date().toISOString();
+          const { error } = await tbl().upsert([{ key, data: obj, updated_at: at }], { onConflict: "key" });
+          if (error) throw new Error(error.message);
+          return at;
+        },
+      };
+    },
     getManagerPin: async () => {
       await ensureDbReady();
       return String(loadData().managerPin || "1111").trim();
@@ -7419,7 +7447,7 @@ async function startServer() {
     ).trim();
     if (isValidHttpUrlServer(sbUrl) && sbServiceKey && bkAdminHandle?.repo?.mode !== "memory") {
       await mountBkApi(app, express, { lenientAuth: BK_LENIENT_AUTH, getClient: () => supabase, verifySessionToken: verifyBkSessionToken, onPushed: onBkPushed, onFoto: onBkFoto, getMotivasi: getMotivasiForBk, getKontes: getKontesForBk });
-    } else if (process.env.K_SERVICE && !process.env.BK_ALLOW_MEMORY) {
+    } else if (process.env.K_SERVICE && !process.env.BK_ALLOW_MEMORY && !bkAdminHandle?.repo?.persisted) {
       // Cloud Run tanpa Supabase siap: data di memori akan hilang saat restart / pindah instance.
       // Tolak sinkron agar HP YL TIDAK menandai data "sudah masuk Cloud" padahal tidak tersimpan permanen.
       console.error("[bkApi] Supabase/tabel BK belum siap di Cloud Run — sinkron BK ditolak (503) supaya data aman di HP YL.");
