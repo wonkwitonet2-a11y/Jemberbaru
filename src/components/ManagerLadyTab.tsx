@@ -57,9 +57,7 @@ function ManagerLadyTabInner({
       <div className="bg-white dark:bg-neutral-900 rounded-2xl p-4 border border-neutral-200 dark:border-neutral-800 shadow-sm space-y-3">
         <div className="flex items-center justify-between">
           <div>
-            <p className="text-[10px] text-neutral-500 dark:text-neutral-400 leading-relaxed font-bold">
-              Kelola nama lengkap, PIN login, status keaktifan/resign, serta pendaftaran YL baru. Tombol Hapus akan menghapus YL secara permanen dari seluruh sistem.
-            </p>
+            
           </div>
           <span className="text-[10px] font-bold bg-brand-50 dark:bg-brand-950/60 text-brand-700 dark:text-brand-300 px-2.5 py-1 rounded-lg border border-brand-200 dark:border-brand-800">
             Total: {ylList.length} YL ({ylList.filter((y) => y.status !== "Resign").length} Aktif)

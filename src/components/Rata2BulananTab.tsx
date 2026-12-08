@@ -576,9 +576,7 @@ export function Rata2BulananTab({ ylList = [], defaultYearMonth }: Rata2BulananT
               <h2 className="text-sm sm:text-base font-black uppercase tracking-wider text-emerald-300">
                 Menu Data Rata-Rata Bulanan
               </h2>
-              <p className="text-xs text-slate-300 mt-0.5">
-                Input manual, kelola, dan hapus permanen data rata-rata penjualan per bulan
-              </p>
+              
             </div>
           </div>
 

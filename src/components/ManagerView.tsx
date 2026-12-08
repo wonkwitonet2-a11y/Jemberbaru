@@ -4774,9 +4774,7 @@ export function ManagerView({
                                     {isIkutJht ? `- ${formatRp(jhtVal)}` : "Rp 0"}
                                   </span>
                                 </div>
-                                <span className="text-[10px] text-neutral-500 dark:text-neutral-400 font-normal italic block mt-1 leading-snug font-sans">
-                                  *Nilai ini hanya ditampilkan. Untuk mengubah Iuran JHT, edit di tabel Profil/Kelola Yakult Lady.
-                                </span>
+                                
                               </td>
                             </tr>
                             <tr className="text-rose-600 dark:text-rose-400 bg-rose-50/40 dark:bg-rose-950/20">
@@ -4884,9 +4882,7 @@ export function ManagerView({
               <h2 className="text-xs font-bold text-indigo-900 dark:text-indigo-300 uppercase tracking-wider">
                 <span className="inline-flex items-center gap-1.5"><MenuTitleIcon id="archive" className="w-4 h-4 text-indigo-600 dark:text-indigo-300" />Archive Editor (Edit Data Masa Lalu)</span>
               </h2>
-              <p className="text-[10px] text-neutral-500 dark:text-neutral-400 font-medium">
-                Masuk ke lingkungan terisolasi untuk melihat dan merevisi data arsip bulan-bulan sebelumnya yang tersimpan di Supabase tanpa mempengaruhi bulan berjalan.
-              </p>
+              
               <button
                 onClick={() => setShowArchiveEditor(true)}
                 className="w-full bg-indigo-600 hover:bg-indigo-700 text-white font-bold text-xs py-2.5 rounded-xl transition-all cursor-pointer shadow flex items-center justify-center gap-2 mt-2"
@@ -4900,9 +4896,7 @@ export function ManagerView({
               <h2 className="text-xs font-bold text-emerald-900 dark:text-emerald-300 uppercase tracking-wider">
                 📊 Arsip Target Tahunan (Rekap Semester & Tahunan)
               </h2>
-              <p className="text-[10px] text-neutral-500 dark:text-neutral-400 font-medium">
-                Lihat rekap Target vs AKM PJL per bulan, semester, dan total tahunan — otomatis tersinkron dari arsip bulanan, dengan opsi isi manual untuk bulan yang belum diarsipkan.
-              </p>
+              
               <button
                 onClick={() => setShowTargetArsipTahunan(true)}
                 className="w-full bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-xs py-2.5 rounded-xl transition-all cursor-pointer shadow flex items-center justify-center gap-2 mt-2"
@@ -5008,9 +5002,7 @@ export function ManagerView({
 
               {!isSbUnlocked ? (
                 <div className="space-y-2">
-                  <p className="text-[10px] text-neutral-500 dark:text-neutral-400 font-medium">
-                    Bagian ini dikunci PIN khusus demi keamanan link & API key database.
-                  </p>
+                  
                   <div className="flex gap-2">
                     <input
                       type="password"
@@ -5102,9 +5094,7 @@ export function ManagerView({
                       </span>
                     </div>
 
-                    <p className="text-[11px] text-neutral-600 dark:text-neutral-400 leading-relaxed">
-                      Akun kedua ini khusus menyimpan foto profil YL, jadwal &amp; gambar seragam, dan konfigurasi motivasi agar akun utama 100% bebas beban egress.
-                    </p>
+                    
 
                     {/* Form Edit Manual URL & Key Akun Media */}
                     <div className="bg-neutral-50 dark:bg-neutral-800/40 border border-neutral-200 dark:border-neutral-800 rounded-xl p-3 space-y-3 text-[11px]">
@@ -5436,9 +5426,7 @@ WITH CHECK (true);`}
               <h2 className="text-xs font-bold text-rose-950 dark:text-rose-200 uppercase tracking-wider flex items-center gap-2">
                 🗑️ Reset Data Kerja Aktif (4 Kategori)
               </h2>
-              <p className="text-[11px] text-neutral-500 dark:text-neutral-400 leading-relaxed font-medium">
-                Hanya menghapus data aktif kerja: PLG & PJL, Input PJL Harian, BD & Realisasi (termasuk LHPP), dan Target YL/TKU pada bulan yang dipilih. Data master profil, PIN, Motivasi, Seragam tetap AMAN.
-              </p>
+              
 
               <div className="bg-emerald-50 dark:bg-emerald-950/40 border border-emerald-200 dark:border-emerald-800 rounded-xl p-3 text-emerald-900 dark:text-emerald-300 text-xs flex items-start gap-2">
                 <span className="text-base">🛡️</span>

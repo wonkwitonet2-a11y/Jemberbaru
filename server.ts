@@ -12,8 +12,10 @@ import { findFaqAnswer, isWorkRelatedQuery } from "./src/lib/yakultFaq.ts";
 import { DEFAULT_COMP_CONFIG, normalizeCompConfig, calcCompensation } from "./src/lib/compensation.ts";
 import { kontesNormalisasi, kontesRentang } from "./src/lib/kontes.ts";
 import { konvensiNormalisasi, konvensiTampilUntuk } from "./src/lib/konvensi.ts";
+import { bkNotifyYlAll } from "./bkRealtime.js";
 import { mountBkAdminApi, resolveYlAreaFromJossDb, resolveYlNameFromJossDb, hashToken, generateYlToken, constantTimePinEqual, createFailRateLimiter, getClientIp } from "./bkAdminApi.js";
-import { foldBkPlanIntoJossDb } from "./bkBreakdown.js";
+import { foldBkPlanIntoJossDb, nextScheduledVisitDate } from "./bkBreakdown.js";
+import { DEFAULT_JADWAL_CFG, jadwalFromState } from "./bkJadwal.js";
 import { pathToFileURL } from "node:url";
 import crypto from "node:crypto";
 
@@ -1965,6 +1967,8 @@ app.post("/api/saveMonthlyArchive", async (req, res) => {
   db.monthlyArchives[month] = snapshot;
   archiveTukarBotol(db, String(month));
   await saveData(db);
+  kvArsipInvalidate(String(month)); // arsip berubah: ringkasan Konvensi/Kontes bulan itu dihitung ulang
+  konvensiCache = { key: "", at: 0, data: null };
 
   res.json({ ok: true });
 });
@@ -2880,6 +2884,7 @@ app.post("/api/saveMotivasi", async (req, res) => {
     if (bkEnabled !== undefined) db.motivasi.bkEnabled = bkEnabled !== false;
     await saveData(db);
     persistMotivasiToMedia(db.motivasi).catch(() => {});
+    bkKonfigBerubah("motivasi");
 
     res.json({ ok: true, motivasi: db.motivasi });
   } catch (err: any) {
@@ -3105,6 +3110,7 @@ app.post("/api/saveSeragam", async (req, res) => {
   }
 
   void syncBkSeragamFromJossSchedules(cachedDb.seragam?.schedules);
+  bkKonfigBerubah("seragam");
   res.json({ success: true, seragam: cachedDb.seragam });
 });
 
@@ -3131,11 +3137,277 @@ app.post("/api/saveKontesConfig", async (req, res) => {
   const db = loadData();
   db.kontesKonfig = kontesNormalisasi(config);
   await saveData(db);
+  bkKonfigBerubah("kontes");
   res.json({ ok: true, config: db.kontesKonfig });
 });
 
+// ---------------------------------------------------------------------------
+// Data bulan lama untuk Kontes/Konvensi. Setelah "Finish & Simpan" lalu reset, data bulan itu hilang dari memori live
+// dan hanya ada di arsip Supabase (monthly_archive_YYYY-MM). Supaya total setahun tetap benar, bulan yang kosong di
+// memori ditarik dari arsip. Hemat egress: yang ditarik hanya bagian yang dipakai (jalur JSON), hasilnya diringkas
+// menjadi baris kecil konvensi_arsip_YYYY-MM di Supabase, dan di memori server disimpan selama arsipnya tidak berubah
+// (dicek lewat updated_at yang beberapa byte saja, di-cache 5 menit).
+// ---------------------------------------------------------------------------
+const kvArsipMem = new Map<string, { stamp: string; data: any }>();
+const kvArsipStamp = new Map<string, { at: number; stamp: string }>();
+const kvEvalCache = new Map<string, { at: number; data: any }>();
+function kvArsipInvalidate(ym?: string) {
+  if (ym) { kvArsipMem.delete(ym); kvArsipStamp.delete(ym); } else { kvArsipMem.clear(); kvArsipStamp.clear(); }
+}
+async function kvArsipBulan(db: any, ym: string): Promise<{
+  sales: Record<string, Record<string, number>>;
+  pb: Record<string, Record<string, number>>;
+  botol: Record<string, Record<string, number>>;
+  summary: Record<string, { akm?: number; rata2?: number; hari?: number; botol?: number; syarat?: number }>;
+} | null> {
+  const arcKey = `monthly_archive_${ym}`;
+  const r2Key = `rata2_bulanan_${ym}`;
+  const localArc = db?.monthlyArchives?.[ym] || null;
+
+  let st = kvArsipStamp.get(ym);
+  if (supabase && (!st || Date.now() - st.at > 300_000)) {
+    try {
+      const [{ data: aRow }, { data: rRow }] = await Promise.all([
+        (supabase.from("app_store") as any).select("updated_at").eq("key", arcKey).maybeSingle(),
+        (supabase.from("app_store") as any).select("updated_at").eq("key", r2Key).maybeSingle(),
+      ]);
+      const combined = `${aRow?.updated_at || ""}|${rRow?.updated_at || ""}`;
+      st = { at: Date.now(), stamp: combined === "|" ? (localArc ? "local" : "") : combined };
+      kvArsipStamp.set(ym, st);
+    } catch {
+      st = { at: Date.now(), stamp: localArc ? "local" : "" };
+    }
+  } else if (!supabase) {
+    if (!localArc) return null;
+    st = { at: Date.now(), stamp: "local" };
+  }
+
+  if (!st || !st.stamp) return null; // bulan ini tidak punya arsip
+  const mem = kvArsipMem.get(ym);
+  if (mem && mem.stamp === st.stamp) return mem.data;
+
+  const cKey = `konvensi_arsip_${ym}`;
+  if (supabase && st.stamp !== "local") {
+    try {
+      const { data: cRow } = await (supabase.from("app_store") as any).select("data").eq("key", cKey).maybeSingle();
+      if (cRow?.data && cRow.data.v === 2 && cRow.data.srcStamp === st.stamp) {
+        kvArsipMem.set(ym, { stamp: st.stamp, data: cRow.data });
+        return cRow.data;
+      }
+    } catch { /* lanjut bangun ulang */ }
+  }
+
+  // Tarik snapshot arsip lengkap & data rata2 bulanan bila tersedia di Supabase / lokal
+  let snapRaw: any = localArc;
+  let r2Doc: any = null;
+  if (supabase) {
+    try {
+      const [{ data: full }, { data: r2Row }] = await Promise.all([
+        (supabase.from("app_store") as any).select("data").eq("key", arcKey).maybeSingle(),
+        (supabase.from("app_store") as any).select("data").eq("key", r2Key).maybeSingle(),
+      ]);
+      if (full?.data) snapRaw = full.data;
+      if (r2Row?.data) r2Doc = r2Row.data;
+    } catch (e: any) {
+      console.warn("[konvensi] gagal baca arsip mentah", ym, e?.message || e);
+    }
+  }
+  const aObj = snapRaw?.data && typeof snapRaw.data === "object" ? snapRaw.data : snapRaw;
+  const r2Obj = r2Doc?.data && typeof r2Doc.data === "object" ? r2Doc.data : r2Doc;
+  const r2InSnap = aObj?.rata2Data && typeof aObj.rata2Data === "object" ? aObj.rata2Data : null;
+  const bd = aObj?.breakdownRealisasiMap ?? null;
+  const tx = aObj?.transactions ?? null;
+
+  const ylAll: any[] = Array.isArray(db?.ylList) ? db.ylList : INITIAL_YL_LIST;
+  const resolveArea = (rawKey: any, rawNama?: any): string => {
+    const kStr = String(rawKey || "").trim();
+    const a1 = normArea(kStr);
+    if (a1) return a1;
+    const nStr = String(rawNama || kStr || "").trim();
+    const cleanN = cleanYlName(nStr).toLowerCase();
+    const yMatch = ylAll.find((yy: any) =>
+      String(yy?.nama || "").trim().toLowerCase() === nStr.toLowerCase() ||
+      (cleanN && cleanYlName(String(yy?.nama || "")).toLowerCase() === cleanN)
+    );
+    if (yMatch) return normArea(yMatch.area || areaPrefix(yMatch.nama));
+    return normArea(areaFromName(nStr) || "");
+  };
+  const parseNum = (v: any): number => {
+    if (typeof v === "number") return Number.isFinite(v) ? v : 0;
+    if (!v) return 0;
+    const s = String(v).trim().replace(/\./g, "").replace(/,/g, ".");
+    const n = Number(s);
+    return Number.isFinite(n) ? n : 0;
+  };
+
+  const sales: Record<string, Record<string, number>> = {};
+  const pb: Record<string, Record<string, number>> = {};
+  const botol: Record<string, Record<string, number>> = {};
+  const summary: Record<string, { akm?: number; rata2?: number; hari?: number; botol?: number; syarat?: number }> = {};
+  const touchSum = (area: string) => (summary[area] = summary[area] || {});
+
+  const bdMap = bd && typeof bd === "object" ? bd : {};
+  Object.keys(bdMap).forEach((k) => {
+    const a = resolveArea(k, k);
+    if (!a) return;
+    const days = bdMap[k]?.days || {};
+    Object.keys(days).forEach((dn) => {
+      const d = days[dn] || {};
+      const v = (Number(d.yo) || 0) + (Number(d.om) || 0) + (Number(d.os) || 0) + (Number(d.yt) || 0);
+      if (v > 0) { (sales[a] = sales[a] || {})[String(Number(dn))] = v; }
+    });
+  });
+
+  (Array.isArray(tx) ? tx : []).forEach((t: any) => {
+    const tgl = String(t?.tanggal || "");
+    if (tgl.slice(0, 7) !== ym) return;
+    const a = resolveArea(t?.area, t?.nama);
+    if (!a) return;
+    const p = (Number(t.pb_p) || 0) + (Number(t.pb_s) || 0);
+    if (p) (pb[a] = pb[a] || {})[tgl] = ((pb[a] && pb[a][tgl]) || 0) + p;
+    if (Number(t.apk_botol)) (botol[a] = botol[a] || {})[tgl] = ((botol[a] && botol[a][tgl]) || 0) + Number(t.apk_botol);
+  });
+
+  // Ringkasan bulanan (AKM, Rata-rata, Sampah Botol, Syarat/Target) dari arsip dan Menu Rata2 Bulanan
+  const [yrNum, moNum] = ym.split("-").map(Number);
+  const hariKalender = yrNum && moNum ? new Date(Date.UTC(yrNum, moNum, 0)).getUTCDate() : 30;
+  const absorbRata2Doc = (doc: any) => {
+    if (!doc || !Array.isArray(doc.rows)) return;
+    const hariDoc = Number(doc.pembagi) > 0 ? Number(doc.pembagi) : hariKalender;
+    for (const r of doc.rows) {
+      const a = resolveArea(r?.area, r?.nama);
+      if (!a) continue;
+      const tot = parseNum(r?.total);
+      const rt = parseNum(r?.totalRata2 ?? r?.rata2);
+      const s = touchSum(a);
+      if (tot > 0 && !(Number(s.akm) > 0)) s.akm = tot;
+      if (rt > 0 && !(Number(s.rata2) > 0)) s.rata2 = rt;
+      if (!(Number(s.hari) > 0)) s.hari = hariDoc;
+    }
+  };
+  absorbRata2Doc(r2Obj);
+  absorbRata2Doc(r2InSnap);
+
+  if (aObj && typeof aObj === "object") {
+    const hariKerja = Number(aObj.hariKerja || aObj.pembagiManager) || hariKalender;
+    const evalAnalisis = Array.isArray(aObj.evaluasiData?.analisis) ? aObj.evaluasiData.analisis : [];
+    for (const x of evalAnalisis) {
+      const a = resolveArea(x?.area, x?.nama);
+      if (!a) continue;
+      const s = touchSum(a);
+      const rt = parseNum(x?.rata2BulanBerjalan ?? x?.rata2);
+      const bt = parseNum(x?.sampahBotol);
+      const akmVal = parseNum(x?.akumulasi ?? x?.totalPenjualan);
+      if (akmVal > 0 && !(Number(s.akm) > 0)) s.akm = akmVal;
+      if (rt > 0 && !(Number(s.rata2) > 0)) s.rata2 = rt;
+      if (bt > 0 && !(Number(s.botol) > 0)) s.botol = bt;
+      if (!(Number(s.hari) > 0)) s.hari = hariKerja;
+    }
+
+    const evalRows = Array.isArray(aObj.evaluasiData?.dataRows) ? aObj.evaluasiData.dataRows : [];
+    for (const r of evalRows) {
+      if (!Array.isArray(r)) continue;
+      const a = resolveArea(r[0], r[1]);
+      if (!a) continue;
+      const s = touchSum(a);
+      const rt = parseNum(r[13]);
+      const bt = parseNum(r[26]);
+      if (rt > 0 && !(Number(s.rata2) > 0)) s.rata2 = rt;
+      if (bt > 0 && !(Number(s.botol) > 0)) s.botol = bt;
+      if (!(Number(s.hari) > 0)) s.hari = hariKerja;
+    }
+
+    const evalPerYl = aObj.evaluasiData?.perYL || aObj.dashboardData?.perYL || aObj.perYL || {};
+    if (evalPerYl && typeof evalPerYl === "object") {
+      Object.entries(evalPerYl).forEach(([k, yVal]: [string, any]) => {
+        const a = resolveArea(k, yVal?.nama);
+        if (!a) return;
+        const s = touchSum(a);
+        const akmVal = parseNum(yVal?.akumulasi ?? yVal?.total);
+        const rt = parseNum(yVal?.rata2 ?? yVal?.rataRata);
+        const tgt = parseNum(yVal?.targetYL ?? yVal?.target);
+        const bt = parseNum(yVal?.sampahBotol);
+        if (akmVal > 0 && !(Number(s.akm) > 0)) s.akm = akmVal;
+        if (rt > 0 && !(Number(s.rata2) > 0)) s.rata2 = rt;
+        if (tgt > 0 && !(Number(s.syarat) > 0)) s.syarat = tgt;
+        if (bt > 0 && !(Number(s.botol) > 0)) s.botol = bt;
+        if (!(Number(s.hari) > 0)) s.hari = hariKerja;
+      });
+    }
+
+    const targetYLMap = aObj.targetYLMap || aObj.targetYL || {};
+    if (targetYLMap && typeof targetYLMap === "object") {
+      Object.entries(targetYLMap).forEach(([k, tObj]: [string, any]) => {
+        if (k.includes("_") && !k.endsWith(`_${ym}`)) return;
+        const a = resolveArea(k.split("_")[0], k);
+        if (!a) return;
+        const tgt = parseNum(tObj?.target ?? tObj);
+        if (tgt > 0) {
+          const s = touchSum(a);
+          if (!(Number(s.syarat) > 0)) s.syarat = tgt;
+        }
+      });
+    }
+  }
+
+  // Lengkapi akm dari sum sales harian / rata2 * hari bila belum ada
+  for (const a of Object.keys(sales)) {
+    const tot = Object.values(sales[a]).reduce((acc, v) => acc + (Number(v) || 0), 0);
+    if (tot > 0) {
+      const s = touchSum(a);
+      if (!(Number(s.akm) > 0)) s.akm = tot;
+      if (!(Number(s.hari) > 0)) s.hari = hariKalender;
+    }
+  }
+  for (const a of Object.keys(botol)) {
+    const tot = Object.values(botol[a]).reduce((acc, v) => acc + (Number(v) || 0), 0);
+    if (tot > 0) {
+      const s = touchSum(a);
+      if (!(Number(s.botol) > 0)) s.botol = tot;
+    }
+  }
+  for (const s of Object.values(summary)) {
+    if (!(Number(s.akm) > 0) && Number(s.rata2) > 0) {
+      s.akm = Math.round(Number(s.rata2) * (Number(s.hari) || hariKalender));
+    }
+  }
+
+  const ringkas = { v: 2, srcStamp: st.stamp, sales, pb, botol, summary };
+  if (supabase && st.stamp !== "local") {
+    try {
+      await (supabase.from("app_store") as any).upsert({ key: cKey, data: ringkas, updated_at: new Date().toISOString() }, { onConflict: "key" });
+    } catch (e: any) {
+      console.warn("[konvensi] gagal menyimpan ringkasan arsip", ym, e?.message || e);
+    }
+  }
+  kvArsipMem.set(ym, { stamp: st.stamp, data: ringkas });
+  return ringkas;
+}
+// Hitungan harian BK: bulan berjalan selalu segar (konvensi sudah di-cache 60 dtk), bulan lampau di-cache 5 menit.
+async function kvEvalBk(ym: string, nowYm: string): Promise<any> {
+  const hit = kvEvalCache.get(ym);
+  if (ym !== nowYm && hit && Date.now() - hit.at < 300_000) return hit.data;
+  const data = await bkAdminHandle.computeDailyEvalAll(ym);
+  kvEvalCache.set(ym, { at: Date.now(), data });
+  return data;
+}
+
 async function kontesTarikData(db: any, cfg: any, qMulai?: any, qSelesai?: any): Promise<
-  | { ok: true; mulai: string; selesai: string; hariBuka: Record<string, boolean>; yl: Record<string, { nama: string; area: string; sales: Record<string, number>; pb: Record<string, number>; botol: Record<string, number> }> }
+  | {
+      ok: true;
+      mulai: string;
+      selesai: string;
+      hariBuka: Record<string, boolean>;
+      syaratArsip: Record<string, number>;
+      yl: Record<string, {
+        nama: string;
+        area: string;
+        sales: Record<string, number>;
+        pb: Record<string, number>;
+        botol: Record<string, number>;
+        arsipBulan: Record<string, { akm?: number; rata2?: number; hari?: number; botol?: number }>;
+      }>;
+    }
   | { ok: false; error: string }
 > {
   const rules = Object.values(cfg.rules) as any[];
@@ -3151,20 +3423,73 @@ async function kontesTarikData(db: any, cfg: any, qMulai?: any, qSelesai?: any):
     const st = String(y?.status || "").toLowerCase();
     return st !== "nonaktif" && st !== "resign";
   });
-  const out: Record<string, { nama: string; area: string; sales: Record<string, number>; pb: Record<string, number>; botol: Record<string, number> }> = {};
+  const out: Record<string, {
+    nama: string;
+    area: string;
+    sales: Record<string, number>;
+    pb: Record<string, number>;
+    botol: Record<string, number>;
+    arsipBulan: Record<string, { akm?: number; rata2?: number; hari?: number; botol?: number }>;
+  }> = {};
   ylList.forEach((y: any) => {
     const a = normArea(y.area || areaPrefix(y.nama));
     if (!a) return;
-    out[a] = { nama: y.nama, area: a, sales: {}, pb: {}, botol: {} };
+    out[a] = { nama: y.nama, area: a, sales: {}, pb: {}, botol: {}, arsipBulan: {} };
   });
+
+  const syaratArsip: Record<string, number> = {};
+  // Tarik fallback syarat/target dari db.targetYL terlebih dahulu (per tahun aktif bila tersedia)
+  const targetYear = mulai.slice(0, 4);
+  if (db?.targetYL && typeof db.targetYL === "object") {
+    Object.keys(db.targetYL)
+      .sort()
+      .forEach((k) => {
+        const raw = db.targetYL[k];
+        const tgt = Number(raw?.target ?? raw);
+        if (!(tgt > 0)) return;
+        const [kArea, kYm] = k.split("_");
+        const a = normArea(kArea);
+        if (!a || !out[a]) return;
+        if (!kYm || kYm.startsWith(targetYear)) {
+          syaratArsip[a] = tgt;
+        }
+      });
+  }
+  if (db?.targetYLByMonth && typeof db.targetYLByMonth === "object") {
+    Object.keys(db.targetYLByMonth)
+      .filter((ymKey) => ymKey.startsWith(targetYear))
+      .sort()
+      .forEach((ymKey) => {
+        const mMap = db.targetYLByMonth[ymKey] || {};
+        Object.keys(mMap).forEach((k) => {
+          const a = normArea(k);
+          const tgt = Number(mMap[k]?.target ?? mMap[k]);
+          if (a && out[a] && tgt > 0) syaratArsip[a] = tgt;
+        });
+      });
+  }
 
   const hariBuka: Record<string, boolean> = {};
   const tglAda = new Set(tanggal);
+  const nowYm = new Date(Date.now() + 7 * 3600 * 1000).toISOString().slice(0, 7);
   for (const ym of bulan) {
+    if (ym > nowYm) continue; // bulan depan belum ada data: tidak perlu membaca apa pun
     // 1) Penjualan = Realisasi admin (BD & Realisasi) bulan tsb
     const realMonth = (db.breakdownRealisasi && db.breakdownRealisasi[ym]) || {};
+    const bkBulan = ym >= BK_CUTOFF_MONTH && bkAdminHandle && typeof bkAdminHandle.computeDailyEvalAll === "function";
+    const liveSalesKosong = Object.keys(realMonth).length === 0;
+    const liveTxMonth = bkBulan ? [] : (db.transactions || []).filter((t: any) => String(t?.tanggal || "").startsWith(`${ym}-`));
+    const liveTxAda = bkBulan ? true : liveTxMonth.length > 0;
+    const liveBotolAda = bkBulan ? true : liveTxMonth.some((t: any) => Number(t?.apk_botol) > 0);
+    const livePbAda = bkBulan ? true : liveTxMonth.some((t: any) => ((Number(t?.pb_p) || 0) + (Number(t?.pb_s) || 0)) > 0);
+
     Object.keys(realMonth).forEach((k) => {
-      const a = normArea(k);
+      let a = normArea(k);
+      if (!a) {
+        const kClean = cleanYlName(k).toLowerCase();
+        const found = ylList.find((y: any) => y.nama === k || (kClean && cleanYlName(String(y.nama || "")).toLowerCase() === kClean));
+        if (found) a = normArea(found.area || areaPrefix(found.nama));
+      }
       const days = realMonth[k]?.days || {};
       Object.keys(days).forEach((dn) => {
         const tgl = `${ym}-${String(Number(dn)).padStart(2, "0")}`;
@@ -3172,12 +3497,49 @@ async function kontesTarikData(db: any, cfg: any, qMulai?: any, qSelesai?: any):
         const d = days[dn] || {};
         const v = (Number(d.yo) || 0) + (Number(d.om) || 0) + (Number(d.os) || 0) + (Number(d.yt) || 0);
         if (v > 0) hariBuka[tgl] = true;
-        if (out[a]) out[a].sales[tgl] = v;
+        if (a && out[a]) out[a].sales[tgl] = v;
       });
     });
+
+    const anyYlMissingSales = Object.values(out).some(
+      (y) => !Object.entries(y.sales).some(([t, v]) => t.startsWith(`${ym}-`) && Number(v) > 0)
+    );
+    let arsip: Awaited<ReturnType<typeof kvArsipBulan>> = null;
+    if (ym < nowYm || liveSalesKosong || !liveTxAda || anyYlMissingSales || !liveBotolAda || !livePbAda) {
+      try { arsip = await kvArsipBulan(db, ym); } catch (e: any) { console.warn("[konvensi] arsip", ym, "gagal dibaca:", e?.message || e); }
+    }
+
+    if (arsip) {
+      Object.keys(arsip.sales || {}).forEach((a) => {
+        if (!out[a]) return;
+        const alreadyHasLive = Object.entries(out[a].sales).some(([t, v]) => t.startsWith(`${ym}-`) && Number(v) > 0);
+        if (alreadyHasLive && !liveSalesKosong) return;
+        Object.keys(arsip!.sales[a]).forEach((dn) => {
+          const tgl = `${ym}-${String(Number(dn)).padStart(2, "0")}`;
+          if (!tglAda.has(tgl)) return;
+          const v = Number(arsip!.sales[a][dn]) || 0;
+          if (v > 0) hariBuka[tgl] = true;
+          out[a].sales[tgl] = v;
+        });
+      });
+      Object.entries(arsip.summary || {}).forEach(([a, sum]) => {
+        if (!out[a] || !sum) return;
+        if (Number(sum.syarat) > 0) syaratArsip[a] = Number(sum.syarat);
+        const hasSalesMonth = Object.entries(out[a].sales).some(([t, v]) => t.startsWith(`${ym}-`) && Number(v) > 0);
+        if (!hasSalesMonth && (Number(sum.akm) > 0 || Number(sum.rata2) > 0 || Number(sum.botol) > 0)) {
+          out[a].arsipBulan[ym] = {
+            ...(Number(sum.akm) > 0 ? { akm: Number(sum.akm) } : {}),
+            ...(Number(sum.rata2) > 0 ? { rata2: Number(sum.rata2) } : {}),
+            ...(Number(sum.hari) > 0 ? { hari: Number(sum.hari) } : {}),
+            ...(Number(sum.botol) > 0 ? { botol: Number(sum.botol) } : {}),
+          };
+        }
+      });
+    }
+
     // 2) PB & sampah botol
-    if (ym >= BK_CUTOFF_MONTH && bkAdminHandle && typeof bkAdminHandle.computeDailyEvalAll === "function") {
-      const all = await bkAdminHandle.computeDailyEvalAll(ym);
+    if (bkBulan) {
+      const all = await kvEvalBk(ym, nowYm);
       Object.keys(all || {}).forEach((a) => {
         if (!out[a]) return;
         Object.entries(all[a].days || {}).forEach(([tgl, e]: [string, any]) => {
@@ -3188,19 +3550,45 @@ async function kontesTarikData(db: any, cfg: any, qMulai?: any, qSelesai?: any):
         });
       });
     } else {
-      (db.transactions || []).forEach((t: any) => {
+      liveTxMonth.forEach((t: any) => {
         const tgl = String(t?.tanggal || "");
         if (!tglAda.has(tgl) || tgl.slice(0, 7) !== ym) return;
-        const y = ylList.find((yy: any) => yy.nama === t.nama);
-        const a = y ? normArea(y.area || areaPrefix(y.nama)) : areaFromName(t.nama);
+        const nClean = cleanYlName(String(t?.nama || "")).toLowerCase();
+        const y = ylList.find((yy: any) => yy.nama === t.nama || (nClean && cleanYlName(String(yy?.nama || "")).toLowerCase() === nClean));
+        const a = normArea(t?.area) || (y ? normArea(y.area || areaPrefix(y.nama)) : areaFromName(t.nama));
         if (!out[a]) return;
         const pb = (Number(t.pb_p) || 0) + (Number(t.pb_s) || 0);
         if (pb) out[a].pb[tgl] = pb;
         if (Number(t.apk_botol)) out[a].botol[tgl] = Number(t.apk_botol);
       });
+      if (arsip) {
+        if (!livePbAda) {
+          Object.keys(arsip.pb || {}).forEach((a) => {
+            if (!out[a]) return;
+            Object.entries(arsip!.pb[a]).forEach(([tgl, v]) => {
+              if (tglAda.has(tgl) && !(Number(out[a].pb[tgl]) > 0)) out[a].pb[tgl] = Number(v) || 0;
+            });
+          });
+        }
+        if (!liveBotolAda) {
+          Object.keys(arsip.botol || {}).forEach((a) => {
+            if (!out[a]) return;
+            Object.entries(arsip!.botol[a]).forEach(([tgl, v]) => {
+              if (tglAda.has(tgl) && !(Number(out[a].botol[tgl]) > 0)) out[a].botol[tgl] = Number(v) || 0;
+            });
+          });
+          Object.entries(arsip.summary || {}).forEach(([a, sum]) => {
+            if (!out[a] || !sum || !(Number(sum.botol) > 0)) return;
+            const hasBotolMonth = Object.entries(out[a].botol).some(([t, v]) => t.startsWith(`${ym}-`) && Number(v) > 0);
+            if (!hasBotolMonth) {
+              out[a].arsipBulan[ym] = { ...(out[a].arsipBulan[ym] || {}), botol: Number(sum.botol) };
+            }
+          });
+        }
+      }
     }
   }
-  return { ok: true, mulai, selesai, hariBuka, yl: out };
+  return { ok: true, mulai, selesai, hariBuka, syaratArsip, yl: out };
 }
 
 app.get("/api/getKontesData", async (req, res) => {
@@ -3222,6 +3610,14 @@ app.get("/api/getKontesData", async (req, res) => {
 // Perhitungan lulus/gugur dilakukan di src/lib/konvensi.ts (fungsi murni).
 // ---------------------------------------------------------------------------
 let konvensiCache: { key: string; at: number; data: any } = { key: "", at: 0, data: null };
+// Konfigurasi umum (motivasi, kontes, konvensi, seragam) berubah: buang cache lalu kabari semua HP YL supaya langsung menarik data baru.
+function bkKonfigBerubah(kind: string) {
+  try {
+    konvensiCache = { key: "", at: 0, data: null };
+    kontesBkCache = { key: "", at: 0, data: null };
+    bkNotifyYlAll(kind);
+  } catch { /* sinyal gagal tidak boleh mengganggu penyimpanan */ }
+}
 // Tarikan data setahun (dipakai admin dan BK). Di-cache 60 detik supaya banyak YL yang sinkron bersamaan tidak membaca ulang semua data.
 async function konvensiTarikCache(db: any, kcfg: any, tahun: number, segar = false): Promise<any> {
   const key = String(tahun);
@@ -3232,6 +3628,27 @@ async function konvensiTarikCache(db: any, kcfg: any, tahun: number, segar = fal
   }
   return konvensiCache.data;
 }
+// Hitung per bulan (1..12) apakah ada data sampah botol di tim agar bulan tanpa arsip botol bisa dikecualikan otomatis.
+function hitungBulanAdaBotol(ylMap: Record<string, any>, tahun: number): Record<number, boolean> {
+  const res: Record<number, boolean> = {};
+  const prefix = `${tahun}-`;
+  Object.values(ylMap || {}).forEach((y: any) => {
+    Object.entries(y?.botol || {}).forEach(([tgl, v]) => {
+      if (tgl.startsWith(prefix) && Number(v) > 0) {
+        const m = Number(tgl.slice(5, 7));
+        if (m >= 1 && m <= 12) res[m] = true;
+      }
+    });
+    Object.entries(y?.arsipBulan || {}).forEach(([ym, ab]: [string, any]) => {
+      if (ym.startsWith(prefix) && Number(ab?.botol) > 0) {
+        const m = Number(ym.slice(5, 7));
+        if (m >= 1 && m <= 12) res[m] = true;
+      }
+    });
+  });
+  return res;
+}
+
 // Data Konvensi untuk BK satu YL. Saklar OFF atau YL tidak dipilih admin -> {on:false} (BK menyembunyikan menu Konvensi).
 // Hitungan lulus/gugur dilakukan di BK dengan mesin yang sama (src/lib/konvensi.ts), jadi yang dikirim hanya data mentah milik YL ini.
 async function konvensiUntukBk(db: any, area: string): Promise<any | null> {
@@ -3241,9 +3658,10 @@ async function konvensiUntukBk(db: any, area: string): Promise<any | null> {
     const kcfg = kontesNormalisasi(db.kontesKonfig);
     const r = await konvensiTarikCache(db, kcfg, cfg.tahun);
     if (!r.ok) return null;
-    const y = r.yl[area] || { sales: {}, botol: {}, nama: "" };
+    const y = r.yl[area] || { sales: {}, botol: {}, arsipBulan: {}, nama: "" };
     const tkuJadwal = await kontesTkuDariJadwal();
     const tku = ((area && tkuJadwal[area]) || kcfg.yl?.[area]?.tku || "center") as "center" | "ganjil" | "genap";
+    const syarat = cfg.yl?.[area]?.syarat ?? null;
     return {
       on: true,
       config: cfg,
@@ -3251,11 +3669,13 @@ async function konvensiUntukBk(db: any, area: string): Promise<any | null> {
       hariIni: new Date(Date.now() + WIB_MS).toISOString().slice(0, 10),
       tku,
       nama: y.nama || "",
-      syarat: cfg.yl?.[area]?.syarat ?? null,
+      syarat,
       hari: kcfg.rules[tku].hari,
       hariBuka: r.hariBuka || {},
       sales: y.sales || {},
       botol: y.botol || {},
+      arsipBulan: y.arsipBulan || {},
+      bulanAdaBotol: hitungBulanAdaBotol(r.yl, cfg.tahun),
     };
   } catch (e: any) {
     console.warn("[konvensi] data BK gagal:", e?.message || e);
@@ -3264,15 +3684,30 @@ async function konvensiUntukBk(db: any, area: string): Promise<any | null> {
 }
 app.get("/api/getKonvensi", async (req, res) => {
   try {
+    const segar = req.query.segar === "1";
+    if (segar) {
+      kvArsipInvalidate();
+      kvEvalCache.clear();
+      kontesTkuCache = { at: 0, data: {} };
+      konvensiCache = { key: "", at: 0, data: null };
+    }
     const db = loadData();
     const cfg = konvensiNormalisasi(db.konvensiKonfig);
     const q = Number(req.query.tahun);
     const tahun = Number.isFinite(q) && q >= 2000 && q <= 2100 ? Math.round(q) : cfg.tahun;
     const kcfg = kontesNormalisasi(db.kontesKonfig);
-    const r = await konvensiTarikCache(db, kcfg, tahun, req.query.segar === "1");
+    const r = await konvensiTarikCache(db, kcfg, tahun, segar);
     if (!r.ok) return res.status(400).json(r);
     const yl: Record<string, any> = {};
-    Object.keys(r.yl).forEach((a) => { yl[a] = { nama: r.yl[a].nama, area: a, sales: r.yl[a].sales, botol: r.yl[a].botol }; });
+    Object.keys(r.yl).forEach((a) => {
+      yl[a] = {
+        nama: r.yl[a].nama,
+        area: a,
+        sales: r.yl[a].sales,
+        botol: r.yl[a].botol,
+        arsipBulan: r.yl[a].arsipBulan || {},
+      };
+    });
     const tkuManual: Record<string, string> = {};
     Object.keys(kcfg.yl || {}).forEach((a) => { if (kcfg.yl[a]?.tku) tkuManual[a] = kcfg.yl[a].tku; });
     res.json({
@@ -3280,7 +3715,10 @@ app.get("/api/getKonvensi", async (req, res) => {
       hariIni: new Date(Date.now() + WIB_MS).toISOString().slice(0, 10),
       tkuJadwal: await kontesTkuDariJadwal(), tkuManual,
       hari: { center: kcfg.rules.center.hari, ganjil: kcfg.rules.ganjil.hari, genap: kcfg.rules.genap.hari },
-      hariBuka: r.hariBuka, yl,
+      hariBuka: r.hariBuka,
+      bulanAdaBotol: hitungBulanAdaBotol(r.yl, tahun),
+      syaratArsip: r.syaratArsip || {},
+      yl,
     });
   } catch (err: any) {
     console.warn("[konvensi] gagal menarik data:", err?.message || err);
@@ -3294,6 +3732,7 @@ app.post("/api/saveKonvensiConfig", async (req, res) => {
   const db = loadData();
   db.konvensiKonfig = konvensiNormalisasi(config);
   await saveData(db);
+  bkKonfigBerubah("konvensi");
   res.json({ ok: true, config: db.konvensiKonfig });
 });
 
@@ -3437,21 +3876,197 @@ app.get("/api/getMine", async (req, res) => {
   });
 });
 
+function findAreaBucketKey(bucket: any, areaKey: string): string | null {
+  if (!bucket || typeof bucket !== "object" || !areaKey) return null;
+  if (Object.prototype.hasOwnProperty.call(bucket, areaKey)) return areaKey;
+  for (const k of Object.keys(bucket)) {
+    if (sameArea(k, areaKey)) return k;
+  }
+  return null;
+}
+
+async function resolveJadwalByAreaForDb(db: any): Promise<(areaKey: string, cleanName?: string) => Promise<any>> {
+  const repo: any = bkAdminHandle?.repo;
+  const cache = new Map<string, any>();
+  let ylRows: any[] | null = null;
+  let anyJadwal: any = undefined;
+
+  return async (areaKey: string, cleanName = "") => {
+    const cacheKey = `${normArea(areaKey)}|${cleanName.toLowerCase()}`;
+    if (cache.has(cacheKey)) return cache.get(cacheKey);
+    let resolved: any = null;
+    if (repo) {
+      try {
+        if (!ylRows && typeof repo.listYl === "function") {
+          ylRows = (await repo.listYl({})) || [];
+        }
+        const hitYl = (ylRows || []).find((y: any) =>
+          (areaKey && (sameArea(y.area, areaKey) || sameArea(y.yl_id, areaKey))) ||
+          (cleanName && cleanYlName(y.nama || "").toLowerCase() === cleanName.toLowerCase())
+        );
+        if (hitYl && typeof repo.getJadwal === "function") {
+          const jRow = await repo.getJadwal(hitYl.yl_id);
+          if (jRow?.cfg) resolved = { cfg: jRow.cfg, skip: jRow.skip || {}, add: jRow.add || {} };
+        }
+        if (!resolved && typeof repo.getAnyJadwal === "function") {
+          if (anyJadwal === undefined) anyJadwal = await repo.getAnyJadwal();
+          if (anyJadwal?.cfg) resolved = { cfg: anyJadwal.cfg, skip: anyJadwal.skip || {}, add: anyJadwal.add || {} };
+        }
+        if (!resolved && hitYl && typeof repo.getYlState === "function") {
+          const st = await repo.getYlState(hitYl.yl_id);
+          if (st?.data) resolved = jadwalFromState(st.data);
+        }
+      } catch { /* abaikan, pakai default */ }
+    }
+    if (!resolved) resolved = { cfg: { ...DEFAULT_JADWAL_CFG }, skip: {}, add: {} };
+    cache.set(cacheKey, resolved);
+    return resolved;
+  };
+}
+
+function collectManualFuturePlanDates(db: any, areaKey: string, afterDateKey: string): string[] {
+  const out: string[] = [];
+  const planRoot = db?.breakdownPlan;
+  if (!planRoot || typeof planRoot !== "object") return out;
+  const minMonth = afterDateKey.slice(0, 7);
+  for (const mKey of Object.keys(planRoot).sort()) {
+    if (!/^\d{4}-\d{2}$/.test(mKey) || mKey < minMonth) continue;
+    const areaData = pickByArea(planRoot[mKey], areaKey);
+    if (!areaData?.days || typeof areaData.days !== "object") continue;
+    for (const dStr of Object.keys(areaData.days)) {
+      const dNum = parseInt(dStr, 10);
+      if (!Number.isInteger(dNum) || dNum < 1 || dNum > 31) continue;
+      const iso = `${mKey}-${String(dNum).padStart(2, "0")}`;
+      if (iso > afterDateKey) out.push(iso);
+    }
+  }
+  return out;
+}
+
+function applyPdmHariIniToNextVisitBreakdown(
+  db: any,
+  opts: {
+    dateKey: string;
+    areaKey: string;
+    cleanName?: string;
+    pdmHariIni: { yo?: number; om?: number; os?: number; yt?: number };
+    jadwal: any;
+    stampNow?: number;
+    forceOverwrite?: boolean;
+    onlyTargetMonth?: string | null;
+  }
+): { updated: boolean; nextDateKey?: string; nextMonth?: string } {
+  const { dateKey, areaKey, cleanName = "", pdmHariIni, jadwal, stampNow = 0, forceOverwrite = true, onlyTargetMonth = null } = opts;
+  if (!areaKey || !/^\d{4}-\d{2}-\d{2}$/.test(dateKey) || !pdmHariIni) return { updated: false };
+
+  const nv = {
+    yo: Math.max(0, Math.round(Number(pdmHariIni.yo) || 0)),
+    om: Math.max(0, Math.round(Number(pdmHariIni.om) || 0)),
+    os: Math.max(0, Math.round(Number(pdmHariIni.os) || 0)),
+    yt: Math.max(0, Math.round(Number(pdmHariIni.yt) || 0)),
+  };
+  if (nv.yo + nv.om + nv.os + nv.yt <= 0) return { updated: false };
+
+  const extraDates = jadwal?.cfg?.mode === "manual" ? collectManualFuturePlanDates(db, areaKey, dateKey) : null;
+  const nextDateKey = nextScheduledVisitDate(dateKey, jadwal, extraDates);
+  if (!nextDateKey) return { updated: false };
+
+  const nextMonth = nextDateKey.slice(0, 7);
+  if (onlyTargetMonth && nextMonth !== onlyTargetMonth) return { updated: false, nextDateKey, nextMonth };
+  const nextDayStr = String(Number(nextDateKey.slice(8, 10)));
+
+  // Prioritas Realisasi > PDM > Breakdown: jangan menimpa tanggal yang sudah punya realisasi
+  const realAreaNext = pickByArea(db.breakdownRealisasi?.[nextMonth], areaKey);
+  const realDayNext = realAreaNext?.days?.[nextDayStr] || realAreaNext?.days?.[nextDateKey.slice(8, 10)];
+  const realSum = realDayNext
+    ? (Number(realDayNext.yo) || 0) + (Number(realDayNext.om) || 0) + (Number(realDayNext.os) || 0) + (Number(realDayNext.yt) || 0)
+    : 0;
+  if (realSum > 0) return { updated: false, nextDateKey, nextMonth };
+
+  // Jangan timpa jika tanggal kunjungan berikutnya sudah punya LHPP PDM resmi dengan PDM Sebelum
+  const nextLhppMap = db.lhppPdm?.[nextDateKey];
+  if (nextLhppMap && typeof nextLhppMap === "object") {
+    const nextEntry = pickByArea(nextLhppMap, areaKey) || (cleanName ? nextLhppMap[cleanName] : null);
+    if (nextEntry?.pdmSebelum) {
+      const preSum =
+        (Number(nextEntry.pdmSebelum.yo) || 0) +
+        (Number(nextEntry.pdmSebelum.om) || 0) +
+        (Number(nextEntry.pdmSebelum.os) || 0) +
+        (Number(nextEntry.pdmSebelum.yt) || 0);
+      if (preSum > 0) return { updated: false, nextDateKey, nextMonth };
+    }
+  }
+
+  if (!db.breakdownPlan) db.breakdownPlan = {};
+  if (!db.breakdownPlan[nextMonth]) db.breakdownPlan[nextMonth] = {};
+  const targetAreaKey =
+    findAreaBucketKey(db.breakdownPlan[nextMonth], areaKey) ||
+    findAreaBucketKey(db.breakdownPlanAtArea?.[nextMonth], areaKey) ||
+    areaKey;
+
+  if (!forceOverwrite) {
+    const aAt = Number(db.breakdownPlanAtArea?.[nextMonth]?.[targetAreaKey]?.[nextDayStr] ?? db.breakdownPlanAt?.[nextMonth]?.[nextDayStr]) || 0;
+    const pAt = Number(stampNow) || 0;
+    if (pAt > 0 && aAt > pAt) return { updated: false, nextDateKey, nextMonth };
+    if (pAt === 0 && aAt > 0) {
+      const existingPlanDay = db.breakdownPlan?.[nextMonth]?.[targetAreaKey]?.days?.[nextDayStr];
+      const existingSum = existingPlanDay
+        ? (Number(existingPlanDay.yo) || 0) + (Number(existingPlanDay.om) || 0) + (Number(existingPlanDay.os) || 0) + (Number(existingPlanDay.yt) || 0)
+        : 0;
+      if (existingSum > 0) return { updated: false, nextDateKey, nextMonth };
+    }
+  }
+
+  if (!db.breakdownPlan[nextMonth][targetAreaKey]) {
+    const refArea = pickByArea(db.breakdownPlan?.[dateKey.slice(0, 7)], areaKey) || pickByArea(db.breakdownRealisasi?.[nextMonth], areaKey);
+    db.breakdownPlan[nextMonth][targetAreaKey] = { pembagiTanggal: Number(refArea?.pembagiTanggal) || 25, days: {} };
+  }
+  if (!db.breakdownPlan[nextMonth][targetAreaKey].days) {
+    db.breakdownPlan[nextMonth][targetAreaKey].days = {};
+  }
+
+  const cur = db.breakdownPlan[nextMonth][targetAreaKey].days[nextDayStr] || {};
+  const changed =
+    (Number(cur.yo) || 0) !== nv.yo ||
+    (Number(cur.om) || 0) !== nv.om ||
+    (Number(cur.os) || 0) !== nv.os ||
+    (Number(cur.yt) || 0) !== nv.yt;
+
+  if (changed) {
+    db.breakdownPlan[nextMonth][targetAreaKey].days[nextDayStr] = nv;
+  }
+
+  const writeAt = Number(stampNow) || Date.now();
+  if (!db.breakdownPlanAt) db.breakdownPlanAt = {};
+  if (!db.breakdownPlanAt[nextMonth]) db.breakdownPlanAt[nextMonth] = {};
+  if (!db.breakdownPlanAtArea) db.breakdownPlanAtArea = {};
+  if (!db.breakdownPlanAtArea[nextMonth]) db.breakdownPlanAtArea[nextMonth] = {};
+  if (!db.breakdownPlanAtArea[nextMonth][targetAreaKey] || typeof db.breakdownPlanAtArea[nextMonth][targetAreaKey] !== "object") {
+    db.breakdownPlanAtArea[nextMonth][targetAreaKey] = { ...db.breakdownPlanAt[nextMonth] };
+  }
+  if (changed || forceOverwrite) {
+    db.breakdownPlanAt[nextMonth][nextDayStr] = writeAt;
+    db.breakdownPlanAtArea[nextMonth][targetAreaKey][nextDayStr] = writeAt;
+  }
+
+  return { updated: changed, nextDateKey, nextMonth };
+}
+
 // GET /api/getBreakdownPlan
-app.get("/api/getBreakdownPlan", (req, res) => {
+app.get("/api/getBreakdownPlan", async (req, res) => {
   const month = (req.query.month as string) || new Date().toISOString().substring(0, 7);
   const db = loadData();
   let planData = (db.breakdownPlan && db.breakdownPlan[month]) ? db.breakdownPlan[month] : {};
   const realisasiData = (db.breakdownRealisasi && db.breakdownRealisasi[month]) ? db.breakdownRealisasi[month] : {};
-  
+  let hasChanges = false;
+
   if (Object.keys(planData).length === 0 && Object.keys(realisasiData).length > 0) {
     planData = JSON.parse(JSON.stringify(realisasiData));
     if (!db.breakdownPlan) db.breakdownPlan = {};
     db.breakdownPlan[month] = planData;
-    saveData(db);
+    hasChanges = true;
   } else if (Object.keys(planData).length > 0 && Object.keys(realisasiData).length > 0) {
     // Otomatis masukkan data tanggal yang sudah terealisasi ke dalam Breakdown Plan
-    let hasChanges = false;
     const realizedDays: number[] = [];
     for (let d = 1; d <= 31; d++) {
       let teamTotal = 0;
@@ -3490,12 +4105,50 @@ app.get("/api/getBreakdownPlan", (req, res) => {
         });
       });
     }
+  }
 
-    if (hasChanges) {
-      if (!db.breakdownPlan) db.breakdownPlan = {};
-      db.breakdownPlan[month] = planData;
-      saveData(db);
+  // Pastikan PDM Hari Ini dari LHPP (termasuk akhir bulan sebelumnya) mengisi Breakdown kunjungan berikutnya di bulan ini
+  if (db.lhppPdm && typeof db.lhppPdm === "object" && /^\d{4}-\d{2}$/.test(month)) {
+    const [my, mm] = month.split("-").map(Number);
+    const prevMonth = new Date(Date.UTC(my, mm - 2, 1)).toISOString().slice(0, 7);
+    const resolveJadwal = await resolveJadwalByAreaForDb(db);
+    const ylList = Array.isArray(db.ylList) && db.ylList.length > 0 ? db.ylList : INITIAL_YL_LIST;
+    for (const dateKey of Object.keys(db.lhppPdm).sort()) {
+      if (!/^\d{4}-\d{2}-\d{2}$/.test(dateKey)) continue;
+      const dkMonth = dateKey.slice(0, 7);
+      if (dkMonth !== month && dkMonth !== prevMonth) continue;
+      const dayMap = db.lhppPdm[dateKey];
+      if (!dayMap || typeof dayMap !== "object") continue;
+      const seenEntries = new Set<any>();
+      for (const k of Object.keys(dayMap)) {
+        const entry = dayMap[k];
+        if (!entry || typeof entry !== "object" || seenEntries.has(entry)) continue;
+        seenEntries.add(entry);
+        const matchYl = ylList.find((y: any) => sameArea(y.area, k) || cleanYlName(y.nama || "").toLowerCase() === cleanYlName(k).toLowerCase());
+        const areaKey = matchYl?.area || (/^\d{1,3}$/.test(k) ? k : "");
+        if (!areaKey) continue;
+        const cleanName = cleanYlName(matchYl?.nama || k);
+        const jadwal = await resolveJadwal(areaKey, cleanName);
+        const applied = applyPdmHariIniToNextVisitBreakdown(db, {
+          dateKey,
+          areaKey,
+          cleanName,
+          pdmHariIni: entry.pdmHariIni,
+          jadwal,
+          stampNow: Number(entry.pdmUpdatedAt) || 0,
+          forceOverwrite: false,
+          onlyTargetMonth: month,
+        });
+        if (applied.updated) hasChanges = true;
+      }
     }
+    planData = (db.breakdownPlan && db.breakdownPlan[month]) ? db.breakdownPlan[month] : planData;
+  }
+
+  if (hasChanges) {
+    if (!db.breakdownPlan) db.breakdownPlan = {};
+    db.breakdownPlan[month] = planData;
+    await saveData(db);
   }
 
   res.json({ ok: true, month, breakdownPlan: planData, breakdownRealisasi: realisasiData });
@@ -3639,10 +4292,11 @@ app.get("/api/getPotensiNotifications", async (req, res) => {
         const pYt = Number(dayPlan?.yt) || 0;
         const totPlan = pYo + pOm + pOs + pYt;
 
-        // Acuan: Realisasi (jika sudah ada) atau BD (untuk tanggal <= hari ini)
+        // Acuan: HANYA tanggal yang sudah punya Realisasi (LHP admin). Rencana Breakdown/PDM tidak ditagih,
+        // karena PDM LHP mengganti Breakdown di BD&Real dan bukan input BK milik YL.
         const useReal = totReal > 0;
-        const usePlan = !useReal && totPlan > 0 && dateStr <= todayWib;
-        if (!useReal && !usePlan) continue;
+        const usePlan = false;
+        if (!useReal) continue;
 
         const acuanYo = useReal ? rYo : pYo;
         const acuanOm = useReal ? rOm : pOm;
@@ -3850,6 +4504,8 @@ app.post("/api/saveBreakdownPlan", async (req, res) => {
         }
       }
     }
+
+
 
     cleanEmptyTransactions(db);
 
@@ -4593,6 +5249,10 @@ app.post("/api/saveLhppPdm", async (req, res) => {
       };
     }
 
+    const dayNum = Number(day || String(dateKey).slice(8, 10) || 1);
+    const dayStr = String(dayNum);
+    const stampNow = Date.now();
+
     // 2. Save PDM per YL & patch db.transactions
     if (!db.lhppPdm[dateKey]) db.lhppPdm[dateKey] = {};
 
@@ -4624,7 +5284,7 @@ app.post("/api/saveLhppPdm", async (req, res) => {
         };
 
         // Store in db.lhppPdm
-        const entryData = { pdmSebelum, bb, pdmHariIni, isManualPdmSebelum: !!r.isManualPdmSebelum };
+        const entryData = { pdmSebelum, bb, pdmHariIni, isManualPdmSebelum: !!r.isManualPdmSebelum, pdmUpdatedAt: stampNow };
         db.lhppPdm[dateKey][ylKey] = entryData;
         if (areaKey && cleanName) {
           db.lhppPdm[dateKey][cleanName] = entryData;
@@ -4696,7 +5356,7 @@ app.post("/api/saveLhppPdm", async (req, res) => {
           if (!db.breakdownRealisasi[month][areaKey].days) {
             db.breakdownRealisasi[month][areaKey].days = {};
           }
-          db.breakdownRealisasi[month][areaKey].days[String(day)] = {
+          db.breakdownRealisasi[month][areaKey].days[dayStr] = {
             yo: tot_yo,
             om: tot_om,
             os: tot_os,
@@ -4711,13 +5371,14 @@ app.post("/api/saveLhppPdm", async (req, res) => {
             if (!db.breakdownPlan[month][areaKey].days) {
               db.breakdownPlan[month][areaKey].days = {};
             }
-            db.breakdownPlan[month][areaKey].days[String(day)] = {
+            db.breakdownPlan[month][areaKey].days[dayStr] = {
               yo: tot_yo,
               om: tot_om,
               os: tot_os,
               yt: tot_yt
             };
           }
+
         }
       });
     }
@@ -4802,6 +5463,27 @@ app.post("/api/saveLhppPdm", async (req, res) => {
               }
             }
           }
+        });
+      }
+    }
+
+    // 4. Masukkan PDM Hari Ini tanggal D ke Breakdown Plan pada tanggal kunjungan berikutnya setelah D
+    // (hanya Breakdown Plan, bukan Realisasi; lewati bila tanggal target sudah terealisasi).
+    if (Array.isArray(rows) && rows.length > 0) {
+      const resolveJadwal = await resolveJadwalByAreaForDb(db);
+      for (const r of rows) {
+        const areaKey = r?.area || "";
+        const cleanName = cleanYlName(r?.nama || "");
+        if (!areaKey) continue;
+        const jadwal = await resolveJadwal(areaKey, cleanName);
+        applyPdmHariIniToNextVisitBreakdown(db, {
+          dateKey,
+          areaKey,
+          cleanName,
+          pdmHariIni: r.pdmHariIni,
+          jadwal,
+          stampNow,
+          forceOverwrite: true,
         });
       }
     }
@@ -7366,6 +8048,8 @@ async function onBkPushed(info: { yl: string; row: any; state: any }) {
   try {
     await refreshFromSupabaseIfStale(0);
     const db = loadData();
+    // Setiap kiriman BK menaikkan versi data supaya layar admin (Joss) langsung menyegarkan hasil BK
+    dataVersion++;
     const r = foldBkPlanIntoJossDb(db, resolveYlAreaFromJossDb(db, info.row), info.state);
     if (!r.changed) return;
     await saveData(db);
@@ -7435,6 +8119,11 @@ async function startServer() {
     },
     onYlStateSaved: async (info: { yl: string; row: any; state: any }) => {
       await onBkPushed(info);
+    },
+    onJadwalSaved: async () => {
+      kontesTkuCache = { at: 0, data: {} };
+      konvensiCache = { key: "", at: 0, data: null };
+      kontesBkCache = { key: "", at: 0, data: null };
     },
   });
 

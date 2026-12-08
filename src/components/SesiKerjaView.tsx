@@ -1,6 +1,7 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { snapRoute, type LL } from "../lib/snapRoute";
 import { getStoredManagerPin } from "../lib/storage";
+import { useBkSignal } from "../lib/useBkSignal";
 
 const BkAdminEmbed = React.lazy(() => import("./BkAdminEmbed").then((m) => ({ default: m.BkAdminEmbed })));
 
@@ -253,15 +254,19 @@ export function SesiKerjaView({ managerPin }: SesiKerjaViewProps) {
 
   useEffect(() => {
     void muat();
-    const t = setInterval(() => {
-      if (document.visibilityState !== "hidden") void muat(true);
-    }, 20000);
     const tk = setInterval(() => setTick((x) => x + 1), 30000);
-    return () => {
-      clearInterval(t);
-      clearInterval(tk);
-    };
+    return () => clearInterval(tk);
   }, [muat]);
+
+  // Realtime: server memberi sinyal saat YL mengirim data / jejak GPS atau admin mengubah sesi.
+  // Cadangan polling: 20 dtk bila sinyal putus, 90 dtk bila sinyal aktif.
+  useBkSignal({
+    url: "/api/bk-admin/stream",
+    headers,
+    onSignal: () => void muat(true),
+    fallbackOffMs: 20000,
+    fallbackOnMs: 90000,
+  });
 
   const kirim = async (ids: string[], aksi: "mulai" | "berhenti") => {
     setBusy(aksi + ids.join(","));
@@ -404,9 +409,7 @@ export function SesiKerjaView({ managerPin }: SesiKerjaViewProps) {
         </div>
         {err && <div className="text-xs rounded-lg border border-rose-200 bg-rose-50 text-rose-800 px-3 py-2">{err}</div>}
         {info && <div className="text-xs rounded-lg border border-emerald-200 bg-emerald-50 text-emerald-900 px-3 py-2">{info}</div>}
-        <p className="text-[11px] text-neutral-500 leading-relaxed">
-          Perintah baru sampai ke HP YL hanya saat HP online. Browser bisa menghentikan GPS saat layar HP mati atau BK tidak sedang dibuka, sehingga jejak dapat terputus.
-        </p>
+        
       </div>
 
       {loading && !items.length ? (

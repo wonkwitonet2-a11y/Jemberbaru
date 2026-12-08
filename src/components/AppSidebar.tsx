@@ -234,13 +234,13 @@ export const AppSidebar: React.FC<AppSidebarProps> = ({
                   key={id}
                   onClick={() => onSelectMenu(id)}
                   aria-current={active ? 'page' : undefined}
-                  className={`relative flex flex-col items-center justify-center gap-1 min-w-0 px-0.5 text-[10px] leading-none font-semibold transition-colors cursor-pointer ${
+                  className={`relative flex flex-col items-center justify-center gap-1 min-w-0 px-0.5 nav-lbl leading-none font-semibold transition-colors cursor-pointer ${
                     active ? 'bg-brand-50 dark:bg-brand-950/40 text-brand-600 dark:text-brand-400' : 'text-neutral-500 dark:text-neutral-400 active:bg-neutral-50 dark:active:bg-neutral-800/50'
                   }`}
                 >
                   {active && <span className="absolute inset-x-0 top-0 h-0.5 bg-brand-600 dark:bg-brand-400" />}
                   <Icon className="w-5 h-5" />
-                  <span className="max-w-full truncate">{item.short}</span>
+                  <span className="whitespace-nowrap">{item.short}</span>
                 </button>
               );
             })}

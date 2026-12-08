@@ -1,8 +1,10 @@
 import React, { useMemo, useState } from "react";
 import {
   ResponsiveContainer,
-  BarChart,
+  ComposedChart,
   Bar,
+  Area,
+  ReferenceLine,
   XAxis,
   YAxis,
   CartesianGrid,
@@ -222,10 +224,6 @@ export function BkDashboardBento(props: BkDashboardBentoProps) {
     storageWarn,
     dirty,
     dirtyN,
-    sessionStatus,
-    todayDisplay,
-    gps,
-    sesiNowStr,
     birthdayToday,
     akm,
     dD,
@@ -268,7 +266,6 @@ export function BkDashboardBento(props: BkDashboardBentoProps) {
     setEvDayDet,
     evMissCat,
     setEvMissCat,
-    evalCat,
     setEvalCat,
     weeks,
     actWIdx,
@@ -276,7 +273,6 @@ export function BkDashboardBento(props: BkDashboardBentoProps) {
     evWeekData,
     evWeekDet,
     setEvWeekDet,
-    evWeekCat,
     setEvWeekCat,
     onJumpToDayFromWeek,
     fmt,
@@ -294,8 +290,6 @@ export function BkDashboardBento(props: BkDashboardBentoProps) {
   const activeAvg = hasReal ? avgR : avgD;
   const targetPct = tgD > 0 && hasReal ? (avgR / tgD) * 100 : tgD > 0 && avgD > 0 ? (avgD / tgD) * 100 : 0;
   const hasTargetRatio = tgD > 0 && (hasReal || avgD > 0);
-  const blnPct = pAvg > 0 && hasReal ? (avgR / pAvg) * 100 : 0;
-  const thnPct = lyA > 0 && hasReal ? (avgR / lyA) * 100 : 0;
 
   const chartData = useMemo(
     () =>
@@ -339,12 +333,6 @@ export function BkDashboardBento(props: BkDashboardBentoProps) {
     };
   }, [catRows, maxCatVal, tgD]);
 
-  const pillCls =
-    sessionStatus.tone === "active"
-      ? "bg-[#ecfdf5] text-[#065f46] border-[#a7f3d0]"
-      : sessionStatus.tone === "done"
-      ? "bg-[#f1f5f9] text-[#1e293b] border-[#cbd5e1]"
-      : "bg-[#fffbeb] text-[#78350f] border-[#fde68a]";
 
   const kunPct = plgSch > 0 ? Math.min(100, (rk / plgSch) * 100) : 0;
   const adaPct = rk > 0 ? Math.min(100, (ra / rk) * 100) : 0;
@@ -619,7 +607,7 @@ export function BkDashboardBento(props: BkDashboardBentoProps) {
                         </span>
                       </span>
                     </div>
-                    <div className="h-1.5 rounded-full bg-[#f1f5f9] overflow-hidden">
+                    <div className="h-2.5 rounded-full bg-[#f1f5f9] overflow-hidden p-0.5">
                       <div
                         className="h-full rounded-full transition-all duration-300"
                         style={{ width: `${barW}%`, backgroundColor: barColor }}
@@ -701,11 +689,11 @@ export function BkDashboardBento(props: BkDashboardBentoProps) {
               </div>
             </div>
 
-            <div className="w-full h-[215px]">
+            <div className="w-full h-[220px]">
               <ResponsiveContainer width="100%" height="100%">
-                <BarChart
+                <ComposedChart
                   data={chartData}
-                  margin={{ top: 10, right: 6, left: -14, bottom: 2 }}
+                  margin={{ top: 12, right: 6, left: -14, bottom: 2 }}
                   barCategoryGap={chartSpan === "7" ? "26%" : "18%"}
                   onClick={(state: any) => {
                     const idx = state?.activeTooltipIndex;
@@ -715,19 +703,26 @@ export function BkDashboardBento(props: BkDashboardBentoProps) {
                     }
                   }}
                 >
+                  <defs>
+                    <linearGradient id="bkTrendAreaGrad" x1="0" y1="0" x2="0" y2="1">
+                      <stop offset="0%" stopColor="#B91C1C" stopOpacity={0.14} />
+                      <stop offset="100%" stopColor="#B91C1C" stopOpacity={0.0} />
+                    </linearGradient>
+                  </defs>
                   <CartesianGrid strokeDasharray="3 3" stroke="#e2e8f0" vertical={false} />
                   <XAxis
                     dataKey="name"
-                    tick={{ fontSize: 13, fill: "#475569", fontWeight: 600 }}
+                    tick={{ fontSize: 12, fill: "#475569", fontWeight: 600 }}
                     axisLine={{ stroke: "#cbd5e1" }}
                     tickLine={false}
                     minTickGap={chartSpan === "all" ? 14 : 6}
                   />
                   <YAxis
-                    tick={{ fontSize: 13, fill: "#64748b" }}
+                    tick={{ fontSize: 12, fill: "#64748b" }}
                     axisLine={false}
                     tickLine={false}
-                    tickFormatter={(v) => (v >= 1000 ? `${(v / 1000).toFixed(1).replace(".0", "")}k` : String(v))}
+                    domain={[0, (mx: number) => Math.max(mx, tgD || 0) * 1.12]}
+                    tickFormatter={(v) => (v >= 1000 ? `${(v / 1000).toFixed(1).replace(".0", "")}k` : String(Math.round(v)))}
                   />
                   <Tooltip
                     cursor={{ fill: "rgba(185, 28, 28, 0.06)" }}
@@ -745,25 +740,55 @@ export function BkDashboardBento(props: BkDashboardBentoProps) {
                       return row ? `${tgl(row.dStr)} · Total ${fmt(row.tot)} btl` : lbl;
                     }}
                   />
+                  {tgD > 0 && (
+                    <ReferenceLine
+                      y={tgD}
+                      stroke="#059669"
+                      strokeDasharray="4 3"
+                      strokeWidth={1.6}
+                    />
+                  )}
                   {CAT_STACK_ORDER.map(([cname, color], idx) => (
                     <Bar
                       key={cname}
                       dataKey={cname}
                       stackId="bk"
                       fill={color}
+                      fillOpacity={0.86}
                       stroke={cname === "Toko" ? "#94a3b8" : undefined}
                       strokeWidth={cname === "Toko" ? 0.8 : 0}
-                      maxBarSize={chartSpan === "7" ? 36 : 16}
-                      radius={idx === CAT_STACK_ORDER.length - 1 ? [4, 4, 0, 0] : [0, 0, 0, 0]}
+                      maxBarSize={chartSpan === "7" ? 34 : 16}
+                      radius={idx === CAT_STACK_ORDER.length - 1 ? [5, 5, 0, 0] : [0, 0, 0, 0]}
                       className="cursor-pointer"
                     />
                   ))}
-                </BarChart>
+                  <Area
+                    type="monotone"
+                    dataKey="tot"
+                    name="Total"
+                    tooltipType="none"
+                    stroke="#991B1B"
+                    strokeWidth={2.2}
+                    fill="url(#bkTrendAreaGrad)"
+                    dot={chartSpan === "7" ? { r: 3, fill: "#991B1B", stroke: "#fff", strokeWidth: 1.5 } : false}
+                    activeDot={{ r: 4.5, fill: "#991B1B", stroke: "#fff", strokeWidth: 2 }}
+                  />
+                </ComposedChart>
               </ResponsiveContainer>
             </div>
 
-            {/* Legenda Potensi */}
+            {/* Legenda Potensi + Garis Tren/Target */}
             <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-[13px] text-[#475569]">
+              <span className="inline-flex items-center gap-1.5 font-semibold text-[#991b1b]">
+                <span className="w-3.5 h-0.5 rounded-full bg-[#991B1B]" />
+                <span>Kurva Total</span>
+              </span>
+              {tgD > 0 && (
+                <span className="inline-flex items-center gap-1.5 font-semibold text-[#047857]">
+                  <span className="w-3.5 border-t-2 border-dashed border-[#059669]" />
+                  <span>Target {fmt(tgD)}/hr</span>
+                </span>
+              )}
               {CAT_STACK_ORDER.map(([cname]) => (
                 <span key={cname} className="inline-flex items-center gap-1">
                   <span className="w-2.5 h-2.5 rounded-sm shrink-0" style={catSw(cname)} />
@@ -834,8 +859,8 @@ export function BkDashboardBento(props: BkDashboardBentoProps) {
             )}
           </div>
 
-          {/* Card 4: Kunjungan Rumah */}
-          <div className={`${bkCardCls} w-full min-w-0 flex-1 p-4 sm:p-5 flex flex-col justify-start gap-3 @2xl:col-span-12 @4xl:col-span-6 @2xl:order-5 @7xl:col-span-1 @7xl:order-none`}>
+          {/* Card 4: Kunjungan Rumah — Inverted Conversion Funnel (PLG -> RK -> RA -> RB) */}
+          <div className={`${bkCardCls} w-full min-w-0 flex-1 p-4 sm:p-5 flex flex-col justify-between gap-3 @2xl:col-span-12 @4xl:col-span-6 @2xl:order-5 @7xl:col-span-1 @7xl:order-none`}>
             <div className="flex items-center justify-between gap-2 pb-2 border-b border-[#f1f5f9]">
               <h3 className="text-[15px] font-bold text-[#0f172a]">Kunjungan Rumah</h3>
               <span className="text-[13px] font-bold tabular-nums text-[#047857] whitespace-nowrap">
@@ -843,49 +868,73 @@ export function BkDashboardBento(props: BkDashboardBentoProps) {
               </span>
             </div>
 
-            <div className="my-auto space-y-3">
-              {/* Bar ringkasan RB vs PLG */}
-              <div className="rounded-xl bg-[#f8fafc] border border-[#e2e8f0] p-3 space-y-2">
-                <div className="flex items-baseline justify-between gap-2">
-                  <span className="text-[13px] font-semibold text-[#475569]">Rumah Beli (RB vs PLG)</span>
-                  <span className="text-[15px] font-extrabold tabular-nums text-[#0f172a]">
-                    {fmt(rb)} <span className="text-[13px] font-medium text-[#64748b]">/ {fmt(plgSch)}</span>
-                  </span>
-                </div>
-                <div className="h-2 rounded-full bg-[#e2e8f0] overflow-hidden">
-                  <div
-                    className="h-full rounded-full bg-[#b91c1c] transition-all duration-300"
-                    style={{ width: `${Math.min(100, Math.max(plgSch > 0 && rb > 0 ? 4 : 0, rbp))}%` }}
-                  />
-                </div>
-                <div className="flex flex-wrap items-center justify-between gap-x-2 gap-y-0.5 text-[13px] text-[#64748b] tabular-nums">
-                  <span>% Kunjung: <b className="text-[#0f172a]">{f1(kunPct)}%</b></span>
-                  <span>% Ada Orang: <b className="text-[#0f172a]">{f1(adaPct)}%</b></span>
-                </div>
-              </div>
-
-              <div className="grid grid-cols-2 sm:grid-cols-[repeat(auto-fit,minmax(122px,1fr))] gap-2">
-                {[
-                  ["PLG", plgN, "rumah aktif"],
-                  ["RK", rk, "dikunjungi"],
-                  ["RA", ra, "ketemu org"],
-                  ["RB", rb, "rumah beli"],
-                ].map(([lb0, val, sub]) => (
-                  <div
-                    key={String(lb0)}
-                    className="rounded-xl bg-[#f8fafc] border border-[#e2e8f0] px-2.5 py-2 flex items-center justify-between gap-2"
+            {(() => {
+              const basePlg = Math.max(plgSch, plgN, 1);
+              const r1 = 1;
+              const r2 = Math.min(0.92, Math.max(0.46, rk / basePlg));
+              const r3 = Math.min(r2 * 0.92, Math.max(0.32, ra / basePlg));
+              const r4 = Math.min(r3 * 0.9, Math.max(0.22, rb / basePlg));
+              const stages = [
+                { key: "PLG", label: "Pelanggan", val: plgN, sub: plgSch > 0 ? `Jadwal ${fmt(plgSch)}` : "Aktif", topW: r1, botW: (r1 + r2) / 2, color: "#1d4f91", text: "#ffffff" },
+                { key: "RK", label: "Dikunjungi", val: rk, sub: `${f1(kunPct)}%`, topW: (r1 + r2) / 2, botW: (r2 + r3) / 2, color: "#0284c7", text: "#ffffff" },
+                { key: "RA", label: "Ada Orang", val: ra, sub: `${f1(adaPct)}%`, topW: (r2 + r3) / 2, botW: (r3 + r4) / 2, color: "#f59e0b", text: "#ffffff" },
+                { key: "RB", label: "Rumah Beli", val: rb, sub: `${f1(rbp)}%`, topW: (r3 + r4) / 2, botW: Math.max(0.18, r4 * 0.88), color: "#b91c1c", text: "#ffffff" },
+              ];
+              const svgW = 320;
+              const tierH = 36;
+              const gap = 4;
+              const maxSpan = 276;
+              const cx = svgW / 2;
+              return (
+                <div className="my-auto space-y-3">
+                  <svg
+                    viewBox={`0 0 ${svgW} ${stages.length * (tierH + gap)}`}
+                    className="w-full h-auto max-h-[186px] select-none"
+                    role="img"
+                    aria-label="Corong konversi kunjungan rumah PLG ke Rumah Beli"
                   >
-                    <div className="min-w-0">
-                      <div className="text-[13px] font-bold text-[#334155]">{lb0}</div>
-                      <div className="text-[13px] text-[#64748b] truncate">{sub}</div>
-                    </div>
-                    <div className="text-base font-extrabold tabular-nums text-[#0f172a] shrink-0">
-                      {fmt(Number(val))}
-                    </div>
+                    {stages.map((st, idx) => {
+                      const y0 = idx * (tierH + gap);
+                      const y1 = y0 + tierH;
+                      const hwTop = (st.topW * maxSpan) / 2;
+                      const hwBot = (st.botW * maxSpan) / 2;
+                      const pts = `${(cx - hwTop).toFixed(1)},${y0} ${(cx + hwTop).toFixed(1)},${y0} ${(cx + hwBot).toFixed(1)},${y1} ${(cx - hwBot).toFixed(1)},${y1}`;
+                      return (
+                        <g key={st.key}>
+                          <polygon points={pts} fill={st.color} />
+                          <text
+                            x={cx}
+                            y={y0 + tierH / 2 + 4.5}
+                            textAnchor="middle"
+                            fill={st.text}
+                            style={{ fontSize: 13, fontWeight: 800, fontVariantNumeric: "tabular-nums" }}
+                          >
+                            {st.key} · {fmt(st.val)}
+                          </text>
+                        </g>
+                      );
+                    })}
+                  </svg>
+
+                  <div className="grid grid-cols-4 gap-1.5 pt-2.5 border-t border-[#f1f5f9] text-center">
+                    {stages.map((st) => (
+                      <div key={st.key} className="min-w-0">
+                        <div className="inline-flex items-center justify-center gap-1 text-[12px] font-bold text-[#334155]">
+                          <span className="w-2 h-2 rounded-full shrink-0" style={{ backgroundColor: st.color }} />
+                          <span>{st.key}</span>
+                        </div>
+                        <div className="text-[14px] font-extrabold tabular-nums text-[#0f172a] leading-tight mt-0.5">
+                          {fmt(st.val)}
+                        </div>
+                        <div className="text-[12px] font-medium text-[#64748b] truncate">
+                          {st.sub}
+                        </div>
+                      </div>
+                    ))}
                   </div>
-                ))}
-              </div>
-            </div>
+                </div>
+              );
+            })()}
           </div>
         </div>
 
@@ -932,9 +981,10 @@ export function BkDashboardBento(props: BkDashboardBentoProps) {
                         name="Penjualan"
                         dataKey="radarValue"
                         stroke="#B91C1C"
-                        strokeWidth={2}
+                        strokeWidth={2.2}
                         fill="#B91C1C"
                         fillOpacity={0.22}
+                        dot={{ r: 3, fill: "#B91C1C", stroke: "#fff", strokeWidth: 1.5 }}
                       />
                       <Tooltip
                         formatter={(v: any, _n: any, item: any) => [
@@ -950,7 +1000,7 @@ export function BkDashboardBento(props: BkDashboardBentoProps) {
                   {catRows.map((c) => (
                     <div key={c.name} className="flex items-center justify-between gap-1">
                       <span className="inline-flex items-center gap-1.5 text-[#334155] font-medium truncate">
-                        <span className="w-2 h-2 rounded-sm shrink-0" style={catSw(c.name)} />
+                        <span className="w-2 h-2 rounded-full shrink-0" style={catSw(c.name)} />
                         {c.name}
                       </span>
                       <span className="tabular-nums font-bold text-[#0f172a] shrink-0">
@@ -961,12 +1011,12 @@ export function BkDashboardBento(props: BkDashboardBentoProps) {
                 </div>
               </div>
             ) : (
-              <div className="space-y-2 my-auto">
+              <div className="space-y-2.5 my-auto">
                 {catRows.map((c) => (
                   <div key={c.name} className="space-y-1">
                     <div className="flex justify-between items-baseline text-[13px]">
                       <span className="inline-flex items-center gap-1.5 font-semibold text-[#1e293b]">
-                        <span className="w-2.5 h-2.5 rounded-sm shrink-0" style={catSw(c.name)} />
+                        <span className="w-2.5 h-2.5 rounded-full shrink-0" style={catSw(c.name)} />
                         {c.name}
                       </span>
                       <span className="tabular-nums font-bold text-[#0f172a]">
@@ -974,11 +1024,11 @@ export function BkDashboardBento(props: BkDashboardBentoProps) {
                         <span className="font-normal text-[#64748b]">({Math.round(c.pct)}%)</span>
                       </span>
                     </div>
-                    <div className="h-1.5 bg-[#f1f5f9] rounded-full overflow-hidden">
+                    <div className="h-3 bg-[#f1f5f9] rounded-full overflow-hidden p-0.5">
                       <div
                         className="h-full rounded-full transition-all duration-300"
                         style={{
-                          width: `${c.value > 0 ? Math.max(3, (c.value / maxCatVal) * 100) : 0}%`,
+                          width: `${c.value > 0 ? Math.max(5, (c.value / maxCatVal) * 100) : 0}%`,
                           ...catSw(c.name),
                         }}
                       />
@@ -1000,7 +1050,7 @@ export function BkDashboardBento(props: BkDashboardBentoProps) {
 
             {akm > 0 ? (
               <div className="flex flex-col gap-3 my-auto">
-                <div className="relative w-full h-[145px]">
+                <div className="relative w-full h-[155px]">
                   <ResponsiveContainer width="100%" height="100%">
                     <PieChart>
                       <Pie
@@ -1009,9 +1059,10 @@ export function BkDashboardBento(props: BkDashboardBentoProps) {
                         nameKey="name"
                         cx="50%"
                         cy="50%"
-                        innerRadius={42}
-                        outerRadius={62}
-                        paddingAngle={2}
+                        innerRadius={44}
+                        outerRadius={66}
+                        paddingAngle={3.5}
+                        cornerRadius={6}
                         stroke="none"
                       >
                         {variantRows
@@ -1027,27 +1078,35 @@ export function BkDashboardBento(props: BkDashboardBentoProps) {
                     </PieChart>
                   </ResponsiveContainer>
                   <div className="pointer-events-none absolute inset-0 flex flex-col items-center justify-center">
-                    <span className="text-[13px] font-semibold text-[#64748b] uppercase">Total</span>
-                    <span className="text-base font-extrabold tabular-nums text-[#0f172a]">
+                    <span className="text-[11px] font-semibold text-[#64748b] uppercase tracking-wider">Total</span>
+                    <span className="text-base font-extrabold tabular-nums text-[#0f172a] leading-tight">
                       {fmt(akm)}
                     </span>
-                    <span className="text-[13px] text-[#64748b]">btl</span>
+                    <span className="text-[11px] text-[#64748b]">btl</span>
                   </div>
                 </div>
 
-                <div className="space-y-1.5 pt-2 border-t border-[#f1f5f9]">
+                <div className="space-y-2 pt-2 border-t border-[#f1f5f9]">
                   {variantRows.map((v) => (
-                    <div key={v.code} className="flex items-center gap-2 text-[13px]">
-                      <span
-                        className="w-2.5 h-2.5 rounded-sm shrink-0"
-                        style={{ backgroundColor: v.color }}
-                      />
-                      <span className="font-bold text-[#0f172a] w-7">{v.code}</span>
-                      <span className="text-[#475569] truncate flex-1">{v.name}</span>
-                      <span className="tabular-nums font-bold text-[#0f172a] whitespace-nowrap">
-                        {fmt(v.value)}{" "}
-                        <span className="font-normal text-[#64748b]">({Math.round(v.pct)}%)</span>
-                      </span>
+                    <div key={v.code} className="space-y-1">
+                      <div className="flex items-center gap-2 text-[13px]">
+                        <span
+                          className="w-2.5 h-2.5 rounded-full shrink-0"
+                          style={{ backgroundColor: v.color }}
+                        />
+                        <span className="font-bold text-[#0f172a] w-7">{v.code}</span>
+                        <span className="text-[#475569] truncate flex-1">{v.name}</span>
+                        <span className="tabular-nums font-bold text-[#0f172a] whitespace-nowrap">
+                          {fmt(v.value)}{" "}
+                          <span className="font-normal text-[#64748b]">({Math.round(v.pct)}%)</span>
+                        </span>
+                      </div>
+                      <div className="h-1.5 rounded-full bg-[#f1f5f9] overflow-hidden">
+                        <div
+                          className="h-full rounded-full transition-all duration-300"
+                          style={{ width: `${v.value > 0 ? Math.max(4, Math.round(v.pct)) : 0}%`, backgroundColor: v.color }}
+                        />
+                      </div>
                     </div>
                   ))}
                 </div>

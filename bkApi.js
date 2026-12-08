@@ -10,6 +10,7 @@ import crypto from 'node:crypto';
 import { createSesiService, memorySesiStore, supabaseSesiMethods } from './bkSesi.js';
 import { createJadwalService, memoryJadwalStore, supabaseJadwalMethods } from './bkJadwal.js';
 import { createPkService, jossPkMethods } from './bkPk.js';
+import { bkOpenStream, bkNotifyYl, bkNotifyCoalesced } from './bkRealtime.js';
 import { validFotoDataUrl } from './bkFoto.js';
 import { currentBkMotivasi } from './bkMotivasi.js';
 
@@ -252,7 +253,7 @@ export function createBkService(repo, { now = () => new Date(), lenientAuth = fa
     return { status: 200, body: { ok: true } };
   }
 
-  return { pull, push, bootstrap, sesi, jejak, foto };
+  return { pull, push, bootstrap, sesi, jejak, foto, auth };
 }
 
 /** Akses data lewat Supabase (service key). */
@@ -339,7 +340,7 @@ export function memoryRepo({ yl = [], master = {}, seragam = { v: 0, items: {} }
 }
 
 // Pembatas: dihitung PER YL (bukan per alamat IP), supaya banyak YL di WiFi/IP operator/proxy yang sama
-// tidak saling memblokir. Maks 90 permintaan/menit per YL, 10 token salah per 10 menit per YL,
+// tidak saling memblokir. Maks 240 permintaan/menit per YL, 10 token salah per 10 menit per YL,
 // dan batas longgar per IP (1500/menit) hanya untuk mencegah penyalahgunaan. Token yang valid tidak pernah ikut terblokir.
 function rateGuard(now = () => Date.now()) {
   const hits = new Map(); const fails = new Map(); const ipHits = new Map();
@@ -363,7 +364,7 @@ function rateGuard(now = () => Date.now()) {
       const k = keyOf(req); const f = fails.get(k);
       if (f && now() <= f.reset && f.n >= 10) return true;
       if (bump(ipHits, ipOf(req), 60_000) > 1500) return true;
-      return bump(hits, k, 60_000) > 90;
+      return bump(hits, k, 60_000) > 240;
     },
     fail(req) { bump(fails, keyOf(req), 600_000); },
     ok(req) { fails.delete(keyOf(req)); },
@@ -398,6 +399,13 @@ export function mountBkApi(app, express, { repo, getClient, lenientAuth, verifyS
       const out = await service[name](isObj(req.body) ? req.body : {});
       if (out.status === 401) guard.fail(req); else if (out.status === 200) guard.ok(req);
       res.status(out.status).json(out.body);
+      // Realtime: kabari HP/tab lain milik YL yang sama bahwa ada data baru (push & perintah sesi).
+      if (out.status === 200 && isObj(req.body) && typeof req.body.yl === 'string') {
+        const y = req.body.yl.trim();
+        if (name === 'push' || name === 'sesi') bkNotifyYl(y, name); // HP/tab lain milik YL yang sama
+        if (name === 'push') { bkNotifyYl('admin:' + y, 'push'); bkNotifyCoalesced('admin:*', 'push', 1500); } // layar admin
+        if (name === 'jejak') bkNotifyCoalesced('admin:*', 'jejak', 2000); // peta/status sesi kerja admin
+      }
     } catch (e) {
       if (e && e.code === 'DB_NOT_READY') return res.status(503).json({ ok: false, code: 'not_ready' });
       console.error('[bk]', name, e && e.message);
@@ -410,6 +418,22 @@ export function mountBkApi(app, express, { repo, getClient, lenientAuth, verifyS
   router.post('/sesi', route('sesi'));
   router.post('/jejak', route('jejak'));
   router.post('/foto', route('foto'));
+  // Sinyal realtime (SSE lewat POST supaya token tidak muncul di URL). Hanya mengirim sinyal, bukan data.
+  router.post('/stream', async (req, res) => {
+    if (!service) return res.status(503).json({ ok: false, code: 'not_configured' });
+    if (guard.blocked(req)) return res.status(429).json({ ok: false, code: 'too_many_requests' });
+    const b = isObj(req.body) ? req.body : {};
+    try {
+      const a = await service.auth(b.yl, b.token, b.sessionToken);
+      if (a.err) { if (a.err.status === 401) guard.fail(req); return res.status(a.err.status).json(a.err.body); }
+      guard.ok(req);
+      bkOpenStream(req, res, b.yl);
+    } catch (e) {
+      if (e && e.code === 'DB_NOT_READY') return res.status(503).json({ ok: false, code: 'not_ready' });
+      console.error('[bk] stream', e && e.message);
+      if (!res.headersSent) res.status(500).json({ ok: false, code: 'server_error' });
+    }
+  });
   // eslint-disable-next-line no-unused-vars
   router.use((err, _req, res, _next) => {
     const big = err && err.type === 'entity.too.large';

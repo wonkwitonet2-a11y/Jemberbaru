@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useState } from "react";
+import React, { useCallback, useEffect, useRef, useState } from "react";
 import BkApp, { KPDEF, normalizeViewerState } from "../bk/App.jsx";
 import { applyJadwal, applyMasterToBkState } from "../bk/jossSync.js";
 import { getStoredManagerPin } from "../lib/storage";
@@ -58,10 +58,12 @@ export function BkAdminEmbed({
     };
   }, [managerPin]);
 
-  const loadState = useCallback(async () => {
-    setLoading(true);
-    setErrorMsg("");
-    setNeverSynced(false);
+  const loadState = useCallback(async (silent = false) => {
+    if (!silent) {
+      setLoading(true);
+      setErrorMsg("");
+      setNeverSynced(false);
+    }
 
     try {
       const headers = authHeaders();
@@ -217,17 +219,127 @@ export function BkAdminEmbed({
         // gagal ambil Tukar Botol: tampilan lain tetap jalan
       }
 
+      if (silent && (dirtyRef.current || savingRef.current || Number(stateJson.rev || 0) <= revRef.current)) {
+        return;
+      }
+      revRef.current = Number(stateJson.rev || 0);
       setViewerState(normalized);
     } catch (e: any) {
-      setErrorMsg(e?.message || "Tidak dapat menghubungi server.");
+      if (!silent) setErrorMsg(e?.message || "Tidak dapat menghubungi server.");
     } finally {
-      setLoading(false);
+      if (!silent) setLoading(false);
     }
   }, [authHeaders, ylId, ylName, ylArea, activeMonth]);
 
   useEffect(() => {
     void loadState();
   }, [loadState]);
+
+  // Segarkan otomatis bila YL mengirim data baru. Utama: sinyal realtime dari server (tanpa bertanya terus-menerus);
+  // cadangan: cek revisi tiap 15 dtk bila sinyal putus (90 dtk bila sinyal aktif). Tidak menimpa edit admin yang belum tersimpan.
+  const dirtyRef = useRef(false);
+  const revRef = useRef(0);
+  const savingRef = useRef(false);
+  savingRef.current = saving;
+  useEffect(() => {
+    if (loading) return;
+    let stop = false;
+    let on = false;
+    let ctl: AbortController | null = null;
+    let debT: ReturnType<typeof setTimeout> | null = null;
+    const sleep = (ms: number) => new Promise<void>((r) => setTimeout(r, ms));
+    const check = async () => {
+      if (stop || document.hidden || savingRef.current || dirtyRef.current) return;
+      try {
+        const r = await fetch(`/api/bk-admin/yl/${encodeURIComponent(ylId)}/state?rev_only=1`, { headers: authHeaders() });
+        const j = await r.json().catch(() => null);
+        if (j?.ok && Number(j.rev) > revRef.current && !savingRef.current && !dirtyRef.current) void loadState(true);
+      } catch {
+        /* jaringan putus: coba lagi pada putaran berikutnya */
+      }
+    };
+    const kick = () => {
+      if (debT) clearTimeout(debT);
+      debT = setTimeout(() => void check(), 300);
+    };
+    const loop = async () => {
+      let fails = 0;
+      while (!stop) {
+        if (document.hidden) {
+          on = false;
+          await sleep(2000);
+          continue;
+        }
+        const ac = new AbortController();
+        ctl = ac;
+        let beat = Date.now();
+        let bye = false;
+        const wd = setInterval(() => {
+          if (Date.now() - beat > 50000) ac.abort();
+        }, 10000);
+        try {
+          const r = await fetch(`/api/bk-admin/yl/${encodeURIComponent(ylId)}/stream`, { headers: authHeaders(), signal: ac.signal });
+          if (!r.ok || !r.body) throw new Error("stream " + r.status);
+          const reader = r.body.getReader();
+          const dec = new TextDecoder();
+          let buf = "";
+          for (;;) {
+            const { done, value } = await reader.read();
+            if (done) break;
+            beat = Date.now();
+            buf += dec.decode(value, { stream: true });
+            let i: number;
+            while ((i = buf.indexOf("\n\n")) >= 0) {
+              const blk = buf.slice(0, i);
+              buf = buf.slice(i + 2);
+              const m = /^event: *(.+)$/m.exec(blk);
+              const name = m ? m[1].trim() : "";
+              if (name === "hello") {
+                on = true;
+                fails = 0;
+                kick(); // kejar perubahan selama sinyal sempat putus
+              } else if (name === "change") kick();
+              else if (name === "bye") bye = true;
+            }
+          }
+        } catch {
+          /* putus / dibatalkan: coba lagi di bawah */
+        } finally {
+          clearInterval(wd);
+          on = false;
+        }
+        if (stop) break;
+        if (bye) {
+          await sleep(300);
+          continue;
+        }
+        fails++;
+        await sleep(Math.min(30000, 1000 * Math.pow(2, Math.min(fails, 5))));
+      }
+    };
+    void loop();
+    let n = 0;
+    const t = setInterval(() => {
+      n++;
+      if (on && n % 6 !== 0) return;
+      void check();
+    }, 15000);
+    const onVis = () => {
+      if (!document.hidden) kick();
+    };
+    document.addEventListener("visibilitychange", onVis);
+    return () => {
+      stop = true;
+      if (debT) clearTimeout(debT);
+      clearInterval(t);
+      document.removeEventListener("visibilitychange", onVis);
+      try {
+        ctl?.abort();
+      } catch {
+        /* abaikan */
+      }
+    };
+  }, [loading, ylId, authHeaders, loadState]);
 
   const handleSaveCloud = useCallback(
     async (nextState: unknown, rekapRows: unknown[]) => {
@@ -256,7 +368,8 @@ export function BkAdminEmbed({
             error: json?.error || "Gagal menyimpan perubahan BK ke Cloud.",
           };
         }
-        const newRev = Number(json.rev || rev + 1);
+        const newRev = Number(json.rev || revRef.current + 1);
+        revRef.current = newRev;
         setRev(newRev);
         setNeverSynced(false);
         onDataSaved?.();
@@ -371,6 +484,7 @@ export function BkAdminEmbed({
         onBackToAdmin={onBackToAdmin}
         onSaveCloud={handleSaveCloud}
         cloudSaving={saving}
+        dirtyRef={dirtyRef}
       />
     </div>
   );

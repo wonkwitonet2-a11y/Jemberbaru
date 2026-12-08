@@ -1,12 +1,12 @@
 import React from "react";
 import { safeFetchJson } from "../lib/safeFetch";
 import type { KontesTku } from "../lib/kontes";
-import type { KonvensiConfig, KonvensiHasil, KonvensiStatus } from "../lib/konvensi";
+import type { KonvensiArsipBulan, KonvensiConfig, KonvensiHasil, KonvensiStatus } from "../lib/konvensi";
 import { hitungKonvensi, konvensiNormalisasi, konvensiBawaan } from "../lib/konvensi";
 
 // ---------------------------------------------------------------------------
 // Menu KONVENSI (admin Joss). Syarat bisa diatur manual (tombol Pengaturan) dan berubah tiap tahun.
-// Penjualan dari BD & Realisasi, botol dari BK (sumber sama dengan Kontes). Hitungan di src/lib/konvensi.ts.
+// Penjualan dari BD, Realisasi & Arsip Bulanan, botol dari BK. Hitungan di src/lib/konvensi.ts.
 // ---------------------------------------------------------------------------
 
 const TKU_LABEL: Record<KontesTku, string> = { center: "TKU Center", ganjil: "Dropping Ganjil", genap: "Dropping Genap" };
@@ -18,7 +18,15 @@ interface Server {
   ok: boolean; config: any; tahun: number; hariIni: string;
   tkuJadwal: Record<string, KontesTku>; tkuManual: Record<string, KontesTku>;
   hari: Record<KontesTku, number[]>; hariBuka: Record<string, boolean>;
-  yl: Record<string, { nama: string; area: string; sales: Record<string, number>; botol: Record<string, number> }>;
+  bulanAdaBotol?: Record<number, boolean>;
+  syaratArsip?: Record<string, number>;
+  yl: Record<string, {
+    nama: string;
+    area: string;
+    sales: Record<string, number>;
+    botol: Record<string, number>;
+    arsipBulan?: Record<string, KonvensiArsipBulan>;
+  }>;
 }
 
 const STATUS_UI: Record<KonvensiStatus, { teks: string; cls: string; urut: number }> = {
@@ -39,7 +47,7 @@ function Cek({ v, on, children }: { v: boolean; on: (b: boolean) => void; childr
   return <label className="inline-flex items-center gap-1.5 text-sm font-semibold cursor-pointer"><input type="checkbox" checked={v} onChange={(e) => on(e.target.checked)} className="w-4 h-4 accent-red-600" />{children}</label>;
 }
 function Baris({ l, children }: { l: string; children: React.ReactNode }) {
-  return <div className="flex flex-wrap items-center justify-between gap-2 py-2 border-b border-[var(--line)]"><span className="text-sm font-semibold">{l}</span><div className="flex items-center gap-2">{children}</div></div>;
+  return <div className="flex flex-wrap items-center justify-between gap-2 py-2 border-b border-[var(--line)]"><span className="text-sm font-semibold">{l}</span><div className="flex flex-wrap items-center gap-2">{children}</div></div>;
 }
 function Bar({ nilai, syarat, ok }: { nilai: number; syarat: number; ok: boolean }) {
   const p = syarat > 0 ? Math.min(100, (nilai / syarat) * 100) : 0;
@@ -73,7 +81,15 @@ export function KonvensiView() {
     return Object.keys(srv.yl).map((a) => {
       const y = srv.yl[a];
       const tku = (srv.tkuJadwal[a] || srv.tkuManual[a] || "center") as KontesTku;
-      const h = hitungKonvensi(c, { sales: y.sales, botol: y.botol }, tku, srv.hari[tku] || [], srv.hariBuka, srv.hariIni, c.yl[a]?.syarat ?? null);
+      const h = hitungKonvensi(
+        c,
+        { sales: y.sales, botol: y.botol, arsipBulan: y.arsipBulan || {}, bulanAdaBotol: srv.bulanAdaBotol },
+        tku,
+        srv.hari[tku] || [],
+        srv.hariBuka,
+        srv.hariIni,
+        c.yl[a]?.syarat ?? null
+      );
       return { a, nama: y.nama, tku, h };
     }).sort((p, q) => STATUS_UI[p.h.status].urut - STATUS_UI[q.h.status].urut || p.nama.localeCompare(q.nama));
   }, [srv, cfg, tahun]);
@@ -104,6 +120,9 @@ export function KonvensiView() {
     const up = (fn: (c: KonvensiConfig) => void) => setDraft((p) => { if (!p) return p; const n: KonvensiConfig = JSON.parse(JSON.stringify(p)); fn(n); return n; });
     const draftTerpilih = semuaBaris.filter((b) => d.ylAktif.includes(b.a));
     const listSyaratYl = draftTerpilih.length > 0 ? draftTerpilih : semuaBaris;
+    const botolAnyOn = d.botol.bulan.on || d.botol.tahun.on;
+    const syaratArsip = srv.syaratArsip || {};
+    const adaSyaratArsip = listSyaratYl.some((b) => Number(syaratArsip[b.a]) > 0);
     return (
       <div className="space-y-3">
         <div className="flex items-center justify-between gap-2">
@@ -113,7 +132,6 @@ export function KonvensiView() {
         <div className="bd-card p-4">
           <div className="bd-label mb-1">Pilih YL Peserta Konvensi (Admin &amp; BK)</div>
           <Baris l="Tampilkan Menu Konvensi di BK"><Cek v={d.aktif} on={(b) => up((c) => { c.aktif = b; })}>{d.aktif ? "ON (tampil di BK)" : "OFF (disembunyikan di BK)"}</Cek></Baris>
-          <div className="bd-sub py-1">Hanya YL yang dicentang di bawah yang akan tampil dan dikontrol di menu Konvensi Admin maupun di BK (jika saklar BK ON).</div>
           <div className="flex flex-wrap items-center gap-2 py-2">
             <button type="button" className={btnGhost} onClick={() => up((c) => { c.ylAktif = semuaBaris.map((b) => b.a); })}>Pilih semua</button>
             <button type="button" className={btnGhost} onClick={() => up((c) => { c.ylAktif = []; })}>Kosongkan</button>
@@ -137,14 +155,33 @@ export function KonvensiView() {
         <div className="bd-card p-4">
           <div className="bd-label mb-1">Syarat penjualan</div>
           <Baris l="Rata-rata tiap bulan minimal"><Cek v={d.rataBulan.on} on={(b) => up((c) => { c.rataBulan.on = b; })}>Aktif</Cek><Num v={d.rataBulan.min} on={(n) => up((c) => { c.rataBulan.min = n; })} /></Baris>
-          <div className="bd-sub py-1">Satu bulan saja di bawah angka ini langsung gugur.</div>
           <Baris l="Syarat lulus rata-rata setahun (umum)"><Num v={d.syaratDefault} on={(n) => up((c) => { c.syaratDefault = n; })} /></Baris>
-          <div className="bd-sub py-1">Akm setahun dibagi pembagi harus sama atau di atas angka ini. Angka per YL diisi di bawah.</div>
         </div>
         <div className="bd-card p-4">
-          <div className="bd-label mb-1">Syarat sampah botol</div>
+          <div className="flex flex-wrap items-center justify-between gap-2 mb-1">
+            <div className="bd-label">Syarat sampah botol</div>
+            <button
+              type="button"
+              className={btnGhost}
+              onClick={() => up((c) => {
+                const next = !botolAnyOn;
+                c.botol.bulan.on = next;
+                c.botol.tahun.on = next;
+              })}
+            >
+              {botolAnyOn ? "Matikan Sampah Botol" : "Aktifkan Sampah Botol"}
+            </button>
+          </div>
           <Baris l="Minimal per bulan"><Cek v={d.botol.bulan.on} on={(b) => up((c) => { c.botol.bulan.on = b; })}>Aktif</Cek><Num v={d.botol.bulan.min} on={(n) => up((c) => { c.botol.bulan.min = n; })} /></Baris>
           <Baris l="Rata-rata per bulan setahun minimal"><Cek v={d.botol.tahun.on} on={(b) => up((c) => { c.botol.tahun.on = b; })}>Aktif</Cek><Num v={d.botol.tahun.min} on={(n) => up((c) => { c.botol.tahun.min = n; })} /></Baris>
+          <Baris l="Mulai berlaku dari bulan ke (1-12)">
+            <Num w="w-20" v={d.botol.mulaiBulan} on={(n) => up((c) => { c.botol.mulaiBulan = Math.min(12, Math.max(1, Math.round(n))); })} />
+          </Baris>
+          <Baris l="Kecualikan bulan tanpa data botol di arsip">
+            <Cek v={d.botol.kecualiTanpaData} on={(b) => up((c) => { c.botol.kecualiTanpaData = b; })}>
+              {d.botol.kecualiTanpaData ? "Ya (otomatis dikecualikan)" : "Tidak"}
+            </Cek>
+          </Baris>
         </div>
         <div className="bd-card p-4">
           <div className="bd-label mb-1">Syarat absen</div>
@@ -155,16 +192,35 @@ export function KonvensiView() {
               <span className="bd-sub">maks</span><Num w="w-16" v={d.absen[k].maks} on={(n) => up((c) => { c.absen[k].maks = n; })} />
             </Baris>
           ))}
-          <div className="bd-sub py-1">Absen = hari kunjungan YL saat tim buka, penjualannya di bawah batas. Hari kunjungan mengikuti pengaturan Kontes.</div>
         </div>
         <div className="bd-card p-4">
-          <div className="bd-label mb-1">Syarat lulus rata-rata per YL terpilih (kosong = umum)</div>
-          {listSyaratYl.map((b) => (
-            <Baris key={b.a} l={b.nama}>
-              <input type="number" inputMode="decimal" placeholder={String(d.syaratDefault)} value={d.yl[b.a]?.syarat ?? ""} className={`${fieldCls} w-24 text-center bd-num`}
-                onChange={(e) => up((c) => { if (e.target.value === "") delete c.yl[b.a]; else c.yl[b.a] = { syarat: Number(e.target.value) }; })} />
-            </Baris>
-          ))}
+          <div className="flex flex-wrap items-center justify-between gap-2 mb-1">
+            <div className="bd-label">Syarat lulus rata-rata per YL terpilih (kosong = umum)</div>
+            {adaSyaratArsip && (
+              <button
+                type="button"
+                className={btnGhost}
+                onClick={() => up((c) => {
+                  listSyaratYl.forEach((b) => {
+                    const s = Number(syaratArsip[b.a]);
+                    if (s > 0) c.yl[b.a] = { syarat: s };
+                  });
+                })}
+              >
+                Ambil syarat dari arsip
+              </button>
+            )}
+          </div>
+          {listSyaratYl.map((b) => {
+            const sArsip = Number(syaratArsip[b.a]) || 0;
+            return (
+              <Baris key={b.a} l={b.nama}>
+                {sArsip > 0 && <span className="bd-sub">Arsip: {fN(sArsip)}</span>}
+                <input type="number" inputMode="decimal" placeholder={String(d.syaratDefault)} value={d.yl[b.a]?.syarat ?? ""} className={`${fieldCls} w-24 text-center bd-num`}
+                  onChange={(e) => up((c) => { if (e.target.value === "") delete c.yl[b.a]; else c.yl[b.a] = { syarat: Number(e.target.value) }; })} />
+              </Baris>
+            );
+          })}
         </div>
         {pesan && <div className="bd-card p-3 bd-bad-text text-xs font-semibold">{pesan}</div>}
         <div className="flex gap-2">
@@ -178,15 +234,16 @@ export function KonvensiView() {
   // ------------------------------------------------ Hasil
   const th = tahun || cfg.tahun;
   const openPengaturan = () => { setPesan(""); setDraft(JSON.parse(JSON.stringify({ ...cfg, tahun: th }))); };
+  const botolRuleOff = !cfg.botol.bulan.on && !cfg.botol.tahun.on;
   return (
     <div className="space-y-3">
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <div>
+        <div className="min-w-0">
           <div className="bd-title">{cfg.judul} {th}</div>
-          <div className="bd-sub">{baris.length} YL terpilih (dari {semuaBaris.length}) · penilaian bulan {cfg.bulanMulai}-{cfg.bulanSelesai} · data s/d {srv.hariIni}</div>
+          <div className="bd-sub">{baris.length} YL terpilih (dari {semuaBaris.length}) · bulan {cfg.bulanMulai}-{cfg.bulanSelesai} · s/d {srv.hariIni}</div>
           <div className="bd-sub">Menu di BK: {cfg.aktif ? `ON untuk ${baris.length} YL terpilih` : "OFF (disembunyikan di BK)"}</div>
         </div>
-        <div className="flex items-center gap-2">
+        <div className="flex flex-wrap items-center gap-1.5 sm:gap-2">
           <button className={btnGhost} onClick={() => muat(th - 1)} aria-label="Tahun sebelumnya">‹</button>
           <b className="bd-num text-sm">{th}</b>
           <button className={btnGhost} onClick={() => muat(th + 1)} aria-label="Tahun berikutnya">›</button>
@@ -208,7 +265,8 @@ export function KonvensiView() {
           const terbuka = buka === a;
           const rata = h.sisaHari === 0 ? h.rataFinal : h.rataSementara;
           const rataOk = rata >= h.syarat;
-          const botolOk = !cfg.botol.tahun.on || h.bulanSelesai === 0 || h.botolRata >= cfg.botol.tahun.min;
+          const botolDikecualikanSemua = botolRuleOff || h.bulanBotol === 0;
+          const botolOk = botolDikecualikanSemua || !cfg.botol.tahun.on || h.botolRata >= cfg.botol.tahun.min;
           const absOk = !cfg.absen.on || h.absenTotal <= h.absenCfg.maks;
           const ketRingkas = h.gugur[0] || h.evaluasi[0] || "";
           return (
@@ -237,13 +295,27 @@ export function KonvensiView() {
                   </div>
                   <div>
                     <div className="bd-label">Sampah botol</div>
-                    <div className={`bd-num font-bold ${botolOk ? "" : "bd-bad-text"}`}>{fN(h.botolRata)} <span className="bd-sub">/ {fN(cfg.botol.tahun.min)} per bln (total {fN(h.botolTotal)})</span></div>
-                    <Bar nilai={h.botolRata} syarat={cfg.botol.tahun.min} ok={botolOk} />
+                    {botolRuleOff ? (
+                      <div className="bd-num font-bold text-neutral-500">Dimatikan <span className="bd-sub">(total {fN(h.botolTotal)})</span></div>
+                    ) : h.bulanBotol === 0 ? (
+                      <div className="bd-num font-bold text-neutral-500">Dikecualikan <span className="bd-sub">(total {fN(h.botolTotal)})</span></div>
+                    ) : (
+                      <>
+                        <div className={`bd-num font-bold ${botolOk ? "" : "bd-bad-text"}`}>{fN(h.botolRata)} <span className="bd-sub">/ {fN(cfg.botol.tahun.min)} per bln (total {fN(h.botolTotal)})</span></div>
+                        <Bar nilai={h.botolRata} syarat={cfg.botol.tahun.min} ok={botolOk} />
+                      </>
+                    )}
                   </div>
                   <div>
                     <div className="bd-label">Absensi</div>
-                    <div className={`bd-num font-bold ${absOk ? "" : "bd-bad-text"}`}>{h.absenTotal}x <span className="bd-sub">/ maks {h.absenCfg.maks}x · sisa {h.sisaAbsen}x</span></div>
-                    <div className="bd-sub">Batas absen &lt; {fN(h.absenCfg.batas)} btl</div>
+                    {!cfg.absen.on ? (
+                      <div className="bd-num font-bold text-neutral-500">Dimatikan</div>
+                    ) : (
+                      <>
+                        <div className={`bd-num font-bold ${absOk ? "" : "bd-bad-text"}`}>{h.absenTotal}x <span className="bd-sub">/ maks {h.absenCfg.maks}x · sisa {h.sisaAbsen}x</span></div>
+                        <div className="bd-sub">Batas absen &lt; {fN(h.absenCfg.batas)} btl</div>
+                      </>
+                    )}
                   </div>
                 </div>
               </button>
@@ -267,7 +339,9 @@ export function KonvensiView() {
                             <td className="bd-td text-left font-semibold">{b.nama}{b.mulai && !b.selesai ? <span className="bd-sub"> (berjalan)</span> : null}</td>
                             <td className={`bd-td ${!b.mulai ? "bd-td-zero" : b.gagalRata ? "bd-td-neg" : ""}`}>{b.mulai ? fN(b.rata) : "–"}</td>
                             <td className={`bd-td font-bold ${!b.mulai ? "bd-td-zero" : b.rataKum < h.syarat ? "bd-bad-text" : ""}`}>{b.mulai ? fN(b.rataKum) : "–"}</td>
-                            <td className={`bd-td ${!b.mulai ? "bd-td-zero" : b.gagalBotol ? "bd-td-neg" : ""}`}>{b.mulai ? fN(b.botol) : "–"}</td>
+                            <td className={`bd-td ${!b.mulai ? "bd-td-zero" : b.gagalBotol ? "bd-td-neg" : b.botolDikecualikan ? "bd-td-zero" : ""}`}>
+                              {!b.mulai ? "–" : b.botolDikecualikan ? (b.botol > 0 ? `${fN(b.botol)} (kecuali)` : "– (kecuali)") : fN(b.botol)}
+                            </td>
                             <td className={`bd-td ${b.absen > 0 ? "bd-td-neg" : "bd-td-zero"}`}>{b.mulai ? `${b.absen}x` : "–"}</td>
                             <td className="bd-td">{b.mulai ? <Chip s={b.status} /> : <span className="bd-sub">belum mulai</span>}</td>
                           </tr>
@@ -301,7 +375,6 @@ export function KonvensiView() {
           <div className="bd-card p-6 text-center bd-sub">Tidak ada YL di kelompok ini.</div>
         ) : null}
       </div>
-      <div className="bd-sub">Gugur: satu bulan rata-rata di bawah batas, botol bulanan kurang, atau absen melebihi maksimal. Lulus akhir ditentukan setelah periode selesai.</div>
     </div>
   );
 }

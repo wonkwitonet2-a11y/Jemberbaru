@@ -116,11 +116,11 @@ export interface KontesHasil {
 const iso = (d: Date) => d.toISOString().slice(0, 10);
 export const kontesDow = (s: string) => new Date(s + "T00:00:00Z").getUTCDay();
 
-/** Daftar tanggal a..b (inklusif), maksimal 120 hari. */
-export function kontesRentang(a: string, b: string): string[] {
+/** Daftar tanggal a..b (inklusif), maksimal maxHari (bawaan 400 agar periode setahun penuh tidak terpotong). */
+export function kontesRentang(a: string, b: string, maxHari = 400): string[] {
   const out: string[] = [];
   if (!/^\d{4}-\d{2}-\d{2}$/.test(a) || !/^\d{4}-\d{2}-\d{2}$/.test(b)) return out;
-  for (let d = new Date(a + "T00:00:00Z"); iso(d) <= b && out.length < 120; d.setUTCDate(d.getUTCDate() + 1)) out.push(iso(d));
+  for (let d = new Date(a + "T00:00:00Z"); iso(d) <= b && out.length < maxHari; d.setUTCDate(d.getUTCDate() + 1)) out.push(iso(d));
   return out;
 }
 

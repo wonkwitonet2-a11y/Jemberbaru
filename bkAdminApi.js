@@ -1,10 +1,12 @@
 import crypto from "node:crypto";
 import { createClient } from "@supabase/supabase-js";
 import { createSesiService, memorySesiStore, supabaseSesiMethods, wibDate, isValidTgl } from "./bkSesi.js";
-import { createJadwalService, memoryJadwalStore, supabaseJadwalMethods } from "./bkJadwal.js";
+import { createJadwalService, memoryJadwalStore, supabaseJadwalMethods, jadwalFromState } from "./bkJadwal.js";
 import { createPkService, jossPkMethods } from "./bkPk.js";
 import { normalizeCompConfig } from "./src/lib/compensation.ts";
 import { findFotoUrl, versionedUrl, isHttpUrl } from "./bkFoto.js";
+import { pdmPlanOverride, nextScheduledVisitDate } from "./bkBreakdown.js";
+import { bkNotifyYl, bkNotifyAll, bkOpenStream } from "./bkRealtime.js";
 
 export const MEMORY_MODE_WARNING = "Mode memori: data hilang saat server restart";
 
@@ -393,6 +395,17 @@ function normalizeDayStamps(raw, bulan) {
   return out;
 }
 
+function normalizeIsoAtStamps(raw) {
+  const out = {};
+  if (raw && typeof raw === "object") {
+    for (const k of Object.keys(raw).sort()) {
+      const ms = Number(raw[k]);
+      if (/^\d{4}-\d{2}-\d{2}$/.test(k) && Number.isFinite(ms) && ms > 0) out[k] = Math.round(ms);
+    }
+  }
+  return out;
+}
+
 export function canonicalJson(value) {
   if (value === null || value === undefined) return "null";
   if (typeof value !== "object") return JSON.stringify(value);
@@ -510,6 +523,8 @@ export function sanitizeBkMasterData(rawData, fallbackBulan = currentYearMonth()
   };
   const bdAt = normalizeDayStamps(rawData.breakdown_at, bulan);
   if (Object.keys(bdAt).length > 0) sanitized.breakdown_at = bdAt;
+  const pdmAt = normalizeIsoAtStamps(rawData.pdm_hari_ini_at);
+  if (Object.keys(pdmAt).length > 0) sanitized.pdm_hari_ini_at = pdmAt;
   if (rawData.komp && typeof rawData.komp === "object" && !Array.isArray(rawData.komp)) {
     sanitized.komp = sanitizeBkKomp(rawData.komp);
   }
@@ -528,7 +543,6 @@ export function sanitizeBkMasterData(rawData, fallbackBulan = currentYearMonth()
 
 const REKAP_POTENSI_KEYS = ["Rumah", "Pasar", "Sekolah", "Kantor", "Ruko", "Toko", "IB", "Lain"];
 const MAX_BK_STATE_BYTES = 3 * 1024 * 1024;
-const BK_P_KEYS = ["OM", "OS", "YO", "YT"];
 const BK_BD_CT = ["Rumah", "Pasar", "Sekolah", "Kantor", "Ruko", "Toko", "Lain"];
 
 function sumBkProd(o) {
@@ -1394,7 +1408,7 @@ function matchJossYlRow(db, ylRow) {
   return null;
 }
 
-export function buildBkMasterDataForYl(db, ylRow, bulan = currentYearMonth()) {
+export function buildBkMasterDataForYl(db, ylRow, bulan = currentYearMonth(), opts = {}) {
   const month = isValidYearMonth(bulan) ? bulan.trim() : currentYearMonth();
   const jossYl = matchJossYlRow(db, ylRow);
   const effectiveArea = sanitizeText(jossYl?.area || ylRow?.area || ylRow?.yl_id || "", 40);
@@ -1491,6 +1505,7 @@ export function buildBkMasterDataForYl(db, ylRow, bulan = currentYearMonth()) {
   const pdmSebelumTotal = zeroProdTotals();
   const pdmHariIniDaysMap = {};
   const pdmHariIniTotal = zeroProdTotals();
+  const pdmAtMap = {};
   let prevPdmHariIni = null;
 
   const lhppPdm = db?.lhppPdm && typeof db.lhppPdm === "object" ? db.lhppPdm : {};
@@ -1511,6 +1526,7 @@ export function buildBkMasterDataForYl(db, ylRow, bulan = currentYearMonth()) {
     const pre = entry.pdmSebelum || {};
     const post = entry.pdmHariIni || {};
     const bb = entry.bb || {};
+    const entryPdmAt = Number(entry.pdmUpdatedAt) || 0;
 
     if (dateKey < `${month}-01`) {
       const YO = toNonNegInt(post.yo ?? post.YO);
@@ -1519,6 +1535,7 @@ export function buildBkMasterDataForYl(db, ylRow, bulan = currentYearMonth()) {
       const YT = toNonNegInt(post.yt ?? post.YT);
       if (YO + OM + OS + YT > 0) {
         prevPdmHariIni = { date: dateKey, YO, OM, OS, YT };
+        if (entryPdmAt > 0) pdmAtMap[dateKey] = Math.round(entryPdmAt);
       }
       continue;
     }
@@ -1539,6 +1556,44 @@ export function buildBkMasterDataForYl(db, ylRow, bulan = currentYearMonth()) {
     };
     addProdDay(pdmSebelumDaysMap, pdmSebelumTotal, dateKey, pre);
     addProdDay(pdmHariIniDaysMap, pdmHariIniTotal, dateKey, post);
+    if (entryPdmAt > 0 && toNonNegInt(post.yo ?? post.YO) + toNonNegInt(post.om ?? post.OM) + toNonNegInt(post.os ?? post.OS) + toNonNegInt(post.yt ?? post.YT) > 0) {
+      pdmAtMap[dateKey] = Math.round(entryPdmAt);
+    }
+  }
+
+  const areaAtObj = db?.breakdownPlanAtArea?.[month];
+  const planAt = (areaAtObj ? pickAreaEntry(areaAtObj, effectiveArea) : null) || db?.breakdownPlanAt?.[month];
+  const stamps = {};
+  if (planAt && typeof planAt === "object") {
+    for (const dStr of Object.keys(planAt)) {
+      const dNum = parseInt(dStr, 10);
+      if (Number.isInteger(dNum) && dNum >= 1 && dNum <= 31) stamps[`${month}-${String(dNum).padStart(2, "0")}`] = planAt[dStr];
+    }
+  }
+
+  // PDM langsung MENGGANTI breakdown per tanggal:
+  // - PDM Sebelum tanggal D mengganti breakdown tanggal D (bila D belum realisasi).
+  // - PDM Hari Ini tanggal D mengganti breakdown kunjungan berikutnya setelah D (bila belum realisasi).
+  const nextVisitFn = (d) => nextScheduledVisitDate(d, opts?.jadwal || null, Object.keys(bdDaysMap));
+  const pdmOverRaw = pdmPlanOverride({
+    pdmSebelum: pdmSebelumDaysMap,
+    pdmHariIni: pdmHariIniDaysMap,
+    pdmPrev: prevPdmHariIni,
+    realisasi: realDaysMap,
+    nextVisitFn,
+    breakdownAt: stamps,
+    pdmAt: pdmAtMap,
+  });
+  const pdmOver = {};
+  for (const d of Object.keys(pdmOverRaw)) {
+    if (d.startsWith(`${month}-`)) pdmOver[d] = pdmOverRaw[d];
+  }
+  const pdmOverDates = Object.keys(pdmOver);
+  if (pdmOverDates.length > 0) {
+    for (const d of pdmOverDates) delete bdDaysMap[d];
+    bdTotal.YO = bdTotal.OM = bdTotal.OS = bdTotal.YT = bdTotal.sum = 0;
+    for (const d of Object.keys(bdDaysMap)) addProdDay({}, bdTotal, d, bdDaysMap[d]);
+    for (const d of pdmOverDates) addProdDay(bdDaysMap, bdTotal, d, pdmOver[d]);
   }
 
   const terjualDaysMap = {};
@@ -1596,18 +1651,28 @@ export function buildBkMasterDataForYl(db, ylRow, bulan = currentYearMonth()) {
     laba: komp.laba,
     setoran: komp.setoran.map((p) => ({ mulai: p.mulai, harga: { ...p.harga } })),
   };
-  const areaAtObj = db?.breakdownPlanAtArea?.[month];
-  const planAt = (areaAtObj ? pickAreaEntry(areaAtObj, effectiveArea) : null) || db?.breakdownPlanAt?.[month];
-  if (planAt && typeof planAt === "object") {
-    const stamps = {};
-    for (const dStr of Object.keys(planAt)) {
-      const dNum = parseInt(dStr, 10);
-      if (Number.isInteger(dNum) && dNum >= 1 && dNum <= 31) stamps[`${month}-${String(dNum).padStart(2, "0")}`] = planAt[dStr];
-    }
+  if (Object.keys(stamps).length > 0) {
     rawPayload.breakdown_at = stamps;
+  }
+  if (Object.keys(pdmAtMap).length > 0) {
+    rawPayload.pdm_hari_ini_at = pdmAtMap;
   }
 
   return sanitizeBkMasterData(rawPayload, month);
+}
+
+async function resolveJadwalForRepoYl(repo, ylId) {
+  if (!repo) return null;
+  try {
+    let row = typeof repo.getJadwal === "function" ? await repo.getJadwal(ylId) : null;
+    if (!row && typeof repo.getAnyJadwal === "function") row = await repo.getAnyJadwal();
+    if (row && row.cfg) return { cfg: row.cfg, skip: row.skip || {}, add: row.add || {} };
+    if (typeof repo.getYlState === "function") {
+      const st = await repo.getYlState(ylId);
+      if (st?.data) return jadwalFromState(st.data);
+    }
+  } catch { /* abaikan, pakai jadwal default */ }
+  return null;
 }
 
 /** Nama YL di Joss (dipakai sebagai kunci foto). */
@@ -2732,7 +2797,7 @@ export function createSupabaseBkAdminRepo(supabase) {
 /**
  * Bangun Express Router untuk /api/bk-admin dengan dependency injection (mudah dites).
  */
-export function createBkAdminRouter(express, { repo, getManagerPin, getJossDb, rateLimiter, onYlStateSaved } = {}) {
+export function createBkAdminRouter(express, { repo, getManagerPin, getJossDb, rateLimiter, onYlStateSaved, onJadwalSaved } = {}) {
   if (!repo) throw new Error("repo wajib disediakan untuk createBkAdminRouter");
   if (typeof getManagerPin !== "function") {
     throw new Error("getManagerPin wajib disediakan untuk createBkAdminRouter");
@@ -2740,6 +2805,22 @@ export function createBkAdminRouter(express, { repo, getManagerPin, getJossDb, r
 
   const limiter = rateLimiter || createFailRateLimiter();
   const router = express.Router();
+
+  // Realtime: setiap perubahan admin yang berhasil mengabari HP YL terkait (atau semua YL bila perubahan umum).
+  router.use((req, res, next) => {
+    if (req.method !== "GET" && req.method !== "HEAD" && req.method !== "OPTIONS") {
+      res.on("finish", () => {
+        try {
+          if (res.statusCode >= 400) return;
+          const m = /^\/(?:yl|master)\/([^/]+)/.exec(req.path || "");
+          const b = req.body && typeof req.body === "object" ? req.body : {};
+          const id = m ? decodeURIComponent(m[1]) : (typeof b.yl === "string" ? b.yl : typeof b.yl_id === "string" ? b.yl_id : "");
+          if (id) { bkNotifyYl(id.trim(), "admin"); bkNotifyYl("admin:" + id.trim(), "admin"); bkNotifyYl("admin:*", "admin"); } else bkNotifyAll("admin");
+        } catch (e) { /* sinyal gagal tidak boleh mengganggu respons */ }
+      });
+    }
+    next();
+  });
 
   let lastSyncedProfileSig = "";
   let profileSyncInFlight = null;
@@ -2776,13 +2857,18 @@ export function createBkAdminRouter(express, { repo, getManagerPin, getJossDb, r
     if (afterSync) return afterSync.yl_id;
 
     const allYls = await repo.listYl({});
-    const reqLower = String(requestedYlId || "").trim().toLowerCase();
+    const reqTrim = String(requestedYlId || "").trim();
+    const reqLower = reqTrim.toLowerCase();
     const isAreaStyleId = /^(?:yl[-_]?)?\d{1,3}$/i.test(reqLower);
     const strippedArea = isAreaStyleId ? reqLower.replace(/^yl[-_]?/i, "") : "";
+    const reqNameKey = cleanYlDisplayName(reqTrim.replace(/_/g, " ")).toUpperCase();
     const found =
       allYls.find((x) => String(x.yl_id || "").trim().toLowerCase() === reqLower) ||
       (strippedArea
         ? allYls.find((x) => sameAreaCode(x.area, strippedArea))
+        : null) ||
+      (reqNameKey
+        ? allYls.find((x) => cleanYlDisplayName(x.nama || "").toUpperCase() === reqNameKey)
         : null);
     return found ? found.yl_id : requestedYlId;
   }
@@ -2997,6 +3083,63 @@ export function createBkAdminRouter(express, { repo, getManagerPin, getJossDb, r
     return res.status(500).json({ ok: false, code: "server_error", error: "Gagal memproses jadwal kunjungan." });
   };
 
+  // GET /api/bk-admin/jadwal — jadwal global yang berlaku untuk semua YL
+  router.get("/jadwal", async (req, res) => {
+    if (!jadwalSvc) return res.status(501).json({ ok: false, code: "not_implemented", error: "Penyimpanan jadwal belum tersedia." });
+    try {
+      await ensureProfilesSynced();
+      const aktifList = await repo.listYl({ aktif: true });
+      const allList = aktifList.length ? aktifList : await repo.listYl({});
+      const ylIds = allList.map((y) => y.yl_id);
+      let stateData = null;
+      if (ylIds[0]) {
+        try {
+          stateData = (await repo.getYlState(ylIds[0]))?.data || null;
+        } catch {
+          stateData = null;
+        }
+      }
+      const jadwal = await jadwalSvc.getGlobal(ylIds, stateData);
+      res.json({ ok: true, yl_count: aktifList.length || allList.length, jadwal });
+    } catch (e) {
+      jadwalFail(res, e, "GET /jadwal");
+    }
+  });
+
+  // PUT /api/bk-admin/jadwal — simpan jadwal yang sama untuk semua YL
+  router.put("/jadwal", async (req, res) => {
+    if (!jadwalSvc) return res.status(501).json({ ok: false, code: "not_implemented", error: "Penyimpanan jadwal belum tersedia." });
+    const body = req.body || {};
+    try {
+      await ensureProfilesSynced();
+      const allList = await repo.listYl({});
+      const aktifList = allList.filter((y) => y.aktif !== false);
+      const ylIds = allList.map((y) => y.yl_id);
+      const oleh = sanitizeText(body.oleh, 60) || "manager";
+      const r = await jadwalSvc.saveAll(ylIds, { cfg: body.cfg, skip: body.skip, add: body.add }, oleh);
+      if (!r.ok) return res.status(400).json({ ok: false, code: r.code, error: r.error });
+      await repo.appendAdminLog({
+        aksi: "edit_jadwal_global",
+        yl_id: ylIds[0] || null,
+        oleh,
+        detail: {
+          rev: r.jadwal.rev,
+          count: r.count,
+          mode: r.jadwal.cfg.mode,
+          span: r.jadwal.cfg.span,
+          skip: Object.keys(r.jadwal.skip).length,
+          add: Object.keys(r.jadwal.add).length,
+        },
+      });
+      if (typeof onJadwalSaved === "function") {
+        try { await onJadwalSaved({ global: true, count: r.count, jadwal: r.jadwal }); } catch {}
+      }
+      res.json({ ok: true, yl_count: aktifList.length || allList.length, count: r.count, jadwal: r.jadwal });
+    } catch (e) {
+      jadwalFail(res, e, "PUT /jadwal");
+    }
+  });
+
   // GET /api/bk-admin/yl/:id/jadwal — jadwal tersimpan (bila belum ada: cadangan dari bdCfg/bdSkip/bdAdd di salinan BK YL)
   router.get("/yl/:id/jadwal", async (req, res) => {
     if (!jadwalSvc) return res.status(501).json({ ok: false, code: "not_implemented", error: "Penyimpanan jadwal belum tersedia." });
@@ -3045,6 +3188,9 @@ export function createBkAdminRouter(express, { repo, getManagerPin, getJossDb, r
           add: Object.keys(r.jadwal.add).length,
         },
       });
+      if (typeof onJadwalSaved === "function") {
+        try { await onJadwalSaved({ global: false, yl_id: ylId, jadwal: r.jadwal }); } catch {}
+      }
       res.json({ ok: true, yl_id: ylId, jadwal: r.jadwal });
     } catch (e) {
       jadwalFail(res, e, "PUT /yl/:id/jadwal");
@@ -3087,6 +3233,27 @@ export function createBkAdminRouter(express, { repo, getManagerPin, getJossDb, r
   });
 
   // GET /api/bk-admin/yl/:id/state
+  // Sinyal realtime untuk layar admin umum (mis. Sesi Kerja): hanya sinyal, bukan data.
+  router.get("/stream", (req, res) => {
+    bkOpenStream(req, res, "admin:*");
+  });
+
+  // Sinyal realtime untuk layar admin yang sedang membuka satu YL (hanya sinyal, bukan data).
+  router.get("/yl/:id/stream", async (req, res) => {
+    const requestedYlId = String(req.params.id || "").trim();
+    if (!isValidYlId(requestedYlId)) {
+      return res.status(400).json({ ok: false, code: "invalid_id", error: "Kode YL tidak valid." });
+    }
+    try {
+      await ensureProfilesSynced();
+      const ylId = await resolveYlIdInRepo(requestedYlId);
+      bkOpenStream(req, res, "admin:" + ylId);
+    } catch (e) {
+      console.error("[bkAdminApi] GET /yl/:id/stream error:", e?.message || e);
+      if (!res.headersSent) res.status(500).json({ ok: false, code: "server_error" });
+    }
+  });
+
   router.get("/yl/:id/state", async (req, res) => {
     const requestedYlId = String(req.params.id || "").trim();
     if (!isValidYlId(requestedYlId)) {
@@ -3099,6 +3266,8 @@ export function createBkAdminRouter(express, { repo, getManagerPin, getJossDb, r
       if (!result) {
         return res.status(404).json({ ok: false, code: "not_found", error: "YL tidak ditemukan." });
       }
+      // Cek ringan untuk layar admin: hanya nomor revisi (tanpa data penuh)
+      if (req.query.rev_only) return res.json({ ok: true, rev: Number(result.rev || 0) });
       res.json({ ok: true, mode: repo.mode || "memory", warning: repo.warning || null, ...result });
     } catch (e) {
       console.error("[bkAdminApi] GET /yl/:id/state error:", e?.message || e);
@@ -3177,7 +3346,8 @@ export function createBkAdminRouter(express, { repo, getManagerPin, getJossDb, r
           if (jossDbForMaster && typeof repo.getYlById === "function") {
             const ylRow = await repo.getYlById(ylId);
             if (ylRow) {
-              const built = buildBkMasterDataForYl(jossDbForMaster, ylRow, targetYm);
+              const jadwal = await resolveJadwalForRepoYl(repo, ylId);
+              const built = buildBkMasterDataForYl(jossDbForMaster, ylRow, targetYm, { jadwal });
               if (built && built.ok) return { rev: Number(cur?.rev || 0), data: built.data };
             }
           }
@@ -3291,6 +3461,17 @@ export function createBkAdminRouter(express, { repo, getManagerPin, getJossDb, r
         token_hash: tokenHash,
         aktif,
       });
+
+      if (created && jadwalSvc && typeof repo.getAnyJadwal === "function") {
+        try {
+          const globalJadwal = await repo.getAnyJadwal();
+          if (globalJadwal) {
+            await jadwalSvc.save(ylId, { cfg: globalJadwal.cfg, skip: globalJadwal.skip, add: globalJadwal.add }, "manager");
+          }
+        } catch {
+          /* abaikan bila tabel bk_jadwal belum dibuat */
+        }
+      }
 
       await repo.appendAdminLog({
         aksi: created ? "daftar_yl" : "ubah_yl",
@@ -3514,10 +3695,10 @@ export function createBkAdminRouter(express, { repo, getManagerPin, getJossDb, r
         const curEmpty = !curData || Number(result.rev || 0) === 0 || !hasMasterContent(curData);
         const needForMonth = Boolean(reqBulan && curData?.bulan !== reqBulan);
         if (needForMonth || curEmpty) {
-          const [db, ylRow] = await Promise.all([getJossDb(), repo.getYlById(ylId)]);
+          const [db, ylRow, jadwal] = await Promise.all([getJossDb(), repo.getYlById(ylId), resolveJadwalForRepoYl(repo, ylId)]);
           if (db && ylRow) {
             const targetMonth = reqBulan || curData?.bulan || currentYearMonth();
-            const built = buildBkMasterDataForYl(db, ylRow, targetMonth);
+            const built = buildBkMasterDataForYl(db, ylRow, targetMonth, { jadwal });
             if (built.ok) {
               if (!needForMonth && hasMasterContent(built.data)) {
                 const saved = await repo.upsertYlMaster(ylId, built.data);
@@ -3693,8 +3874,8 @@ export function createBkAdminRouter(express, { repo, getManagerPin, getJossDb, r
       if (body.data !== undefined) {
         candidate = sanitizeBkMasterData(body.data, bulan);
       } else if (typeof getJossDb === "function") {
-        const jossDb = await getJossDb();
-        candidate = buildBkMasterDataForYl(jossDb || {}, yl, bulan);
+        const [jossDb, jadwal] = await Promise.all([getJossDb(), resolveJadwalForRepoYl(repo, ylId)]);
+        candidate = buildBkMasterDataForYl(jossDb || {}, yl, bulan, { jadwal });
       } else {
         return res.status(400).json({
           ok: false,
@@ -3889,7 +4070,8 @@ export async function syncBkMastersForDb(
       if (!matches) continue;
     }
 
-    const built = buildBkMasterDataForYl(db, yl, month);
+    const jadwal = await resolveJadwalForRepoYl(repo, yl.yl_id);
+    const built = buildBkMasterDataForYl(db, yl, month, { jadwal });
     if (!built.ok) continue;
     const saved = await repo.upsertYlMaster(yl.yl_id, built.data);
     if (!saved) continue;
@@ -4009,6 +4191,7 @@ export async function mountBkAdminApi(app, express, options = {}) {
     getJossDb: options.getJossDb,
     rateLimiter: options.rateLimiter,
     onYlStateSaved: options.onYlStateSaved,
+    onJadwalSaved: options.onJadwalSaved,
   });
 
   app.use("/api/bk-admin", express.json({ limit: "3mb" }), router);

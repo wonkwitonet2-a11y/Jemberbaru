@@ -97,3 +97,79 @@ test('breakdownPlanAtArea terpisah antar area: simpanan admin area 01 tidak mena
   assert.equal(rOld.changed, false);
   assert.equal(db.breakdownPlan['2026-12']['05'].days['3'].yo, 6);
 });
+
+test('prioritas tanggal: realisasi > PDM > breakdown', async () => {
+  const { pdmPlanOverride } = await import('../bkBreakdown.js');
+  const r = pdmPlanOverride({
+    pdmSebelum: { '2026-12-03': { yo: 12, om: 1 }, '2026-12-05': { yo: 25 } },
+    realisasi: { '2026-12-05': { yo: 22 } },
+  });
+  assert.deepEqual(r['2026-12-03'], { YO: 12, OM: 1, OS: 0, YT: 0 });
+  assert.equal(r['2026-12-05'], undefined);
+});
+
+test('nextScheduledVisitDate: ganjil, genap, center, skip/add, manual, dan lintas bulan', async () => {
+  const { nextScheduledVisitDate } = await import('../bkBreakdown.js');
+  // 2026-12-07 Senin (1), ganjil -> Rabu 2026-12-09 (3)
+  assert.equal(nextScheduledVisitDate('2026-12-07', { cfg: { mode: 'ganjil' } }), '2026-12-09');
+  // 2026-12-11 Jumat (5), ganjil -> Senin 2026-12-14 (1)
+  assert.equal(nextScheduledVisitDate('2026-12-11', { cfg: { mode: 'ganjil' } }), '2026-12-14');
+  // skip tgl 9 -> lompat ke Jumat 2026-12-11
+  assert.equal(
+    nextScheduledVisitDate('2026-12-07', { cfg: { mode: 'ganjil' }, skip: { '2026-12-09': true } }),
+    '2026-12-11'
+  );
+  // add tgl 8 -> tgl 8 terpilih meski ganjil
+  assert.equal(
+    nextScheduledVisitDate('2026-12-07', { cfg: { mode: 'ganjil' }, add: { '2026-12-08': true } }),
+    '2026-12-08'
+  );
+  // genap: Selasa 2026-12-08 -> Kamis 2026-12-10
+  assert.equal(nextScheduledVisitDate('2026-12-08', { cfg: { mode: 'genap' } }), '2026-12-10');
+  // center: Sabtu 2026-12-12 -> Senin 2026-12-14 (lewati Minggu)
+  assert.equal(nextScheduledVisitDate('2026-12-12', { cfg: { mode: 'center' } }), '2026-12-14');
+  // lintas bulan: Rabu 2026-12-30 ganjil -> Jumat 2027-01-01
+  assert.equal(nextScheduledVisitDate('2026-12-30', { cfg: { mode: 'ganjil' } }), '2027-01-01');
+  // mode manual mengikuti tanggal rencana berikutnya
+  assert.equal(
+    nextScheduledVisitDate('2026-12-07', { cfg: { mode: 'manual' } }, ['2026-12-10', '2026-12-15']),
+    '2026-12-10'
+  );
+});
+
+test('pdmHariIni tanggal D menggantikan breakdown kunjungan berikutnya (bukan realisasi)', async () => {
+  const { pdmPlanOverride, nextScheduledVisitDate } = await import('../bkBreakdown.js');
+  const nextVisitFn = (d: string) => nextScheduledVisitDate(d, { cfg: { mode: 'ganjil' } });
+
+  const r = pdmPlanOverride({
+    pdmSebelum: { '2026-12-07': { yo: 5000, om: 3000, os: 1500, yt: 500 } },
+    pdmHariIni: { '2026-12-07': { yo: 4500, om: 2700, os: 1300, yt: 500 } }, // total 9000
+    pdmPrev: { date: '2026-11-30', YO: 4000, OM: 2000, OS: 1000, YT: 500 }, // next visit: 2026-12-02
+    realisasi: { '2026-12-07': { yo: 4800, om: 2900, os: 1400, yt: 400 } },
+    nextVisitFn,
+  });
+
+  // 2026-12-07 sudah terealisasi -> tidak masuk override
+  assert.equal(r['2026-12-07'], undefined);
+  // 2026-12-09 kunjungan berikutnya setelah 2026-12-07 -> dapat 9000
+  assert.deepEqual(r['2026-12-09'], { YO: 4500, OM: 2700, OS: 1300, YT: 500 });
+  // Lintas bulan dari 2026-11-30 -> masuk 2026-12-02
+  assert.deepEqual(r['2026-12-02'], { YO: 4000, OM: 2000, OS: 1000, YT: 500 });
+
+  // Bila edit manual breakdown tanggal 9 LEBIH BARU daripada simpan LHPP tanggal 7, edit manual menang
+  const rManualNewer = pdmPlanOverride({
+    pdmHariIni: { '2026-12-07': { yo: 4500, om: 2700, os: 1300, yt: 500 } },
+    nextVisitFn,
+    pdmAt: { '2026-12-07': 2000 },
+    breakdownAt: { '2026-12-09': 3000 },
+  });
+  assert.equal(rManualNewer['2026-12-09'], undefined);
+
+  // Bila 2026-12-09 sudah punya realisasi, pdmHariIni 2026-12-07 tidak menimpanya
+  const rRealized = pdmPlanOverride({
+    pdmHariIni: { '2026-12-07': { yo: 4500, om: 2700, os: 1300, yt: 500 } },
+    realisasi: { '2026-12-09': { yo: 4400, om: 2600, os: 1200, yt: 400 } },
+    nextVisitFn,
+  });
+  assert.equal(rRealized['2026-12-09'], undefined);
+});

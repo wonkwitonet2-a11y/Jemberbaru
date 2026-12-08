@@ -123,7 +123,3 @@ export const PK_DATA: PkData[] = [
         ]
   },
 ];
-
-export const PK_BY_ID: Record<string, Pick<PkData, "title" | "subtitle" | "description" | "questions">> = Object.fromEntries(
-  PK_DATA.map((c) => [c.id, { title: c.title, subtitle: c.subtitle, description: c.description, questions: c.questions }])
-);

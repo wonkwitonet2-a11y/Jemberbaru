@@ -1282,14 +1282,14 @@ function LhppRealisasiViewInner({
             {/* Header Level 1 */}
             <thead className="sticky top-0 bg-neutral-50 dark:bg-neutral-800 text-neutral-700 dark:text-neutral-300 z-30 shadow-sm">
               <tr className="bg-neutral-50 dark:bg-neutral-800 text-neutral-800 dark:text-neutral-200 font-bold uppercase text-[11px] sm:text-[12px] divide-x divide-neutral-200 dark:divide-neutral-800">
-                <th className="p-2 sticky left-0 bg-neutral-50 dark:bg-neutral-800 z-40 min-w-[140px] max-w-[140px] text-left border-r border-neutral-200 dark:border-neutral-800 shadow-[1px_0_0_0_#e5e5e5]">
+                <th className="py-2 px-1.5 sticky left-0 bg-neutral-50 dark:bg-neutral-800 z-40 w-[1%] max-w-[114px] sm:max-w-[150px] text-left border-r border-neutral-200 dark:border-neutral-800 shadow-[1px_0_0_0_#e5e5e5]">
                   YAKULT LADY
                 </th>
                 <th
                   colSpan={4}
-                  className="p-2 text-center bg-neutral-50 dark:bg-neutral-800/40 text-neutral-600 dark:text-neutral-400 border-r border-neutral-200 dark:border-neutral-800 transition-colors font-bold tracking-wide"
+                  className="py-1.5 px-1 sm:p-2 text-center bg-neutral-50 dark:bg-neutral-800/40 text-neutral-600 dark:text-neutral-400 border-r border-neutral-200 dark:border-neutral-800 transition-colors font-bold tracking-wide text-[10px] sm:text-[12px]"
                 >
-                  <div className="flex items-center justify-center gap-1.5">
+                  <div className="flex items-center justify-center gap-1">
                     <span
                       className="cursor-pointer hover:underline"
                       onClick={() => setSelection({ startR: 0, startC: 0, endR: Math.max(0, computedRows.length - 1), endC: 3 })}
@@ -1300,7 +1300,7 @@ function LhppRealisasiViewInner({
                     <button
                       type="button"
                       onClick={(e) => { e.stopPropagation(); handlePullPrevPdm(); }}
-                      className="text-amber-700 dark:text-amber-300 hover:text-amber-900 bg-amber-100 dark:bg-amber-900/50 hover:bg-amber-200 p-0.5 rounded transition-all cursor-pointer inline-flex items-center gap-0.5 text-[10px] font-bold px-1"
+                      className="text-amber-700 dark:text-amber-300 hover:text-amber-900 bg-amber-100 dark:bg-amber-900/50 hover:bg-amber-200 p-0.5 rounded transition-all cursor-pointer inline-flex items-center gap-0.5 text-[10px] font-bold px-1 shrink-0"
                       title={`Ambil / Perbarui data PDM dari tanggal sebelumnya (termasuk lintas bulan saat awal bulan)${prevSourceDate ? ` [Sumber: ${prevSourceDate.split("-").reverse().join("-")}]` : ""}`}
                     >
                       <RefreshCw className={`w-2.5 h-2.5 ${isLoading ? "animate-spin" : ""}`} />
@@ -1308,7 +1308,7 @@ function LhppRealisasiViewInner({
                     </button>
                   </div>
                   {prevSourceDate && (
-                    <div className="text-[10px] font-mono font-bold text-emerald-700 dark:text-emerald-300 mt-0.5 normal-case">
+                    <div className="text-[9px] sm:text-[10px] font-mono font-bold text-emerald-700 dark:text-emerald-300 mt-0.5 normal-case">
                       sumber: {prevSourceDate.split("-").reverse().join("-")}
                     </div>
                   )}
@@ -1352,7 +1352,7 @@ function LhppRealisasiViewInner({
 
               {/* Header Level 2 Sub-columns */}
               <tr className="bg-neutral-50 dark:bg-neutral-800 text-neutral-700 dark:text-neutral-300 font-bold uppercase text-[10px] sm:text-[11px] border-t border-neutral-200 dark:border-neutral-800 divide-x divide-neutral-200 dark:divide-neutral-800">
-                <th className="p-1 sticky left-0 bg-neutral-50 dark:bg-neutral-800 z-40 border-r border-neutral-200 dark:border-neutral-800 shadow-[1px_0_0_0_#e5e5e5]"></th>
+                <th className="p-1 sticky left-0 bg-neutral-50 dark:bg-neutral-800 z-40 w-[1%] max-w-[114px] sm:max-w-[150px] border-r border-neutral-200 dark:border-neutral-800 shadow-[1px_0_0_0_#e5e5e5]"></th>
 
                 {[
                   { label: "YO", c: 0 }, { label: "OM", c: 1 }, { label: "OS", c: 2 }, { label: "YT", c: 3, borderRight: true },
@@ -1368,7 +1368,7 @@ function LhppRealisasiViewInner({
                     <th
                       key={col.c}
                       data-c={col.c}
-                      className={`p-1 text-center bg-[var(--bg-inset)] ${labelColor} cursor-pointer hover:bg-[var(--bg-hover)] transition-colors select-none ${col.minW ? "min-w-[140px]" : "min-w-[72px]"} ${col.borderRight ? "border-r border-[var(--line)]" : ""}`}
+                      className={`p-1 text-center bg-[var(--bg-inset)] ${labelColor} cursor-pointer hover:bg-[var(--bg-hover)] transition-colors select-none ${col.minW ? "min-w-[96px] sm:min-w-[130px]" : "min-w-[44px] sm:min-w-[60px]"} ${col.borderRight ? "border-r border-[var(--line)]" : ""}`}
                       onClick={() => selectColumn(col.c)}
                     >
                       {col.label}
@@ -1391,10 +1391,10 @@ function LhppRealisasiViewInner({
                     {/* YAKULT LADY Column */}
                     <td
                       data-r={rIdx}
-                      className="p-1.5 sticky left-0 bg-neutral-50 dark:bg-neutral-800 z-20 border-r border-neutral-200 dark:border-neutral-800 cursor-pointer hover:bg-neutral-200 dark:hover:bg-neutral-700 transition-colors select-none min-w-[140px] max-w-[140px] truncate shadow-[1px_0_0_0_#e5e5e5]"
+                      className="py-1.5 px-1.5 sticky left-0 bg-neutral-50 dark:bg-neutral-800 z-20 border-r border-neutral-200 dark:border-neutral-800 cursor-pointer hover:bg-neutral-200 dark:hover:bg-neutral-700 transition-colors select-none w-[1%] max-w-[114px] sm:max-w-[150px] truncate shadow-[1px_0_0_0_#e5e5e5]"
                       onClick={() => selectRow(rIdx)}
                     >
-                      <span className="font-bold text-neutral-900 dark:text-neutral-100 text-[11px] sm:text-[12px]">{cleanYlName(row.nama)}</span>
+                      <span className="font-sans font-bold text-neutral-900 dark:text-neutral-100 text-[11px] sm:text-[12px]">{cleanYlName(row.nama)}</span>
                     </td>
                     {/* PDM SEBELUMNYA (Auto / Read-Only dari PDM Hari Ini tanggal sebelumnya) */}
                     <td {...getCellProps(rIdx, 0)} className={`p-1.5 text-center text-neutral-900 dark:text-white font-bold bg-neutral-50/60 dark:bg-neutral-800/40 border-r border-neutral-200 dark:border-neutral-800 ${getCellProps(rIdx, 0).className}`}>
@@ -1500,7 +1500,7 @@ function LhppRealisasiViewInner({
             <tfoot className="bg-neutral-50 dark:bg-neutral-800 text-neutral-800 dark:text-neutral-200 font-bold border-t-2 border-neutral-300 dark:border-neutral-700 shadow-[0_-1px_0_0_#d4d4d4]">
               {/* Row 1: Subtotal Item Totals */}
               <tr className="text-[11px] sm:text-[12px] divide-x divide-neutral-200 dark:divide-neutral-800">
-                <td className="p-2.5 sticky left-0 bg-neutral-50 dark:bg-neutral-800 z-20 font-bold text-neutral-800 dark:text-neutral-200 text-left shadow-[1px_0_0_0_#e5e5e5]">
+                <td className="py-2 px-1.5 sticky left-0 bg-neutral-50 dark:bg-neutral-800 z-20 w-[1%] max-w-[114px] sm:max-w-[150px] truncate font-bold text-neutral-800 dark:text-neutral-200 text-left shadow-[1px_0_0_0_#e5e5e5]">
                   Subtotal
                 </td>
 
@@ -1550,8 +1550,8 @@ function LhppRealisasiViewInner({
 
               {/* Row 2: Grand Total Combined Bottle Sum */}
               <tr className="bg-neutral-200 dark:bg-neutral-700 text-neutral-800 dark:text-neutral-200 font-bold text-xs uppercase divide-x divide-neutral-300 border-t border-neutral-200 dark:border-neutral-800">
-                <td className="p-2.5 sticky left-0 bg-neutral-300 dark:bg-neutral-600 z-20 text-left font-bold tracking-wide text-neutral-900 dark:text-white shadow-[1px_0_0_0_#d4d4d4]">
-                  Total Yo, Om, Os & Yt
+                <td className="py-2 px-1.5 sticky left-0 bg-neutral-300 dark:bg-neutral-600 z-20 w-[1%] max-w-[114px] sm:max-w-[150px] truncate text-left font-bold tracking-wide text-neutral-900 dark:text-white shadow-[1px_0_0_0_#d4d4d4]">
+                  Total 4 Item
                 </td>
 
                 <td colSpan={4} className="p-2 text-center bg-neutral-200 dark:bg-neutral-700 border-r border-neutral-300 dark:border-neutral-700 font-bold text-neutral-900 dark:text-white">
@@ -1585,7 +1585,7 @@ function LhppRealisasiViewInner({
         {/* Tombol Simpan (di bawah tabel) */}
         <div className="flex flex-wrap items-center justify-between gap-2 p-2.5 sm:p-3 border-t border-neutral-200 dark:border-neutral-700 bg-neutral-50 dark:bg-neutral-800">
           <span className={`text-[11px] font-bold ${hasUnsaved ? "text-amber-700 dark:text-amber-300" : "text-neutral-500 dark:text-neutral-400"}`}>
-            {hasUnsaved ? "📝 Draf tersimpan & terhubung ke semua perangkat, belum ke Realisasi" : "Semua perubahan sudah tersimpan"}
+            {hasUnsaved ? "Draf belum disimpan" : ""}
           </span>
           {hasUnsaved && draftScope === "live" && (
             <button

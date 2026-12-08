@@ -55,13 +55,6 @@ function resolveSectorColor(rawKey: unknown, rawLabel: unknown, idx: number): st
   return SECTOR_COLOR_ORDER[idx % SECTOR_COLOR_ORDER.length] || "#3b82f6";
 }
 
-export const PRODUCT_LABELS: Record<string, { code: string; shortName: string; fullName: string; color: string }> = {
-  YO: { code: "YO", shortName: "Original", fullName: "Original (YO)", color: "#c8102e" },
-  OM: { code: "OM", shortName: "Original Mangga", fullName: "Original Mangga (OM)", color: "#eab308" },
-  OS: { code: "OS", shortName: "Original Stroberi", fullName: "Original Stroberi (OS)", color: "#ec4899" },
-  YT: { code: "YT", shortName: "Yakult Light", fullName: "Yakult Light (YT)", color: "#3b82f6" },
-};
-
 const KONDISI_COLORS = ["#94a3b8", "#f87171", "#fb923c", "#facc15", "#a3e635", "#34d399", "#10b981"];
 
 type Periode = "bulanan" | "s1" | "s2" | "tahunan";

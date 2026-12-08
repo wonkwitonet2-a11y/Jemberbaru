@@ -157,8 +157,3 @@ export function calcCompensation(
   return { rate, kotor, pph, jkk, jht, bersih: Math.max(0, kotor - pph - jkk - jht) };
 }
 
-/** Laba harian dari jumlah botol per varian. */
-export function calcLabaHarian(v: { yo?: number; om?: number; os?: number; yt?: number }, cfgRaw: any): number {
-  const l = normalizeCompConfig(cfgRaw).laba;
-  return (v.yo || 0) * l.YO + (v.om || 0) * l.OM + (v.os || 0) * l.OS + (v.yt || 0) * l.YT;
-}

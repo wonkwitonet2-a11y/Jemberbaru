@@ -102,8 +102,3 @@ export const expiringNextMonth = (S, todayYm) => {
   return monthsWithData(S).filter(ym => ym < nextMin && ym >= retWindow(todayYm).min);
 };
 
-/* Daftar bulan yang bisa dilihat di menu BK (panah ◀ ▶): bulan berisi data + bulan aktif. */
-export const viewableMonths = (S, actYm) => {
-  const set = new Set([...monthsWithData(S), actYm]);
-  return [...set].sort();
-};

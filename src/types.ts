@@ -77,19 +77,6 @@ export interface CompensationTier {
   rate: number;      // e.g. 338, 374, 409, 417, 424, 428, 432
 }
 
-export interface CompensationConfig {
-  tiers: CompensationTier[];
-  pphRate: number;  // Default 2.5 (%)
-  jkkJkm: number;   // Default 18800 (flat)
-  jht: number;      // Default 24000 (flat)
-}
-
-export interface YLTarget {
-  target: number;
-  bln_lalu: number;
-  thn_lalu: number;
-}
-
 export interface MotivasiConfig {
   list: string[];
   terpilih: string[];

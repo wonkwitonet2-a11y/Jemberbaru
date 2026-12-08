@@ -674,11 +674,6 @@ function LegacyArchiveFallback({
             </option>
           ))}
         </select>
-        {editing && (
-          <p className="mt-2 text-[11px] text-neutral-500">
-            Mode edit aktif: ketuk angka AKM / metrik untuk mengubah, atau paste kolom dari spreadsheet. Jangan lupa tekan SIMPAN ARSIP.
-          </p>
-        )}
       </div>
 
       <div className="overflow-x-auto rounded-2xl border border-neutral-200 dark:border-neutral-800">
@@ -1360,9 +1355,7 @@ function PlgPjlViewInner({
                           <h3 className="text-sm font-bold text-slate-900">
                             Rincian Rekap Per Yakult Lady
                           </h3>
-                          <p className="text-[11px] text-slate-600">
-                            Klik nama YL untuk melihat tampilan Rekap individu.
-                          </p>
+                          
                         </div>
                       </div>
                       <div className="overflow-x-auto">

@@ -662,7 +662,7 @@ test("Master Joss ke BK (PUT /master/:id): pemetaan lengkap, bebas rahasia PIN/N
     assert.equal(mData.profil.tku, "DP Jember 1");
     assert.equal(mData.target.target, 250);
     assert.equal(mData.target.pembagi, 24);
-    assert.equal(mData.breakdown.total.sum, 240);
+    assert.equal(mData.breakdown.total.sum, 475);
     assert.equal(mData.realisasi.total.sum, 225);
     assert.equal(mData.terjual_asli.days["2026-11-20"].YO, 175);
     assert.equal(mData.bb.total.sum, 8);
@@ -1298,6 +1298,66 @@ test("GET /yl/:id/master melakukan self-heal saat master kosong & mendukung ?bul
   } finally {
     await ctx.close();
   }
+});
+
+test("buildBkMasterDataForYl: PDM Hari Ini tanggal D mengganti Breakdown tanggal kunjungan berikutnya (bukan Realisasi)", () => {
+  const jossDb: any = {
+    ylList: [{ kodeYl: "Y201", area: "201", nama: "Gusrina" }],
+    breakdownPlan: {
+      "2026-12": {
+        "201": {
+          pembagiTanggal: 25,
+          days: {
+            "7": { yo: 5000, om: 3000, os: 1500, yt: 500 },
+            "9": { yo: 5000, om: 3000, os: 1500, yt: 500 }, // breakdown awal = 10000
+          },
+        },
+      },
+    },
+    breakdownPlanAtArea: {
+      "2026-12": {
+        "201": { "9": 1000 },
+      },
+    },
+    breakdownRealisasi: {
+      "2026-12": {
+        "201": {
+          pembagiTanggal: 25,
+          days: {
+            "7": { yo: 4800, om: 2800, os: 1400, yt: 400 },
+          },
+        },
+      },
+    },
+    lhppPdm: {
+      "2026-12-07": {
+        "201": {
+          pdmSebelum: { yo: 5000, om: 3000, os: 1500, yt: 500 },
+          bb: { yo: 200, om: 200, os: 100, yt: 100 },
+          pdmHariIni: { yo: 4500, om: 2700, os: 1300, yt: 500 }, // total = 9000
+          pdmUpdatedAt: 2000,
+        },
+      },
+    },
+  };
+
+  const built = buildBkMasterDataForYl(
+    jossDb,
+    { yl_id: "Y201", area: "201", nama: "Gusrina" },
+    "2026-12",
+    { jadwal: { cfg: { mode: "ganjil" }, skip: {}, add: {} } }
+  );
+  assert.equal(built.ok, true);
+  // Tgl 9 Breakdown terganti PDM Hari Ini Tgl 7 (10000 -> 9000)
+  assert.deepEqual(built.data.breakdown.days["2026-12-09"], {
+    YO: 4500,
+    OM: 2700,
+    OS: 1300,
+    YT: 500,
+  });
+  assert.equal(built.data.breakdown.total.sum, 19000);
+  // Realisasi tgl 9 tetap kosong (tidak boleh tertimpa)
+  assert.equal(built.data.realisasi.days["2026-12-09"], undefined);
 });
 
 

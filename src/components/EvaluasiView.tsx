@@ -141,7 +141,7 @@ function FullscreenSlideStage({
   const [stageHeight, setStageHeight] = useState<number>(620);
 
   const isPortrait = boxSize.h > boxSize.w * 1.1;
-  const stageW = isPortrait
+  const baseStageW = isPortrait
     ? isFullCols
       ? 1480
       : 820
@@ -149,7 +149,17 @@ function FullscreenSlideStage({
     ? 1620
     : isFullCols
     ? 1960
-    : 1140;
+    : 1220;
+
+  const [wideLandscapeW, setWideLandscapeW] = useState<number>(baseStageW);
+  const availW = Math.max(240, boxSize.w - 8);
+  const availH = Math.max(200, boxSize.h - 8);
+
+  React.useLayoutEffect(() => {
+    setWideLandscapeW(baseStageW);
+  }, [baseStageW, isPortrait, boxSize.w, boxSize.h]);
+
+  const stageW = isPortrait ? baseStageW : Math.max(baseStageW, wideLandscapeW);
 
   React.useLayoutEffect(() => {
     const outer = outerRef.current;
@@ -184,6 +194,11 @@ function FullscreenSlideStage({
     const measureStage = () => {
       const h = stage.scrollHeight || 600;
       setStageHeight((prev) => (Math.abs(prev - h) < 2 ? prev : h));
+      if (!isPortrait) {
+        const hScale = availH / Math.max(200, h);
+        const targetW = Math.min(2400, Math.max(baseStageW, Math.floor(availW / Math.max(0.2, hScale) - 2)));
+        setWideLandscapeW((prev) => (targetW > prev + 6 ? targetW : prev));
+      }
     };
     measureStage();
     if (typeof ResizeObserver === "undefined") return;
@@ -197,10 +212,8 @@ function FullscreenSlideStage({
       cancelAnimationFrame(raf);
       ro.disconnect();
     };
-  }, [stageW, isPortrait, isFullCols]);
+  }, [stageW, baseStageW, availW, availH, isPortrait, isFullCols]);
 
-  const availW = Math.max(240, boxSize.w - 16);
-  const availH = Math.max(200, boxSize.h - 16);
   const rawScale = Math.min(availW / stageW, availH / Math.max(200, stageHeight));
   const scale = Math.max(0.2, Math.min(2.2, rawScale));
 
@@ -211,7 +224,7 @@ function FullscreenSlideStage({
     <div
       ref={outerRef}
       style={{ height: "100dvh" }}
-      className="fixed inset-0 z-[9999] bg-neutral-950 text-neutral-100 overflow-hidden flex items-center justify-center p-2"
+      className="fixed inset-0 z-[9999] bg-neutral-950 text-neutral-100 overflow-hidden flex items-center justify-center p-1"
     >
       <div style={{ width: scaledW, height: scaledH, position: "relative", flexShrink: 0 }}>
         <div
@@ -1481,9 +1494,7 @@ export function EvaluasiView({
               : isFullscreenEval
               ? isPortraitStage
                 ? "col-span-12"
-                : isFullCols
-                ? "col-span-9"
-                : "col-span-8"
+                : "col-span-9"
               : "col-span-1 lg:col-span-9"
           } w-full min-w-0 bd-card text-neutral-900 dark:text-neutral-100 p-1 flex flex-col overflow-hidden h-full`}
         >
@@ -1615,6 +1626,9 @@ export function EvaluasiView({
                     </>
                   ) : (
                     <>
+                      <th rowSpan={3} className="py-1.5 px-1.5 border-r border-brand-200 dark:border-brand-800 text-neutral-700 dark:text-neutral-300 whitespace-normal">
+                        Rata Mgg<br />Lalu
+                      </th>
                       <th rowSpan={3} className="py-1.5 px-1.5 border-r border-brand-200 dark:border-brand-800 text-indigo-800 dark:text-indigo-300 bg-brand-100/70 dark:bg-brand-900/50 whitespace-normal">
                         Penjualan<br />Hari Ini
                       </th>
@@ -1800,7 +1814,7 @@ export function EvaluasiView({
                     });
                   }
 
-                  const visibleCols = [0, 1, 7, 13, 15, 18, 21, 22, 23, 26, 28];
+                  const visibleCols = [0, 1, 2, 7, 13, 15, 18, 21, 22, 23, 26, 28];
                   const displayRows = role === "yl" ? ylDailyEvaluation.rows : (activeEvaluasiData?.dataRows || []);
                   const displayTotalRow = role === "yl" ? ylDailyEvaluation.totalRow : activeEvaluasiData?.totalRow;
 
@@ -1927,7 +1941,7 @@ export function EvaluasiView({
                 {activeTotalRow && (
                   <tr className="eval-row-total font-bold border-t-2 border-neutral-300 dark:border-neutral-700 text-neutral-900 dark:text-neutral-100">
                     {(activeTotalRow || []).map((val: any, cIdx: number) => {
-                      const visibleCols = [0, 1, 7, 13, 15, 18, 21, 22, 23, 26, 28];
+                      const visibleCols = [0, 1, 2, 7, 13, 15, 18, 21, 22, 23, 26, 28];
                       if (cIdx >= 3 && cIdx <= 6 && !isFullCols) return null; // varian hari ini: sembunyi di tabel mini, tampil di tabel utuh
                           if (!isFullCols && !visibleCols.includes(cIdx)) return null;
                       const displayVal = cIdx === 1 && typeof val === "string" && role !== "yl" ? firstName(cleanYlName(val)) : val;
@@ -1945,7 +1959,7 @@ export function EvaluasiView({
                               ? <span className={displayVal > 0 ? "font-bold text-rose-600 dark:text-rose-400" : ""}>{displayVal.toLocaleString("id-ID")}</span>
                               : cIdx === 15 && displayVal > 0
                               ? <span className={`font-bold ${vsPctColorClass(displayVal)}`}>{displayVal}%</span>
-                              : [13, 14].includes(cIdx) && displayVal > 0
+                              : [2, 13, 14].includes(cIdx) && displayVal > 0
                               ? <span className={`font-bold ${rata2ColorClass(displayVal)}`}>{displayVal.toLocaleString("id-ID")}</span>
                               : [15, 18, 21].includes(cIdx)
                               ? `${displayVal}%`
@@ -1983,9 +1997,7 @@ export function EvaluasiView({
                 isFullscreenEval
                   ? isPortraitStage
                     ? "col-span-12 p-2"
-                    : isFullCols
-                    ? "col-span-3 p-2"
-                    : "col-span-4 p-2"
+                    : "col-span-3 p-2"
                   : "col-span-1 lg:col-span-3 p-2"
               } min-w-0 bg-white dark:bg-neutral-900 rounded-2xl border-2 border-neutral-200 dark:border-neutral-800 shadow-md flex flex-col h-full overflow-hidden text-neutral-900 dark:text-neutral-100`}
             >

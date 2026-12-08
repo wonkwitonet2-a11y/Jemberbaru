@@ -5,7 +5,8 @@ import {applyRealRows,findImpCust} from "./realImportCore";
 import {parseYlmPaste} from "./ylmPaste";
 import {DEFAULT_COMP_CONFIG,hitungSetoran} from "../lib/compensation";
 import {checkIdentity,planImport,pruneRetention,monthsWithData,inWindow,retWindow,shiftYm,expiringNextMonth,RET_MAX} from "./bkRetention";
-import {JKEY,JDEF,loadJ,jossUrl,jossCall,createJossSync,jKeyFor,prodDaySum,jossMasterOf,effKp as effKpJoss,jejakEnqueue,jossDirty} from "./jossSync";
+import {JKEY,loadJ,jossUrl,jossCall,createJossSync,jKeyFor,prodDaySum,jossMasterOf,effKp as effKpJoss,jejakEnqueue,jossDirty,hasLocalBkData} from "./jossSync";
+import {pdmPlanOverride,nextScheduledVisitDate} from "../../bkBreakdown.js";
 import {BkDashboardBento} from "./BkDashboardBento";
 import {MotivasiBar} from "./MotivasiBar";
 import {KontesBk} from "./KontesBk";
@@ -185,8 +186,6 @@ const cyc=(S,k)=>{const a=pdmList(S);let hit=null;a.forEach(c=>{if(inCyc(c,k))hi
 const pdmLabel=c=>c?slotLbl(c.fromDate,c.fromSesi)+(c.toDate?" → "+slotLbl(c.toDate,c.toSesi):(c.to==="~"?" – berjalan":" s/d "+ds(c.to.slice(0,10))+" Pagi")):"";
 const cycSlots=(c,maxD)=>{if(!c)return[];const end=c.toDate||(c.to!=="~"?c.to.slice(0,10):(maxD&&maxD>c.fromDate?maxD:c.fromDate)),out=[];
  for(let d=new Date(c.fromDate+"T00:00:00"),i=0;iso(d)<=end&&i<31;d.setDate(d.getDate()+1),i++){const k=iso(d),h=HARI[d.getDay()];["Pagi","Sore"].forEach(se=>{if(inCyc(c,sk(k,se)))out.push({d:k,se,h})})}return out};
-const canon=v=>{if(Array.isArray(v))return v.map(canon);if(v&&typeof v==="object"){const o={};Object.keys(v).sort().forEach(k=>{if(v[k]!==undefined)o[k]=canon(v[k])});return o}return v};
-const sameData=(a,b)=>JSON.stringify(canon(a))===JSON.stringify(canon(b));
 const sameSlotData=(a,b)=>{
  if(a===b)return true;if(!a||!b)return false;
  const at=a.tx||{},bt=b.tx||{},ak=Object.keys(at),bk=Object.keys(bt);
@@ -676,7 +675,7 @@ const tbBuckets=(S,ym)=>{const out={},last=ym+"-"+String(new Date(+ym.slice(0,4)
   else{d=String(e.tgl||"").slice(0,10);if(d.slice(0,7)!==ym)return}
   if(!/^\d{4}-\d{2}-\d{2}$/.test(d))return;if(d.slice(0,7)!==ym)d=last;out[d]=(out[d]||0)+q});return out};
 const tbTotal=(S,ym)=>Object.values(tbBuckets(S,ym)).reduce((a,b)=>a+b,0);
-const evBuild=(S,ym,jossOn)=>{const[y,m]=ym.split("-").map(Number),n=new Date(y,m,0).getDate(),T0=today(),cm={},ev=S.ev||{},rows=[],cv=z();S.customers.forEach(c=>{cm[c.id]=c});
+const evBuild=(S,ym,jossOn)=>{const[y,m]=ym.split("-").map(Number),n=new Date(y,m,0).getDate(),T0=today(),cm={},rows=[],cv=z();S.customers.forEach(c=>{cm[c.id]=c});
  /* HARI INI mengikuti BD&Real: total siklus PDM dicatat di tanggal terakhir PDM (bulan ini + bulan lalu untuk pembanding minggu lalu) */
  const bdv={},bdb={};[iso(new Date(y,m-2,1)).slice(0,7),ym].forEach(mm=>bdBuild(S,mm,false,jossOn).rows.forEach(x=>{if(x.real||x.hasLhpBb){bdv[x.d]=x.v;bdb[x.d]=x.bb}}));
  const endMap={};pdmList(S).forEach(c=>{let any=false,last=null;Object.keys(S.days).sort().forEach(d=>["Pagi","Sore"].forEach(se=>{if(inCyc(c,sk(d,se))&&(S.days[d].sv||{})[se]){any=true;last=d}}));if(!any)return;const ed=c.toDate||(c.to!=="~"?c.to.slice(0,10):last);if(ed)(endMap[ed]=endMap[ed]||[]).push(c)});
@@ -714,13 +713,18 @@ const bdBuild=(S,ym,orig,jossOn)=>{const[y,m]=ym.split("-").map(Number),n=new Da
   const r=real[ed]=real[ed]||{v:z(),bb:z(),keys:[],man:true},bbd=cycBB(S,c);r.keys.push(c.key);if(hasStock(c))r.man=false;P.forEach(p=>{r.v[p]+=cs.reg[p]+cs.ib[p];r.bb[p]+=bbd[p]})});
  const jm=jossMasterOf(S,ym,jossOn),jmBdMap=(jm&&jm.breakdown&&jm.breakdown.days)||{},jmRlMap=(jm&&jm.realisasi&&jm.realisasi.days)||{},jmTaMap=(jm&&jm.terjual_asli&&jm.terjual_asli.days)||{},jmBbMap=(jm&&jm.bb&&jm.bb.days)||{};
  const eom=!!(S.bdDivEom&&S.bdDivEom[ym]),pl=S.bd||{},skips=S.bdSkip||{},cfg=bdCfgOf(S),rows=[],T={v:z(),bb:z(),setoran:0};let cnt=0,lastTgl=0,lastReal=0,tbReal=0;
+ /* Prioritas per tanggal: Realisasi > PDM > Breakdown. PDM Hari Ini tanggal D mengganti rencana kunjungan berikutnya setelah D. */
+ const combinedBdAt={...((jm&&jm.breakdown_at)||{})};
+ Object.entries(S.bdAt||{}).forEach(([k,v])=>{const mv=Math.max(+combinedBdAt[k]||0,+v||0);if(mv>0)combinedBdAt[k]=mv});
+ const extraManualDates=cfg.mode==="manual"?[...Object.keys(pl),...Object.keys(jmBdMap)]:null;
+ const pdmOv=jm?pdmPlanOverride({pdmSebelum:(jm.pdm_sebelum&&jm.pdm_sebelum.days)||{},pdmHariIni:(jm.pdm_hari_ini&&jm.pdm_hari_ini.days)||{},pdmPrev:(jm.pdm_hari_ini&&jm.pdm_hari_ini.prev)||null,realisasi:jmRlMap,nextVisitFn:(d)=>nextScheduledVisitDate(d,{cfg,skip:skips,add:S.bdAdd||{}},extraManualDates),breakdownAt:combinedBdAt,pdmAt:(jm&&jm.pdm_hari_ini_at)||null}):{};
  for(let i=1;i<=n;i++){const d=ym+"-"+String(i).padStart(2,"0"),q=pl[d]||{},rl=null /* realisasi hanya dari admin (LHP di Joss); BK hanya menyimpan penjualan per potensi */,
    jmBd=prodDaySum(jmBdMap[d])>0?jmBdMap[d]:null,jmRl=!orig&&prodDaySum(jmRlMap[d])>0?jmRlMap[d]:null,jmTa=!orig&&prodDaySum(jmTaMap[d])>0?jmTaMap[d]:null,jmAct=jmRl||jmTa,jmBb=prodDaySum(jmBbMap[d])>0?jmBbMap[d]:null,isReal=!orig&&!!(rl||jmAct),
    v=z(),bb=z(),cy0=cycByEnd[d]||null,dow=new Date(d+"T00:00:00").getDay(),
    /* Breakdown (rencana) bersama: admin atau BK, yang terakhir disimpan menang */
    schedOk=cfg.mode==="manual"||isSchedDropDate(S,d),bkHas=P.some(p=>+q[p]>0),admAt=+((jm&&jm.breakdown_at)||{})[d]||0,bkAt=+((S.bdAt||{})[d])||0,useBk=bkHas&&(!jmBd||bkAt>admAt);
   P.forEach(p=>{
-   const planV=!schedOk?0:useBk?(+q[p]||0):jmBd?(+jmBd[p]||0):0;v[p]=orig?planV:(jmAct?(+jmAct[p]||0):planV);
+   const planV=pdmOv[d]?(+pdmOv[d][p]||0):!schedOk?0:useBk?(+q[p]||0):jmBd?(+jmBd[p]||0):0;v[p]=orig?planV:(jmAct?(+jmAct[p]||0):planV);
    bb[p]=(jossOn||jm)?(jmBb?(+jmBb[p]||0):0):((q["b"+p]!==undefined&&q["b"+p]!=="")?(+q["b"+p]||0):(rl?rl.bb[p]:0));
    T.v[p]+=v[p];T.bb[p]+=bb[p]
   });
@@ -752,14 +756,14 @@ const avgDays=(S,ym,fb,jossOn)=>bdBuild(S,ym,false,jossOn).divReal||fb||0;
 const rkBuild=(S,ym,jossOn)=>{const[y,m]=ym.split("-").map(Number),n=new Date(y,m,0).getDate(),cm={},CT=["Rumah","Pasar","Sekolah","Kantor","Ruko","Toko","Lain"],cat={},rm={rk:0,ra:0,rb:0,pbv:0,jad:0,cnt:z()},buy={},buyAll={},lhp=z();let days=0;
  CT.forEach(k=>{cat[k]=z()});S.customers.forEach(c=>{cm[c.id]=c});
  for(let i=1;i<=n;i++){const d=ym+"-"+String(i).padStart(2,"0");let day=0;
-  ["Pagi","Sore"].forEach(se=>{const v=((S.days[d]||{}).sv||{})[se];if(!v)return;const blk=HARI[new Date(d+"T00:00:00").getDay()]+" "+se;
+  ["Pagi","Sore"].forEach(se=>{const v=((S.days[d]||{}).sv||{})[se];if(!v)return;
    if(slotRan(S,v))rm.jad+=jadOf(S,d,se);
    Object.entries(v.data.tx).forEach(([id,t])=>{const c=cm[id],q=sum(t),ct=c?c.cats[0]:"Lain";
     if(q>0){P.forEach(p=>{cat[cat[ct]?ct:"Lain"][p]+=t[p]||0});day+=q;(buyAll[ct]=buyAll[ct]||new Set()).add(id)}
     if(ct==="Rumah"){if(q>0){buy[id]=(buy[id]||0)+1;if(!t.pb){rm.ra++;rm.rk++}else rm.pbv++;rm.rb++;P.forEach(p=>{if(t[p]>0)rm.cnt[p]++})}else if(t.st==="X"){rm.ra++;rm.rk++}else if(t.st==="-"||t.st==="N")rm.rk++}});
    v.data.ib.forEach(b=>{P.forEach(p=>{cat.Lain[p]+=b[p]||0});day+=sum(b)})});
   if(day>0)days++;const L=lhpOf(S,d,jossOn);P.forEach(p=>{lhp[p]+=+L[p]||0})}
- const eom=iso(new Date(y,m,0)),ref=eom<today()?eom:today(),act=c=>isCustActiveOn(c,ref),rum=S.customers.filter(c=>c.cats[0]==="Rumah"&&act(c)),loc={},inM=c=>c.cats[0]==="Rumah"&&c.pbDate&&c.pbDate.slice(0,7)===ym;
+ const eom=iso(new Date(y,m,0)),ref=eom<today()?eom:today(),act=c=>isCustActiveOn(c,ref),loc={},inM=c=>c.cats[0]==="Rumah"&&c.pbDate&&c.pbDate.slice(0,7)===ym;
  CT.slice(1,6).forEach(k=>{const l=S.customers.filter(c=>c.cats[0]===k&&act(c));loc[k]={loc:k==="Toko"?(buyAll[k]?buyAll[k].size:0):new Set(l.map(c=>c.grp||c.id)).size,cust:buyAll[k]?[...buyAll[k]].filter(id=>cm[id]&&!cm[id].inst).length:0}});
  const dv=avgDays(S,ym,days);
  return{n,days,dv,cat,rm,lhp,loc,plgR:Object.keys(buy).length,pb:S.customers.filter(c=>inM(c)&&c.pbType!=="refresh").length,pr:S.customers.filter(c=>inM(c)&&c.pbType==="refresh").length,ge3:Object.values(buy).filter(x=>x>=3).length}};
@@ -932,7 +936,7 @@ function MiniMap({lat,lng,acc,info,onPick}){
     {wmL}{wmR}
    </div>
   </div>
-  <div className="text-[13px] text-slate-500">Geser pin merah atau ketuk peta untuk menyesuaikan titik rumah.</div>
+  
  </div>}
 
 // ===== Baca foto daftar plg: hanya nama + alamat (OCR di browser, tanpa API berbayar) =====
@@ -1125,7 +1129,7 @@ const ocrPrep=async(f,up,bin)=>{const bm=await createImageBitmap(f);try{const sc
 const ocrRead=async(f,onP,up,bin)=>{const T=await ocrLoadLib(),lg={logger:m=>{if(onP&&m.status==="recognizing text")onP(m.progress)}};let w;try{w=await T.createWorker("ind",1,lg)}catch(e){w=await T.createWorker("eng",1,lg)}try{if(bin){try{await w.setParameters({tessedit_pageseg_mode:"6"})}catch(e){}}let cv=await ocrPrep(f,up,bin),r=await w.recognize(cv);if(!up&&ocrIsTable(r.data.words)&&cv.width<1500){cv=await ocrPrep(f,true);r=await w.recognize(cv)}return{text:r.data.text||"",words:r.data.words||[]}}finally{try{await w.terminate()}catch(e){}}};
 const applyViewerKoreksi=(base,kList)=>{if(!base||!Array.isArray(kList)||!kList.length)return base;const pend=kList.filter(k=>k&&k.status==="menunggu").sort((a,b)=>Number(a.id||0)-Number(b.id||0));if(!pend.length)return base;const n=JSON.parse(JSON.stringify(base));pend.forEach(k=>{const d=n.days&&n.days[k.tgl];if(!d||typeof d!=="object")return;const applyCell=t=>{const cur={...(t||{})};if(k.field==="st"){cur.st=String(k.value||"");if(cur.st==="X"||cur.st==="-"||cur.st==="N")P.forEach(p=>{cur[p]=0})}else if(typeof k.field==="string"&&k.field.startsWith("tx.")){const p=k.field.slice(3);if(P.includes(p)){cur[p]=Math.max(0,Number(k.value)||0);if(cur[p]>0)cur.st=""}}return cur};if(d.sv&&d.sv[k.sesi]&&d.sv[k.sesi].data){d.sv[k.sesi].data.tx=d.sv[k.sesi].data.tx||{};d.sv[k.sesi].data.tx[k.cust_id]=applyCell(d.sv[k.sesi].data.tx[k.cust_id])}if(d.tx&&typeof d.tx==="object"&&(k.sesi+"|"+k.cust_id) in d.tx){d.tx[k.sesi+"|"+k.cust_id]=applyCell(d.tx[k.sesi+"|"+k.cust_id])}});return n};
 const EMPTY_KOREKSI=[];
-function App({viewerState=null,readOnly=false,embedMode=false,initialPage="Beranda",ylHeaderLabel="",ylArea="",onBackToAdmin=null,onSaveCloud=null,cloudSaving=false,initialRev=0,allowKoreksi=false,koreksiList=EMPTY_KOREKSI,onTapKoreksi=null,ylAccount=null,onYlLogout=null,onReauth=null,lockPage=null,initialDate=null}={}){
+function App({viewerState=null,readOnly=false,embedMode=false,initialPage="Beranda",ylHeaderLabel="",ylArea="",onBackToAdmin=null,onSaveCloud=null,cloudSaving=false,initialRev=0,allowKoreksi=false,koreksiList=EMPTY_KOREKSI,onTapKoreksi=null,ylAccount=null,onYlLogout=null,onReauth=null,lockPage=null,initialDate=null,dirtyRef=null}={}){
  const noLocal=Boolean(readOnly||embedMode);
  const ylId=(ylAccount&&ylAccount.yl_id)?String(ylAccount.yl_id).trim():"";
  const bkKey=ylId?(KEY+"-"+ylId):KEY;
@@ -1138,6 +1142,7 @@ function App({viewerState=null,readOnly=false,embedMode=false,initialPage="Beran
  const[savedSnap,setSavedSnap]=useState(()=>embedMode?JSON.stringify(normalizeViewerState(viewerState)):"");
  /* Cek "belum tersimpan" ditunda 250 ms: tidak membuat teks JSON seluruh data di setiap ketukan. Saat Kembali dicek langsung lagi (lihat tombol Kembali). */
  const [cloudDirty,setCloudDirty]=useState(false);
+ useEffect(()=>{if(dirtyRef)dirtyRef.current=cloudDirty},[dirtyRef,cloudDirty]);
  useEffect(()=>{if(!embedMode){setCloudDirty(false);return}const t=setTimeout(()=>setCloudDirty(JSON.stringify(S)!==savedSnap),250);return()=>clearTimeout(t)},[embedMode,S,savedSnap]);
  /* Simpan otomatis ke Cloud (Supabase) setelah impor Excel/PDF atau paste.
     Ada internet -> langsung terkirim. Tidak ada internet / gagal kirim -> antre, dicoba lagi otomatis saat internet kembali. */
@@ -1161,12 +1166,12 @@ function App({viewerState=null,readOnly=false,embedMode=false,initialPage="Beran
  const[toast,setToast]=useState(null),[ask,setAsk]=useState(null),[askTxt,setAskTxt]=useState(""),[askChk,setAskChk]=useState(false),[form,setForm]=useState(null),[pbModal,setPbModal]=useState(null),[geoBusy,setGeoBusy]=useState(false),[geoStat,setGeoStat]=useState(""),[wilRes,setWilRes]=useState([]),[desaOpen,setDesaOpen]=useState(false),[kecPick,setKecPick]=useState(false),[q,setQ]=useState(""),qDef=useDeferredValue(q),[cat,setCat]=useState(""),[showOff,setShowOff]=useState(false);
  const geoRef=React.useRef({w:null,t:null,best:null,seq:0,n:0,t0:0});
  const[gps,setGps]=useState({s:embedMode?"Mode Admin (Cloud)":"Belum aktif",acc:null}),[np,setNp]=useState({fromDate:today(),fromSesi:"Sore",toDate:addDays(today(),1),toSesi:"Pagi",...z()}),[editPdm,setEditPdm]=useState(null);
- const kpTouch=React.useRef({d:0,z:1}).current,kpCtl=React.useRef({}).current;
+ const kpCtl=React.useRef({}).current;
  const[qs,setQs]=useState(false),[qc,setQc]=useState(""),[qp,setQp]=useState("OM"),[evf,setEvf]=useState(false),[kpl,setKpl]=useState(false),[kpz,setKpz]=useState(1),[kpFull,setKpFull]=useState(false),[rbh,setRbh]=useState(()=>HARI[new Date().getDay()]+" "+sesiNow()),[rbc,setRbc]=useState(""),[rbYm,setRbYm]=useState(null),[rbFlip,setRbFlip]=useState(null),[rbStick,setRbStick]=useState(null),[rbAct,setRbAct]=useState("aktif"),[rbx,setRbx]=useState({}),[bdt,setBdt]=useState("gab"),[bdSet,setBdSet]=useState(false),[bdSum,setBdSum]=useState(false),[bdSumD,setBdSumD]=useState(""),[srgD,setSrgD]=useState(null),[srgView,setSrgView]=useState(false),[pkOpen,setPkOpen]=useState(-1),[bioEdit,setBioEdit]=useState(false),[jc,setJcS]=useState(()=>{const loaded=loadJ(jossKey);if(ylId&&!noLocal){const origin=(typeof window!=="undefined"&&window.location&&window.location.origin)||"";return{...loaded,on:true,url:jossUrl(origin)||loaded.url||origin,yl:ylId,sessionToken:(ylAccount&&ylAccount.sessionToken)||loaded.sessionToken||""}}return loaded}),jcRef=useRef(null),sRef=useRef(null),jsync=useRef(null),[bioFoto,setBioFoto]=useState(()=>{if(noLocal)return (viewerState&&viewerState.bio&&viewerState.bio.foto)||"";try{return localStorage.getItem(fotoKey)||""}catch(e){return ""}});
  const jossOn=Boolean(jc.on||(noLocal&&S&&S.master&&S.master.data));
  const[sideOpen,setSideOpen]=useState(true),[bkSel,setBkSel]=useState(false),[petaBlk,setPetaBlk]=useState(""),[petaTab,setPetaTab]=useState("peta"),[petaBm,setPetaBm]=useState(false);
- const[plgQ,setPlgQ]=useState(""),[plgBlk,setPlgBlk]=useState(""),[plgCat,setPlgCat]=useState(""),[plgSt,setPlgSt]=useState("aktif"),[plgGps,setPlgGps]=useState(""),[epick,setEpick]=useState(null),[foto,setFoto]=useState(null),[realImp,setRealImp]=useState(null);
- const[storageWarn,setStorageWarn]=useState(false),[online,setOnline]=useState(typeof navigator!=="undefined"?navigator.onLine:true),[chartDay,setChartDay]=useState(null),[chartSpan,setChartSpan]=useState("7"),[evalCmp,setEvalCmp]=useState("auto"),[evalCat,setEvalCat]=useState(""),[evDaySel,setEvDaySel]=useState(null),[evWeekIdx,setEvWeekIdx]=useState(null),[evMissCat,setEvMissCat]=useState(""),[evWeekCat,setEvWeekCat]=useState(""),[evDayDet,setEvDayDet]=useState(false),[evWeekDet,setEvWeekDet]=useState(false);
+ const[epick,setEpick]=useState(null),[foto,setFoto]=useState(null),[realImp,setRealImp]=useState(null);
+ const[storageWarn,setStorageWarn]=useState(false),[online,setOnline]=useState(typeof navigator!=="undefined"?navigator.onLine:true),[chartDay,setChartDay]=useState(null),[chartSpan,setChartSpan]=useState("7"),[evalCat,setEvalCat]=useState(""),[evDaySel,setEvDaySel]=useState(null),[evWeekIdx,setEvWeekIdx]=useState(null),[evMissCat,setEvMissCat]=useState(""),[evWeekCat,setEvWeekCat]=useState(""),[evDayDet,setEvDayDet]=useState(false),[evWeekDet,setEvWeekDet]=useState(false);
  useEffect(()=>{const el=bkBoxRef.current;if(!el)return;let raf=0;const u=()=>{const w=el.clientWidth||0;setBkW(prev=>prev===w?prev:w)};u();if(typeof ResizeObserver!=="undefined"){const ro=new ResizeObserver(()=>{cancelAnimationFrame(raf);raf=requestAnimationFrame(u)});ro.observe(el);return()=>{cancelAnimationFrame(raf);ro.disconnect()}}},[pg,bkSel,vw]);
  useEffect(()=>{const u=()=>setOnline(true),d=()=>setOnline(false);window.addEventListener("online",u);window.addEventListener("offline",d);return()=>{window.removeEventListener("online",u);window.removeEventListener("offline",d)}},[]);
  useEffect(()=>{if(embedMode&&onSaveCloud&&cloudDirty&&!online&&!netWaitRef.current)setWait(true)},[embedMode,cloudDirty,online,S]);
@@ -1200,8 +1205,10 @@ function App({viewerState=null,readOnly=false,embedMode=false,initialPage="Beran
      if(d&&(k||c))out.push({desa:d,kecamatan:k,kota:c})});
     setWilRes(out)}catch(e){}},350);
   return()=>{dead=true;clearTimeout(tm)}},[form?.desa,online]);
- useEffect(()=>{if(!noLocal)return;const nx=normalizeViewerState(viewerState);setBioFoto((nx.bio&&nx.bio.foto)||"");setDate(initActDate(nx));setSavedSnap(embedMode?JSON.stringify(nx):"");setCloudRev(initialRev||0);setRbYm(null);setBkSel(false);setBioEdit(false);setSrgD(null);setBdSet(false);setQs(false);setForm(null);setPbModal(null);setFoto(null);setRealImp(null);setEpick(null);setAsk(null);},[noLocal,embedMode,viewerState,initialRev]);
- useEffect(()=>{if(!noLocal)return;const nx=applyViewerKoreksi(normalizeViewerState(viewerState),koreksiList);setS(nx);},[noLocal,viewerState,koreksiList]);
+ const prevEmbedYlRef=useRef("");
+ useEffect(()=>{if(noLocal)setCloudRev(initialRev||0)},[noLocal,initialRev]);
+ useEffect(()=>{if(!noLocal)return;const nx=normalizeViewerState(viewerState),key=(ylHeaderLabel||ylArea||"")+"|"+Boolean(readOnly),switched=prevEmbedYlRef.current!==key;prevEmbedYlRef.current=key;setBioFoto((nx.bio&&nx.bio.foto)||"");setSavedSnap(embedMode?JSON.stringify(nx):"");setCloudDirty(false);if(dirtyRef)dirtyRef.current=false;if(!embedMode||switched){setDate(initActDate(nx));setRbYm(null);setBkSel(false);setBioEdit(false);setSrgD(null);setBdSet(false);setQs(false);setForm(null);setPbModal(null);setFoto(null);setRealImp(null);setEpick(null);setAsk(null)}},[noLocal,embedMode,readOnly,viewerState,ylHeaderLabel,ylArea]);
+ useEffect(()=>{if(!noLocal)return;const nx=applyViewerKoreksi(normalizeViewerState(viewerState),koreksiList);setS(nx);sRef.current=nx;},[noLocal,viewerState,koreksiList]);
  const koreksiLookup=useMemo(()=>{const mp=new Map();(koreksiList||[]).forEach(k=>{if(!k||!k.tgl||!k.sesi||!k.cust_id)return;const key=`${k.tgl}|${k.sesi}|${k.cust_id}`;let rec=mp.get(key);if(!rec){rec={pending:[],applied:[],fields:{}};mp.set(key,rec)}if(k.status==="menunggu"){rec.pending.push(k);rec.fields[k.field]="menunggu"}else if(k.status==="diterapkan"){rec.applied.push(k);if(rec.fields[k.field]!=="menunggu")rec.fields[k.field]="diterapkan"}});return mp},[koreksiList]);
  const say=(m,ok=true)=>{setToast({m,ok});setTimeout(()=>setToast(null),3000)};
  // Tukar Botol: data dari aplikasi Android (TbQueue). Hanya di HP YL (bukan tampilan admin/baca-saja).
@@ -1218,14 +1225,14 @@ function App({viewerState=null,readOnly=false,embedMode=false,initialPage="Beran
   return()=>{clearInterval(iv);window.removeEventListener("tb-mirror",pull);window.removeEventListener("storage",pull)}},[noLocal,readOnly,embedMode]);
  useEffect(()=>{if(readOnly||embedMode)return;const f=()=>setTbDl(readTbDaftar());f();window.addEventListener("tb-mirror",f);window.addEventListener("storage",f);return()=>{window.removeEventListener("tb-mirror",f);window.removeEventListener("storage",f)}},[readOnly,embedMode]);
  const tbIds=useMemo(()=>{const st=new Set();(Array.isArray(S.tb)?S.tb:[]).forEach(e=>{const c=tbMatch(S,e);if(c)st.add(c.id)});return st},[S.tb,S.tbLink,S.customers]);
- const upd=fn=>{if(readOnly)return;setS(s=>{const n=cloneBkState(s);fn(n);sRef.current=n;return n})};
+ const upd=fn=>{if(readOnly)return;if(embedMode&&dirtyRef)dirtyRef.current=true;setS(s=>{const n=cloneBkState(s);fn(n);sRef.current=n;return n})};
  const TD=today(),actYm=S.activeYm||TD.slice(0,7),D=getD(S,date),run=!!(S.days[TD]&&S.days[TD].session&&S.days[TD].session.on),blk=slot,sesi=slot.split(" ")[1],allPdms=manualPdmList(S),cy=cyc(S,sk(date,sesi)),CS=cycSales(S,cy,true),SV=cycSales(S,cy),pdmInfo=lhppPdmOf(S,cy,date,actYm,jossOn),pdmAcuan=pdmInfo.pdm,pdmFromLhpp=pdmInfo.src==="lhpp_sebelum"||pdmInfo.src==="lhpp_hari_ini",RC={reg:SV.reg,ib:SV.ib,pdm:pdmAcuan,bb:cy?cy.rec.bb:z()},RL={...RC,reg:CS.reg,ib:CS.ib},
-  sd=slotData(D,sesi),sv=(D.sv||{})[sesi],cySl=cy?cycSlots(cy,TD>date?TD:date):[{d:date,se:sesi}],svOf=x=>((getD(S,x.d).sv||{})[x.se]),dirtyN=cySl.filter(x=>!sameSlotData(slotData(getD(S,x.d),x.se),svOf(x)&&svOf(x).data?svOf(x).data:{tx:{},ib:[]})).length,dirty=dirtyN>0,svAt=Math.max(0,...cySl.map(x=>(svOf(x)||{}).at||0));
+  cySl=cy?cycSlots(cy,TD>date?TD:date):[{d:date,se:sesi}],svOf=x=>((getD(S,x.d).sv||{})[x.se]),dirtyN=cySl.filter(x=>!sameSlotData(slotData(getD(S,x.d),x.se),svOf(x)&&svOf(x).data?svOf(x).data:{tx:{},ib:[]})).length,dirty=dirtyN>0,svAt=Math.max(0,...cySl.map(x=>(svOf(x)||{}).at||0));
  const jmIssues=[];{const seen=new Set();cySl.concat({d:date,se:sesi}).forEach(x=>{const skey=x.d+"|"+x.se;if(seen.has(skey))return;seen.add(skey);const dx=getD(S,x.d);Object.entries(dx.jm||{}).forEach(([k,v])=>{const[se0,cc0]=k.split("|");if(se0!==x.se||cc0==="Toko"||cc0==="IB")return;const er=jmErr(se0,v);if(er)jmIssues.push({d:x.d,se:se0,cc:cc0,msg:er.msg})})})}
  const stockMode=P.some(p=>(pdmAcuan[p]||0)>0),sisaNeg=stockMode?summary(RL).filter(x=>x.Sisa<0):[];
  const jumpPdm=c=>{const sl=cycSlots(c,TD>c.fromDate?TD:c.fromDate),sn=sesiNow(),hit=sl.find(x=>x.d===TD&&x.se===sn)||sl.find(x=>x.d===TD)||sl[0]||{d:c.fromDate,se:c.fromSesi,h:HARI[new Date(c.fromDate+"T00:00:00").getDay()]};setDate(hit.d);setSlot(hit.h+" "+hit.se);setBkSel(false);setPg("BK")};
 
- const goEditBk=d=>{setDate(d);setSlot(rbh);setBkSel(false);setPg("BK")};
+ const goEditBk=(d,se)=>{setDate(d);setSlot(se?(HARI[new Date(d+"T00:00:00").getDay()]+" "+se):rbh);setBkSel(false);setPg("BK")};
  // Dari tabel BD & Real: buka Edit BK pada tanggal tersebut (sesi Pagi dulu, sesuai hari pada tanggal itu)
  const goEditBkAt=d=>{setDate(d);setSlot(HARI[new Date(d+"T00:00:00").getDay()]+" Pagi");setBkSel(false);setPg("BK")};
  const askSave=()=>{if(jmIssues.length)return say(`Tidak bisa disimpan: ${jmIssues[0].cc} (${jmIssues[0].se}) — ${jmIssues[0].msg}`,false);
@@ -1264,6 +1271,7 @@ function App({viewerState=null,readOnly=false,embedMode=false,initialPage="Beran
       if(rec&&cc){const ss=cycSales(n,cc);rec.bb=rec.bb||z();P.forEach(p=>{rec.bb[p]=Math.max(0,(rec.pdm[p]||0)-ss.reg[p]-ss.ib[p])})}
      }
     });
+    pushAfterSave();
     say(`Data BK ${scopeTxt} dihapus`);
    }
   });
@@ -1318,6 +1326,7 @@ function App({viewerState=null,readOnly=false,embedMode=false,initialPage="Beran
   const chk=pdmRealCheck(np.fromDate,np.fromSesi,np.toDate,np.toSesi,np);
   if(chk.tooSmall)return say(`PDM tidak bisa disimpan: lebih kecil dari Real BK (${chk.shortP.map(p=>`${p} ${fmt(np[p]||0)} < ${fmt(chk.realV[p])}`).join(", ")})`,false);
   upd(n=>{const r=newPdm();r.fromDate=np.fromDate;r.fromSesi=np.fromSesi;r.toDate=np.toDate;r.toSesi=np.toSesi;P.forEach(p=>{r.pdm[p]=np[p];r.bb[p]=Math.max(0,(np[p]||0)-chk.realV[p])});n.pdms[pk]=r});
+  pushAfterSave();
   setNp(p=>({...p,...z()}));say(`PDM disimpan (${slotLbl(np.fromDate,np.fromSesi)} → ${slotLbl(np.toDate,np.toSesi)})`)};
  const openForm=c=>{
   stopGeo();
@@ -1411,6 +1420,7 @@ function App({viewerState=null,readOnly=false,embedMode=false,initialPage="Beran
    if(instNew&&old&&old.inst)n.customers.forEach(x=>{if(!x.inst&&x.id!==cust.id&&x.grp===old.grp&&x.cats[0]===old.cats[0]){x.grp=cust.grp;["street","desa","kecamatan","kota","rt","rw","no","lat","lng","block","klas"].forEach(k=>{x[k]=cust[k]})}});
    if(!noTx&&(hasTx||dayOf(n,txDt).tx[txSe+"|"+cust.id])){const t=dayOf(n,txDt).tx,k=txSe+"|"+cust.id;
     t[k]={YO:+tx.YO||0,OM:+tx.OM||0,OS:+tx.OS||0,YT:+tx.YT||0,st:"",m:tx.m||"",pb:isPb,...(isPb?{pbType:pbType||"baru"}:{})}}});
+  pushAfterSave();
   stopGeo();setForm(null);say(instNew?(isEdit?"Instansi disimpan":"Instansi disimpan · tap + Plg untuk tambah plg di dalamnya"):isAwal?((!cust.active&&offDate)?`Nonaktif dicatat · hilang dari BK mulai ${ds(addDays(offDate,7))}`:`Pelanggan awal area disimpan (${cust.block})`):isPb?"Pelanggan & transaksi PB disimpan":(!cust.active&&offDate)?`Nonaktif dicatat · hilang dari BK mulai ${ds(addDays(offDate,7))}`:hasTx?"Pelanggan & transaksi awal disimpan":"Pelanggan disimpan")};
  const sim=()=>{if(!run)return say("Sesi belum dimulai admin",false);const se=sesiNow(),d0=getD(S,TD),c=S.customers.find(x=>x.lat!=null&&x.block.endsWith(se)&&!getDet(d0,x.id,se))||S.customers.find(x=>x.lat!=null&&!getDet(d0,x.id,se));
   if(!c)return say("Semua titik pelanggan sudah terdeteksi");setGps({s:"Simulasi (demo)",acc:5});onPos(c.lat,c.lng,5,true);say("Posisi simulasi: "+c.name)};
@@ -1498,7 +1508,7 @@ function App({viewerState=null,readOnly=false,embedMode=false,initialPage="Beran
    chartSpan,setChartSpan,chartDay,setChartDay,chartRows,selDayDetail,catRows,variantRows,
    bkDates:bkDatesRaw.map(d0=>({d:d0,label:ds(d0),isLast:d0===defEvD})),
    actEvD,evDIdx,
-   onSelectEvDay:d0=>{setEvDaySel(d0);setEvWeekIdx(null);setEvalCat("");setEvalCmp("auto");setEvMissCat("")},
+   onSelectEvDay:d0=>{setEvDaySel(d0);setEvWeekIdx(null);setEvalCat("");setEvMissCat("")},
    evDayData,evDayDet,setEvDayDet,evMissCat,setEvMissCat,evalCat,setEvalCat,
    weeks:weeksRaw.map(wk=>({no:wk.no,label:`${wk.days[0].slice(8)}–${wk.days[wk.days.length-1].slice(8)}`,rangeStr:`${ds(wk.days[0])} – ${ds(wk.days[wk.days.length-1])}`,hasData:wk.days.some(d0=>bkDatesRaw.includes(d0))})),
    actWIdx,
@@ -1516,10 +1526,10 @@ function App({viewerState=null,readOnly=false,embedMode=false,initialPage="Beran
  const getJ=()=>jcRef.current||(jcRef.current=jc);
  const patchJ=p=>{jcRef.current={...getJ(),...p};try{localStorage.setItem(jossKey,JSON.stringify(jcRef.current))}catch(e){}setJcS(jcRef.current)};
  sRef.current=S;
- const isEmptyBkState=st=>!st||((st.customers||[]).length===0&&Object.keys(st.days||{}).length===0&&Object.keys(st.pdms||{}).length===0);
+ const isEmptyBkState=st=>!hasLocalBkData(st);
  const reauthRef=useRef(null);reauthRef.current=onReauth;
  useEffect(()=>{if(!lockPage||!initialDate||!/^\d{4}-\d{2}-\d{2}$/.test(initialDate))return;setDate(initialDate);setPetaBlk(HARI[new Date(initialDate+"T00:00:00").getDay()]+" "+sesiNow())},[lockPage,initialDate]);
- const[jDirty,setJDirty]=useState(false),[jOk,setJOk]=useState(false),jDirtyPrev=useRef(false);
+ const[jDirty,setJDirty]=useState(false);
  const masterProfil=(jossOn&&S.master&&S.master.data&&S.master.data.profil)||null;
  const [fetchedTglLahir,setFetchedTglLahir]=useState("");
  const curTglLahir=(masterProfil&&masterProfil.tgl_lahir)||fetchedTglLahir||"";
@@ -1547,38 +1557,26 @@ function App({viewerState=null,readOnly=false,embedMode=false,initialPage="Beran
  if(!jsync.current)jsync.current=createJossSync({getJ,patchJ,getS:()=>sRef.current,updS:upd,replaceS:nx=>{sRef.current=nx;setS(nx);setDate(initActDate(nx))},rekapRows:bkRekapRows,onAuthFail:()=>{if(reauthRef.current)reauthRef.current()}});
  useEffect(()=>{if(!ylId||noLocal)return;const origin=(typeof window!=="undefined"&&window.location&&window.location.origin)||"";const tok=(ylAccount&&ylAccount.sessionToken)||"";const cur=getJ();if(cur.yl!==ylId||(tok&&cur.sessionToken!==tok)||!cur.on||!cur.url){patchJ({on:true,yl:ylId,url:jossUrl(origin)||cur.url||origin,sessionToken:tok||cur.sessionToken||""})}},[ylId,noLocal,ylAccount&&ylAccount.sessionToken]);
  const pushTry=useRef(0);
- const pushAfterSave=()=>{pushTry.current=0;const go=()=>{if(!getJ().on||noLocal)return;if(jsync.current.isBusy()&&pushTry.current++<10){setTimeout(go,800);return}jossSync(false)};setTimeout(go,300)};
+ const pushAfterSave=()=>{if(embedMode&&onSaveCloud){setAutoSaveTick(t=>t+1);return}pushTry.current=0;const go=()=>{if(!getJ().on||noLocal)return;if(jsync.current.isBusy()&&pushTry.current++<20){setTimeout(go,250);return}jossSync(false)};setTimeout(go,100)};
  const jossSync=async m=>{const c=getJ();if(ylId&&c.rev===0&&isEmptyBkState(sRef.current)){const ok=await jsync.current.bootstrap();if(ok)return}return jsync.current.sync(m)};
  /* Penanda "belum masuk Cloud": dihitung sebentar setelah data / status sinkron berubah. */
- useEffect(()=>{if(noLocal||embedMode||!jc.on)return;const t=setTimeout(()=>setJDirty(jossDirty(sRef.current,getJ())),700);return()=>clearTimeout(t)},[noLocal,embedMode,S,jc.on,jc.rev,jc.lastHash,jc.lastSync]);
- useEffect(()=>{if(jDirty){jDirtyPrev.current=true;setJOk(false);return}if(jDirtyPrev.current){jDirtyPrev.current=false;setJOk(true);const t=setTimeout(()=>setJOk(false),6000);return()=>clearTimeout(t)}},[jDirty]);
- /* Kirim ulang otomatis: tiap 15 dtk, saat internet kembali, dan saat aplikasi dibuka lagi - selama masih ada data yang belum terkirim. */
+ useEffect(()=>{if(noLocal||embedMode||!jc.on)return;const t=setTimeout(()=>{const d=jossDirty(sRef.current,getJ());setJDirty(d);if(d&&!jsync.current.isBusy()&&(typeof navigator==="undefined"||navigator.onLine!==false))jossSync(false)},350);return()=>clearTimeout(t)},[noLocal,embedMode,S,jc.on,jc.rev,jc.lastHash,jc.lastSync]);
+ /* Kirim ulang & cek Cloud otomatis: tiap 3 dtk, saat internet kembali, dan saat aplikasi dibuka lagi - selama masih ada data yang belum terkirim. */
  useEffect(()=>{if(noLocal||embedMode)return;
-  const tick=()=>{if(typeof document!=="undefined"&&document.hidden)return;const c=getJ();if(!c.on)return;if(typeof navigator!=="undefined"&&navigator.onLine===false)return;if(jsync.current.isBusy())return;if(jossDirty(sRef.current,c))jossSync(false);else jsync.current.checkCloud()};
-  const iv=setInterval(tick,15000);
-  const onl=()=>{setTimeout(tick,1500);setTimeout(tick,6000)};
-  const vis=()=>{if(typeof document==="undefined"||document.visibilityState==="visible")setTimeout(tick,500)};
+  let lastChk=0;
+  const tick=(force)=>{if(typeof document!=="undefined"&&document.hidden)return;const c=getJ();if(!c.on)return;if(typeof navigator!=="undefined"&&navigator.onLine===false)return;if(jsync.current.isBusy())return;if(jossDirty(sRef.current,c)){jossSync(false);return}const gap=jsync.current.streamOn&&jsync.current.streamOn()?60000:15000;if(force===true||Date.now()-lastChk>=gap){lastChk=Date.now();jsync.current.checkCloud()}};
+  const iv=setInterval(tick,3000);
+  const onl=()=>{setTimeout(()=>tick(true),1500);setTimeout(()=>tick(true),6000)};
+  const vis=()=>{if(typeof document==="undefined"||document.visibilityState==="visible")setTimeout(()=>tick(true),500)};
   window.addEventListener("online",onl);window.addEventListener("focus",vis);document.addEventListener("visibilitychange",vis);
   return()=>{clearInterval(iv);window.removeEventListener("online",onl);window.removeEventListener("focus",vis);document.removeEventListener("visibilitychange",vis)}
  },[noLocal,embedMode]);
  useEffect(()=>{if(noLocal)return;const f=()=>{if(getJ().on)jossSync(false)};window.addEventListener("online",f);const t=setTimeout(f,ylId?400:3000);return()=>{window.removeEventListener("online",f);clearTimeout(t)}},[noLocal,ylId]);
- useEffect(()=>{if(noLocal||!ylId||!jc.on)return;const vis=()=>document.visibilityState!=="hidden";const poll=()=>{if(vis())jsync.current.sesiPoll()};const t0=setTimeout(poll,1500),t=setInterval(poll,40000),ov=()=>{if(vis())jsync.current.sesiPoll()};document.addEventListener("visibilitychange",ov);return()=>{clearTimeout(t0);clearInterval(t);document.removeEventListener("visibilitychange",ov)}},[noLocal,ylId,jc.on]);
+ useEffect(()=>{if(noLocal||embedMode||!ylId)return;const js=jsync.current;if(js&&js.startStream)js.startStream();return()=>{if(js&&js.stopStream)js.stopStream()}},[noLocal,embedMode,ylId]);
+ useEffect(()=>{if(noLocal||!ylId||!jc.on)return;const vis=()=>document.visibilityState!=="hidden";let pn=0;const poll=()=>{if(!vis())return;if(jsync.current.streamOn&&jsync.current.streamOn()&&(++pn%4))return;jsync.current.sesiPoll()};const t0=setTimeout(poll,1500),t=setInterval(poll,15000),ov=()=>{if(vis())jsync.current.sesiPoll()};document.addEventListener("visibilitychange",ov);return()=>{clearTimeout(t0);clearInterval(t);document.removeEventListener("visibilitychange",ov)}},[noLocal,ylId,jc.on]);
  useEffect(()=>{if(noLocal||!ylId||!jc.on)return;const fl=()=>jsync.current.flushJejak();fl();const t=run?setInterval(fl,30000):null;window.addEventListener("online",fl);return()=>{if(t)clearInterval(t);window.removeEventListener("online",fl);fl()}},[noLocal,ylId,jc.on,run]);
  useEffect(()=>{const b=S.master&&S.master.data&&S.master.data.bulan;if(!noLocal&&jc.on&&/^\d{4}-\d{2}$/.test(b||"")&&b!==S.activeYm)upd(n=>{n.activeYm=b})},[S.master,S.activeYm,noLocal,jc.on]);
  useEffect(()=>{if(date.startsWith(actYm))return;const[y0,m0]=actYm.split("-").map(Number);setDate(TD.slice(0,7)===actYm?TD:actYm+"-"+String(new Date(y0,m0,0).getDate()).padStart(2,"0"))},[actYm]);
- const JossCard=()=>{if(!ylId)return null;const c=jc,
-   st=!c.on?"Menunggu sinkron pertama…":c.lastErr?"Gagal: "+c.lastErr:c.lastSync?"Tersinkron "+new Date(c.lastSync).toLocaleString("id-ID",{day:"numeric",month:"short",hour:"2-digit",minute:"2-digit"}):"Menunggu sinkron pertama…",
-   needForce=c.on&&c.srvRev>0&&c.rev===0&&!!c.lastErr;
-  return<div className={cardCls+" space-y-2.5"}>
-   <div className="flex items-start justify-between gap-3"><div className="min-w-0"><h2 className="text-[15px] font-bold text-slate-900">Sinkronisasi Akun Joss</h2><div className="text-[13px] text-slate-600 leading-snug">Terhubung otomatis sebagai <b>{ylId}</b>. Saat offline data disimpan di perangkat dan otomatis disinkronkan begitu ada internet.</div></div>
-    <span className="shrink-0 text-[13px] font-bold px-2 py-0.5 rounded-md bg-emerald-50 border border-emerald-200 text-emerald-800">Terhubung</span></div>
-   <div className={"text-[13px] rounded-lg px-3 py-2 border "+(c.on&&c.lastErr?"bg-amber-50 border-amber-200 text-amber-900":"bg-slate-50 border-slate-200 text-slate-700")}>{st}{c.on&&S.master&&S.master.data&&<div className="mt-0.5 text-[13px] text-emerald-800 font-medium">Data Joss aktif: {S.master.data.bulan||"-"} (rev #{S.master.rev||0}){S.seragam&&S.seragam.src==="joss"?" · Seragam v"+S.seragam.v:""}</div>}{c.on&&(S.koreksiLog||[]).length>0&&<div className="mt-0.5 text-[13px] text-slate-600">Koreksi dari Joss yang sudah diterapkan: {(S.koreksiLog||[]).filter(x=>!x.skip).length}{(S.koreksiLog||[]).some(x=>x.skip)?" (dilewati: "+(S.koreksiLog||[]).filter(x=>x.skip).length+")":""}</div>}</div>
-   <div className="flex flex-wrap gap-2">
-    <button type="button" disabled={!c.on} onClick={()=>jossSync(true)} className="h-9 px-3 rounded-lg bg-slate-800 text-white text-[13px] font-semibold disabled:opacity-40 active:scale-95">Sinkron sekarang</button>
-    <button type="button" disabled={!c.on} onClick={()=>setAsk({t:"Ambil ulang seluruh data BK dan master dari Cloud Joss? Perubahan lokal yang belum terkirim akan digantikan versi Cloud.",okLabel:"Muat Ulang",ok:()=>jsync.current.bootstrap()})} className="h-9 px-3 rounded-lg border border-slate-300 text-slate-700 text-[13px] font-semibold disabled:opacity-40 active:scale-95">Muat data Cloud</button>
-    {needForce&&<button type="button" onClick={()=>setAsk({t:"Data YL ini di Joss akan DITIMPA dengan data BK di HP ini. Lanjutkan hanya kalau data BK di HP ini yang benar.",okLabel:"Timpa",ok:()=>{patchJ({rev:c.srvRev,lastErr:""});setTimeout(()=>jossSync(true),100)}})} className="h-9 px-3 rounded-lg bg-red-700 text-white text-[13px] font-semibold active:scale-95">Timpa data di Joss</button>}
-    {onYlLogout&&<button type="button" onClick={()=>setAsk({t:"Keluar dari akun BK "+ylId+"? Data offline di perangkat ini tidak dihapus.",okLabel:"Keluar",ok:onYlLogout})} className="h-9 px-3 rounded-lg border border-red-300 text-red-700 text-[13px] font-semibold active:scale-95">Keluar Akun</button>}</div>
-  </div>};
  const saveFoto=d=>{if(noLocal){setBioFoto(d);upd(n=>{n.bio={...(n.bio||{}),foto:d||"",ts:Date.now()}});return}try{if(d)localStorage.setItem(fotoKey,d);else localStorage.removeItem(fotoKey)}catch(e){say("Penyimpanan penuh, foto tidak tersimpan",false);return}setBioFoto(d);upd(n=>{n.bio={ts:Date.now(),pend:!!d}})};
  const BioCard=()=>{const kc=effKp(S,jossOn),mp=jossOn&&S.master&&S.master.data&&S.master.data.profil,fu=mp&&typeof mp.foto_url==="string"?mp.foto_url:"",fa=+(mp&&mp.foto_at)||0,lts=+((S.bio&&S.bio.ts)||0),bo={foto:(fu&&(!bioFoto||fa>lts))?fu:bioFoto}, /* foto dari Joss dipakai dulu; foto yang baru diganti YL di HP dipakai sampai Joss menerimanya */nm=(kc.nama||"").trim(),sub=[kc.kode,kc.area].filter(Boolean).join(" · "),ln=[kc.tku,kc.cabang].filter(Boolean);
   return<div className="bg-white rounded-2xl border border-[#e2e8f0] shadow-[0_1px_2px_rgba(15,23,42,0.04)] overflow-hidden flex items-stretch">
@@ -1600,10 +1598,10 @@ function App({viewerState=null,readOnly=false,embedMode=false,initialPage="Beran
    {fromJ&&!srgView&&besok&&<div className="mt-1 text-[13px] text-[#475569]">Besok: <b className="text-[#1e293b]">{besok}</b></div>}
    {fromJ&&srgView&&<div className="mt-2.5 pt-2 border-t border-[#e2e8f0] space-y-1">{days.map(d=><div key={d} className="flex items-center justify-between gap-2 text-[13px]"><span className={"font-semibold "+(d===TD?"text-[#b91c1c]":"text-[#475569]")}>{d===TD?"Hari ini":HARI[new Date(d+"T00:00:00").getDay()].slice(0,3)+" "+ds(d)}</span><span className={sg[d]?"font-semibold text-[#0f172a]":"text-[#94a3b8]"}>{sg[d]||"—"}</span></div>)}</div>}
    {open&&<div className="mt-2.5 space-y-1.5">{days.map(d=><label key={d} className="flex items-center gap-2 text-[13px] font-semibold text-[#334155]"><span className="w-24 shrink-0">{HARI[new Date(d+"T00:00:00").getDay()].slice(0,3)} {ds(d)}</span><input value={srgD[d]||""} onChange={e=>{const v=e.target.value;setSrgD(x=>({...x,[d]:v}))}} placeholder="mis. Batik" className="flex-1 min-w-0 h-8 rounded-lg border border-[#cbd5e1] bg-white px-2 text-[14px] font-medium text-[#0f172a]"/></label>)}
-    <button type="button" onClick={()=>{const dr=srgD;upd(n=>{n.seragam=n.seragam||{v:0,items:{}};n.seragam.items=n.seragam.items||{};Object.entries(dr).forEach(([d,t])=>{const x=String(t||"").trim();if(x)n.seragam.items[d]=x;else delete n.seragam.items[d]});Object.keys(n.seragam.items).forEach(d=>{if(d<addDays(TD,-14))delete n.seragam.items[d]})});setSrgD(null);say("Jadwal seragam disimpan")}} className={btn+"w-full bg-[#047857] hover:bg-[#065f46] text-white"}>Simpan</button></div>}</div>};
+    <button type="button" onClick={()=>{const dr=srgD;upd(n=>{n.seragam=n.seragam||{v:0,items:{}};n.seragam.items=n.seragam.items||{};Object.entries(dr).forEach(([d,t])=>{const x=String(t||"").trim();if(x)n.seragam.items[d]=x;else delete n.seragam.items[d]});Object.keys(n.seragam.items).forEach(d=>{if(d<addDays(TD,-14))delete n.seragam.items[d]})});pushAfterSave();setSrgD(null);say("Jadwal seragam disimpan")}} className={btn+"w-full bg-[#047857] hover:bg-[#065f46] text-white"}>Simpan</button></div>}</div>};
  const TBView=()=>{
  const all=Array.isArray(S.tb)?S.tb:[],mm=all.filter(x=>(x.tgl||"").slice(0,7)===tbYm).slice().sort((a,b)=>b.ts-a.ts),
-  sm=j=>mm.filter(x=>x.jenis===j).reduce((a,x)=>a+x.jml,0),tot=mm.reduce((a,x)=>a+x.jml,0),
+  tot=mm.reduce((a,x)=>a+x.jml,0),
   mv=d=>{const[y,m]=tbYm.split("-").map(Number);setTbYm(iso(new Date(y,m-1+d,1)).slice(0,7))},
   [yy,mo]=tbYm.split("-").map(Number),
   cs=Array.isArray(S.customers)?S.customers:[],
@@ -1633,14 +1631,14 @@ function App({viewerState=null,readOnly=false,embedMode=false,initialPage="Beran
     <td className={tdc+" text-center"}><button type="button" onClick={()=>setAsk({t:"Hapus penukaran "+x.jml+" botol a.n. "+(x.nama||"-")+" ("+ds(x.tgl)+")?",okLabel:"Hapus",ok:()=>{upd(n=>{n.tb=(n.tb||[]).filter(y=>y.id!==x.id)});try{const d0=JSON.parse(localStorage.getItem("tb_deleted_v1")||"[]");d0.push(String(x.id));localStorage.setItem("tb_deleted_v1",JSON.stringify(d0.slice(-1500)));const mr=JSON.parse(localStorage.getItem("tb_entries_v1")||"[]");localStorage.setItem("tb_entries_v1",JSON.stringify(mr.filter(y=>y&&String(y.id)!==String(x.id))))}catch(_){}say("Penukaran dihapus")}})} className="text-[12px] text-red-700 underline">Hapus</button></td></tr>})}</tbody>
    <tfoot><tr className="bg-slate-200"><td className="px-2 py-2 font-bold text-slate-900" colSpan={2}>Total</td><td className="px-2 py-2 text-right font-black text-red-700 tabular-nums text-[16px]">{tot}</td><td/></tr></tfoot></table></div>}</div>}
   {tbSub==="plg"&&<div className={cardCls+" !p-0 overflow-hidden"}>
-   <div className="p-2.5 border-b border-slate-200"><div className="text-[13px] font-bold uppercase tracking-wide text-slate-500 mb-1.5">Total plg apk botol · {dl.length}</div><div className="text-[12px] text-slate-500 mb-1.5 -mt-1">Ketuk nama plg untuk menandai A (ada di plg BK).</div><input value={tbDq} onChange={e=>{setTbDq(e.target.value);setTbDn(30)}} placeholder="Cari nama pelanggan" className="w-full rounded-lg border border-slate-300 px-3 py-2 text-[15px]"/></div>
+   <div className="p-2.5 border-b border-slate-200"><div className="text-[13px] font-bold uppercase tracking-wide text-slate-500 mb-1.5">Total plg apk botol · {dl.length}</div><input value={tbDq} onChange={e=>{setTbDq(e.target.value);setTbDn(30)}} placeholder="Cari nama pelanggan" className="w-full rounded-lg border border-slate-300 px-3 py-2 text-[15px]"/></div>
    {dr.length===0?<div className="p-3 text-[14px] text-slate-600">{dl.length===0?"Belum ada data daftar plg apk botol.":"Tidak ada nama yang cocok."}</div>:<div className="overflow-x-auto"><table className="w-full text-left border-collapse"><thead><tr><th className={thc+" w-10 text-center"}>No</th><th className={thc}>Nama plg</th><th className={thc+" text-right whitespace-nowrap"}>Tgl daftar</th></tr></thead><tbody>{dr.slice(0,tbDn).map((x,i)=><tr key={x.id} className={i%2?"bg-slate-50":"bg-white"}><td className={tdc+" text-center text-[13px] text-slate-500 tabular-nums"}>{i+1}</td><td className={tdc+" text-[15px] font-semibold text-slate-900 break-words"}>{nmCell(x,true)}</td><td className={tdc+" text-right text-[13px] text-slate-700 whitespace-nowrap tabular-nums"}>{tbTgl(x.tgl)}</td></tr>)}</tbody></table></div>}
    {dr.length>tbDn&&<button type="button" onClick={()=>setTbDn(n=>n+50)} className="w-full py-2.5 text-[14px] font-semibold text-slate-700 bg-slate-50 active:bg-slate-100">Tampilkan lebih banyak ({dr.length-tbDn})</button>}</div>}
   {tbSub==="baru"&&<div className={cardCls+" !p-0 overflow-hidden"}>
    <div className="px-3 py-2 text-[13px] font-bold uppercase tracking-wide text-slate-500 border-b border-slate-200">Plg apk baru (register) {TB_BLN[mo-1]} {yy} · {rg.length}</div>
    {rg.length===0?<div className="p-3 text-[14px] text-slate-600">Belum ada register baru bulan ini.</div>:<div className="overflow-x-auto"><table className="w-full text-left border-collapse"><thead><tr><th className={thc+" w-10 text-center"}>No</th><th className={thc}>Nama plg</th><th className={thc+" whitespace-nowrap"}>Tgl daftar</th><th className={thc}>No. HP</th></tr></thead><tbody>{rg.map((x,i)=>{return<tr key={x.id} className={i%2?"bg-slate-50":"bg-white"}><td className={tdc+" text-center text-[13px] text-slate-500 tabular-nums"}>{i+1}</td><td className={tdc+" text-[15px] font-semibold text-slate-900 break-words"}>{nmCell(x,true)}{x.jenis&&<span className="ml-1 text-[12px] font-medium text-slate-500">{x.jenis}</span>}</td><td className={tdc+" text-[13px] text-slate-700 whitespace-nowrap tabular-nums"}>{tbTgl(x.tgl)}</td><td className={tdc+" text-[13px] text-slate-700 tabular-nums"}>{x.telp||"–"}</td></tr>})}</tbody></table></div>}</div>}
   {pk&&<div className="fixed inset-0 z-50 bg-black/50 flex items-end sm:items-center justify-center" onClick={()=>setTbPick(null)}><div className="w-full sm:max-w-md bg-white rounded-t-2xl sm:rounded-2xl shadow-xl max-h-[80vh] flex flex-col" onClick={e=>e.stopPropagation()}>
-   <div className="px-4 py-3 border-b border-slate-200"><b className="text-base text-slate-900">Pilih pelanggan BK yang sama</b><div className="text-[13px] text-slate-600 mt-0.5">TB: {pk.nama}{pk.telp?" · "+pk.telp:""}</div><div className="text-[12px] text-slate-500">Centang yang benar, nama plg akan diberi tanda A.</div>
+   <div className="px-4 py-3 border-b border-slate-200"><b className="text-base text-slate-900">Pilih pelanggan BK yang sama</b><div className="text-[13px] text-slate-600 mt-0.5">TB: {pk.nama}{pk.telp?" · "+pk.telp:""}</div>
     <input value={tbQ} onChange={e=>setTbQ(e.target.value)} placeholder="Cari nama lain di BK (opsional)" className="mt-2 w-full rounded-lg border border-slate-300 px-3 py-2 text-[15px]"/></div>
    <div className="overflow-y-auto">{cands.length===0?<div className="p-4 text-[15px] text-slate-700">Tidak ada nama yang mirip di BK. Artinya belum jadi plg BK, biarkan saja.</div>:cands.map(c=>{const on=!!pkSel&&pkSel.id===c.id;return<button key={c.id} type="button" onClick={()=>{upd(n=>{n.tbLink={...(n.tbLink||{}),[tbPick]:on?"-":c.id}});setTbPick(null);say(on?"Tanda A dilepas":"Ditandai A: "+c.name)}} className="w-full flex items-start gap-3 text-left px-4 py-3 border-b border-slate-100 active:bg-slate-50"><span className={"mt-0.5 w-6 h-6 shrink-0 rounded border-2 flex items-center justify-center text-[15px] font-bold "+(on?"bg-emerald-600 border-emerald-600 text-white":"border-slate-400 bg-white")}>{on?"✓":""}</span><span className="min-w-0"><b className="text-[15px] text-slate-900 block">{c.name}</b><span className="text-[13px] font-semibold text-red-700 block">{[c.block,c.cats&&c.cats[0]].filter(Boolean).join(" · ")||"-"}</span><span className="text-[13px] text-slate-600 block">{[c.street,c.desa].filter(Boolean).join(" · ")}</span></span></button>})}</div>
    <div className="p-3 border-t border-slate-200"><button type="button" onClick={()=>setTbPick(null)} className="w-full rounded-lg bg-slate-100 py-2.5 font-semibold text-slate-800">Tutup</button></div></div></div>}
@@ -1711,20 +1709,63 @@ function App({viewerState=null,readOnly=false,embedMode=false,initialPage="Beran
      {!cy&&<option value="">— Pilih periode —</option>}
      {[...allPdms].reverse().map(c=><option key={c.key} value={c.key}>{pdmLabel(c)}</option>)}
     </select></div>}
-   {!cy&&<div className="text-[13px] text-amber-900 bg-amber-50 border border-amber-200 rounded-lg px-2 py-1 leading-snug">Tanggal ini belum masuk periode kunjungan.</div>}
+   
    <table className="w-full bg-slate-50 border border-slate-200 text-slate-900 rounded-lg text-[13px] text-center overflow-hidden"><thead><tr className="text-slate-600 border-b border-slate-200 bg-slate-100"><th className="py-1"/>{P.map(p=><th key={p} className="py-1" style={{color:PC[p]}}>{p}</th>)}<th className="py-1">Total</th></tr></thead>
-    <tbody>{stockMode?<><tr className="border-b border-slate-200" title={pdmInfo.refDate?"Acuan PDM LHP tgl "+ds(pdmInfo.refDate):""}><td className="text-left pl-2 py-1 font-semibold text-slate-700 whitespace-nowrap">{pdmFromLhpp?"PDM (LHP)":"PDM"}</td>{P.map(p=><td key={p} className="font-semibold tabular-nums">{fmt(RC.pdm[p])}</td>)}<td className="font-bold tabular-nums">{fmt(tt("PDM"))}</td></tr>
+    <tbody>{stockMode?<><tr className="border-b border-slate-200"><td className="text-left pl-2 py-1 font-semibold text-slate-700 whitespace-nowrap">{pdmFromLhpp?"PDM (LHP)":"PDM"}</td>{P.map(p=><td key={p} className="font-semibold tabular-nums">{fmt(RC.pdm[p])}</td>)}<td className="font-bold tabular-nums">{fmt(tt("PDM"))}</td></tr>
      <tr className="border-b border-slate-200"><td className="text-left pl-2 py-1 font-semibold text-slate-700 whitespace-nowrap">Terjual BK</td>{st.map(x=><td key={x.Produk} className="font-semibold tabular-nums">{fmt(x.Total)}</td>)}<td className="font-bold tabular-nums">{fmt(tt("Total"))}</td></tr>
      <tr><td className="text-left pl-2 py-1 font-semibold text-slate-700 whitespace-nowrap">Selisih BB</td>{st.map(x=><td key={x.Produk} className={"font-bold tabular-nums "+(x.Sisa<0?"text-red-700 bg-red-50":"text-emerald-700")}>{fmt(x.Sisa)}</td>)}<td className={"font-bold tabular-nums "+(tt("Sisa")<0?"text-red-700 bg-red-50":"text-slate-900")}>{fmt(tt("Sisa"))}</td></tr></>:<><tr className="border-b border-slate-200"><td className="text-left pl-2 py-1 font-semibold text-slate-700 whitespace-nowrap">Terjual BK</td>{st.map(x=><td key={x.Produk} className="font-semibold tabular-nums">{fmt(x.Total)}</td>)}<td className="font-bold tabular-nums">{fmt(tt("Total"))}</td></tr>
      {(jossOn||embedMode)?<tr><td className="text-left pl-2 py-1 font-semibold text-slate-700 whitespace-nowrap">PDM (LHP)</td><td colSpan={5} className="text-left px-2 py-1 text-[13px] text-slate-500">Belum ada acuan PDM dari LHP admin</td></tr>:<tr><td className="text-left pl-2 py-1 font-semibold text-slate-700 whitespace-nowrap">BB</td>{P.map(p=><td key={p} className="font-bold tabular-nums text-slate-900">{fmt(RC.bb[p])}</td>)}<td className="font-bold tabular-nums text-slate-900">{fmt(sum(RC.bb))}</td></tr>}</>}</tbody></table>
-   {stockMode&&pdmFromLhpp&&<div className="text-[13px] text-slate-500 px-0.5 leading-tight">Acuan PDM dari LHP{pdmInfo.refDate?" ("+ds(pdmInfo.refDate)+")":""}. Selisih BB hanya kontrol YL; BB resmi di BD &amp; Realisasi dari LHP admin.</div>}</div>};
+   </div>};
 
-const BKPick=()=><div className="flex-1 min-h-0 overflow-y-auto space-y-2.5 w-full max-w-5xl mx-auto">
-  <div className={cardCls+" !p-3 flex items-center justify-between gap-3"}>
-   <div className="min-w-0"><div className="text-[15px] font-bold text-slate-900">Pilih Tgl PDM</div><div className="text-[13px] text-slate-600 mt-0.5">Pilih tgl PDM yang mau diinput BK-nya.</div></div>
-  </div>
-  {allPdms.length?[...allPdms].reverse().map(c=><button key={c.key} type="button" onClick={()=>jumpPdm(c)} className={cardCls+" !p-3 w-full text-left active:scale-[0.99] "+(cy&&cy.key===c.key?"!border-red-300 !bg-red-50":"")}><div className="text-[15px] font-bold text-slate-900">{pdmLabel(c)}</div><div className="text-[13px] text-slate-600 mt-0.5">{cycSlots(c).length} sesi · {fmt(sum(c.rec.pdm))} botol</div></button>)
-   :<div className={cardCls+" !p-3 space-y-2"}><div className="text-[13px] text-slate-700">Belum ada PDM.</div><button type="button" onClick={()=>setPg("PDM")} className={btn+"w-full bg-red-700 hover:bg-red-800 text-white"}>Buka Input PDM</button></div>}</div>;
+const BKPick=()=>{
+  const savedSessList=[];
+  Object.entries(S.days||{}).forEach(([d,dayObj])=>{
+   if(!dayObj||!/^\d{4}-\d{2}-\d{2}$/.test(d))return;
+   const h=HARI[new Date(d+"T00:00:00").getDay()];
+   ["Pagi","Sore"].forEach(se=>{
+    const svObj=dayObj.sv&&dayObj.sv[se];
+    const sd0=slotData(dayObj,se);
+    const hasTx=Object.keys(sd0.tx||{}).length>0;
+    const hasIb=(sd0.ib||[]).length>0;
+    const hasJm=Object.keys(sd0.jm||{}).length>0;
+    if(!svObj&&!hasTx&&!hasIb&&!hasJm)return;
+    const txMap=(svObj&&svObj.data&&svObj.data.tx)||sd0.tx||{};
+    const ibArr=(svObj&&svObj.data&&svObj.data.ib)||sd0.ib||[];
+    const tot=Object.values(txMap).reduce((a,t)=>a+sum(t),0)+ibArr.reduce((a,b)=>a+sum(b),0);
+    const plgCnt=Object.keys(txMap).length;
+    savedSessList.push({d,se,blk:h+" "+se,tot,plgCnt,saved:!!svObj,at:(svObj&&svObj.at)||0});
+   });
+  });
+  savedSessList.sort((a,b)=>b.d.localeCompare(a.d)||(b.se==="Sore"?1:0)-(a.se==="Sore"?1:0));
+  const schedPeriods=allPdms.length?[]:pdmList(S).filter(c=>{
+   const end=c.toDate||(c.to!=="~"?c.to.slice(0,10):c.fromDate);
+   return end<=addDays(TD,7);
+  });
+  return <div className="flex-1 min-h-0 overflow-y-auto space-y-2.5 w-full max-w-5xl mx-auto">
+   <div className={cardCls+" !p-3 space-y-2.5"}>
+    <div className="flex items-center justify-between gap-3">
+     <div className="min-w-0"><div className="text-[15px] font-bold text-slate-900">Input BK</div></div>
+    </div>
+    <button type="button" onClick={()=>setBkSel(false)} className={btn+"w-full bg-red-700 hover:bg-red-800 text-white"}>Buka Input BK Sekarang ({blk} · {ds(date)})</button>
+   </div>
+   {allPdms.length>0&&<div className="space-y-2">
+    <div className="text-[13px] font-bold uppercase tracking-wide text-slate-500 px-1">Periode PDM</div>
+    {[...allPdms].reverse().map(c=><button key={c.key} type="button" onClick={()=>jumpPdm(c)} className={cardCls+" !p-3 w-full text-left active:scale-[0.99] "+(cy&&cy.key===c.key?"!border-red-300 !bg-red-50":"")}><div className="text-[15px] font-bold text-slate-900">{pdmLabel(c)}</div><div className="text-[13px] text-slate-600 mt-0.5">{cycSlots(c).length} sesi · {fmt(sum(c.rec.pdm))} botol</div></button>)}
+   </div>}
+   {savedSessList.length>0&&<div className="space-y-2">
+    <div className="text-[13px] font-bold uppercase tracking-wide text-slate-500 px-1">Sesi Tersimpan &amp; Impor YLM ({savedSessList.length})</div>
+    {savedSessList.slice(0,25).map(x=><button key={x.d+"|"+x.se} type="button" onClick={()=>goEditBk(x.d,x.se)} className={cardCls+" !p-3 w-full text-left flex items-center justify-between gap-3 active:scale-[0.99] "+(date===x.d&&sesi===x.se?"!border-red-300 !bg-red-50":"")}>
+     <div className="min-w-0"><div className="text-[15px] font-bold text-slate-900">{x.blk} · {ds(x.d)}</div><div className="text-[13px] text-slate-600 mt-0.5">{x.plgCnt} pelanggan · {fmt(x.tot)} botol</div></div>
+     <span className={"shrink-0 text-[12px] font-bold px-2 py-0.5 rounded "+(x.saved?"bg-emerald-50 border border-emerald-200 text-emerald-800":"bg-amber-50 border border-amber-200 text-amber-800")}>{x.saved?"Tersimpan":"Draf"}</span>
+    </button>)}
+   </div>}
+   {schedPeriods.length>0&&<div className="space-y-2">
+    <div className="text-[13px] font-bold uppercase tracking-wide text-slate-500 px-1">Periode Jadwal Kunjungan</div>
+    {[...schedPeriods].reverse().slice(0,12).map(c=><button key={c.key} type="button" onClick={()=>jumpPdm(c)} className={cardCls+" !p-3 w-full text-left active:scale-[0.99] "+(cy&&cy.key===c.key?"!border-red-300 !bg-red-50":"")}><div className="text-[15px] font-bold text-slate-900">{pdmLabel(c)}</div><div className="text-[13px] text-slate-600 mt-0.5">{cycSlots(c).length} sesi jadwal</div></button>)}
+   </div>}
+   {!allPdms.length&&<div className={cardCls+" !p-3 flex items-center justify-between gap-3"}><div className="text-[13px] font-semibold text-slate-700">Periode PDM</div><button type="button" onClick={()=>setPg("PDM")} className="shrink-0 h-9 px-3 rounded-lg border border-slate-300 bg-white hover:bg-slate-50 text-slate-800 text-[13px] font-bold">Input PDM</button></div>}
+  </div>;
+ };
  const BK=()=>{const matchQ=c=>(c.name+" "+c.street+" "+(c.desa||"")+" "+(c.kecamatan||"")+" "+(c.kota||"")+" "+(c.grp||"")+" "+(c.jabatan||"")).toLowerCase().includes(qDef.toLowerCase()),
   list=bkCurCat==="IB"?[]:S.customers.filter(c=>c.block===blk&&(showOff||isCustActiveOn(c,date))&&(!bkCurCat||c.cats.includes(bkCurCat))&&matchQ(c)).sort(custSort),
   secs=[];
@@ -1777,9 +1818,10 @@ const BKPick=()=><div className="flex-1 min-h-0 overflow-y-auto space-y-2.5 w-fu
     const chk=pdmRealCheck(editPdm.fromDate,editPdm.fromSesi,editPdm.toDate,editPdm.toSesi,editPdm);
     if(chk.tooSmall)return say(`PDM tidak bisa disimpan: lebih kecil dari Real BK (${chk.shortP.map(p=>`${p} ${fmt(editPdm[p]||0)} < ${fmt(chk.realV[p])}`).join(", ")})`,false);
     upd(n=>{const old=n.pdms[editPdm.key]||newPdm(),pdm={...old.pdm},bb={...old.bb};P.forEach(p=>{pdm[p]=+editPdm[p]||0;bb[p]=Math.max(0,pdm[p]-chk.realV[p])});const rec={...old,fromDate:editPdm.fromDate,fromSesi:editPdm.fromSesi,toDate:editPdm.toDate,toSesi:editPdm.toSesi,pdm,bb};delete n.pdms[editPdm.key];n.pdms[nk]=rec});
+    pushAfterSave();
     setEditPdm(null);say("PDM diperbarui")};
   return<div className="space-y-3">
-   <div className={cardCls+" space-y-3"}><div><h2 className="text-[15px] font-bold text-slate-900">Input PDM Baru</h2><p className="text-[13px] text-slate-600 mt-0.5">Pilih rentang hari &amp; sesi PDM (misal Kamis Sore → Jumat Pagi). Hari tersebut akan tampil otomatis di Input BK.</p></div>
+   <div className={cardCls+" space-y-3"}><div><h2 className="text-[15px] font-bold text-slate-900">Input PDM Baru</h2></div>
     <div className="rounded-xl bg-slate-50 border border-slate-200 p-3 space-y-2.5">
      <div><div className="text-[13px] font-semibold text-slate-700 mb-1">Mulai PDM (Dari Hari &amp; Sesi)</div>
       <div className="flex gap-2"><input type="date" value={np.fromDate} onChange={e=>e.target.value&&setFrom(e.target.value,np.fromSesi)} className="flex-1 min-w-0 h-9 border border-slate-300 rounded-lg px-2.5 text-[15px] font-semibold bg-white text-slate-900"/>
@@ -1806,7 +1848,7 @@ const BKPick=()=><div className="flex-1 min-h-0 overflow-y-auto space-y-2.5 w-fu
        <div className="flex items-center gap-1.5 shrink-0">
         <button type="button" onClick={()=>jumpPdm(c)} className="text-[13px] font-bold px-2.5 py-1 rounded-lg bg-red-700 text-white">Input BK</button>
         <button type="button" onClick={()=>setEditPdm(ed?null:{key:c.key,fromDate:c.fromDate,fromSesi:c.fromSesi,toDate:c.toDate||c.fromDate,toSesi:c.toDate?c.toSesi:"Pagi",OM:c.rec.pdm.OM||0,OS:c.rec.pdm.OS||0,YO:c.rec.pdm.YO||0,YT:c.rec.pdm.YT||0})} className="text-[13px] font-semibold px-2.5 py-1 rounded-lg bg-white border border-slate-300 text-slate-800">{ed?"Batal":"Edit"}</button>
-        <button type="button" onClick={()=>setAsk({t:`Hapus PDM ${pdmLabel(c)}?`,ok:()=>{upd(n=>{delete n.pdms[c.key]});say("PDM dihapus")}})} className="text-[13px] font-semibold px-2.5 py-1 rounded-lg bg-white border border-rose-200 text-rose-700">Hapus</button>
+        <button type="button" onClick={()=>setAsk({t:`Hapus PDM ${pdmLabel(c)}?`,ok:()=>{upd(n=>{delete n.pdms[c.key]});pushAfterSave();say("PDM dihapus")}})} className="text-[13px] font-semibold px-2.5 py-1 rounded-lg bg-white border border-rose-200 text-rose-700">Hapus</button>
        </div>
       </div>
       <div className="grid grid-cols-4 gap-1.5 text-center text-[13px] bg-white rounded-lg border border-slate-200 py-1.5">{P.map(p=><div key={p}><span className="text-[13px] font-bold block" style={{color:PC[p]}}>{p}</span><b className="tabular-nums text-slate-900 text-[15px]">{fmt(c.rec.pdm[p])}</b></div>)}</div>
@@ -1826,7 +1868,7 @@ const BKPick=()=><div className="flex-1 min-h-0 overflow-y-auto space-y-2.5 w-fu
      </div>})}</div>}</div></div>};
 
  const BD=()=>{const orig=bdt==="asli",B=bdBuild(S,actYm,orig,jossOn),jm=jossMasterOf(S,actYm,jossOn),jt=(jm&&jm.target)||{},[by,bmn]=actYm.split("-").map(Number),pm=iso(new Date(by,bmn-2,1)).slice(0,7),lyk=(by-1)+"-"+String(bmn).padStart(2,"0"),
-   st=(S.bdset||{})[actYm]||{},setBs=(k,v)=>upd(n=>{n.bdset=n.bdset||{};n.bdset[actYm]={...(n.bdset[actYm]||{}),[k]:v}}),setBd=(d,k,v)=>upd(n=>{n.bd=n.bd||{};n.bd[d]={...(n.bd[d]||{}),[k]:v};n.bdAt=n.bdAt||{};n.bdAt[d]=Date.now()}),setBdCell=(r,kind,p,x)=>upd(n=>{n.bd=n.bd||{};const cur={...(n.bd[r.d]||{})};if(kind!=="b"&&!P.some(q=>+cur[q]>0))P.forEach(q=>{cur[q]=r.v[q]||0});cur[(kind==="b"?"b":"")+p]=x;n.bd[r.d]=cur;n.bdAt=n.bdAt||{};n.bdAt[r.d]=Date.now()}),
+   st=(S.bdset||{})[actYm]||{},setBs=(k,v)=>upd(n=>{n.bdset=n.bdset||{};n.bdset[actYm]={...(n.bdset[actYm]||{}),[k]:v}}),setBdCell=(r,kind,p,x)=>upd(n=>{n.bd=n.bd||{};const cur={...(n.bd[r.d]||{})};if(kind!=="b"&&!P.some(q=>+cur[q]>0))P.forEach(q=>{cur[q]=r.v[q]||0});cur[(kind==="b"?"b":"")+p]=x;n.bd[r.d]=cur;n.bdAt=n.bdAt||{};n.bdAt[r.d]=Date.now()}),
    PM=bdBuild(S,pm,false,jossOn),PY=bdBuild(S,lyk,false,jossOn),akm=B.tv,dv=B.div,avg=dv?akm/dv:0,admT=!!(jossOn&&jm&&jm.target),tg=(+jt.target>0?+jt.target:0)||(admT?0:(+st.tgt||0)),av=(X)=>X.div?X.tv/X.div:0,lm=(+jt.bln_lalu>0?+jt.bln_lalu:0)||(admT?0:((PM.cnt>=10?av(PM):0)||(+st.lm||0))),lyv=(+jt.thn_lalu>0?+jt.thn_lalu:0)||(admT?0:((PY.cnt>=10?av(PY):0)||(+st.ly||0))),sd1=x=>(x>0?"+":x<0?"−":"")+f1(Math.abs(x)),
    KD=kompCalc(S.komp,akm,avg),pg=KD.pg,komp=KD.net,
    f1=x=>new Intl.NumberFormat("id-ID",{maximumFractionDigits:1}).format(x),cl=x=>x==null?"text-slate-500":x>=0?"text-emerald-700":"text-red-700",
@@ -1837,7 +1879,7 @@ const BKPick=()=><div className="flex-1 min-h-0 overflow-y-auto space-y-2.5 w-fu
    th="px-1 text-center font-bold border-b border-r border-slate-300 text-[13px] leading-tight text-slate-800",
    td="h-8 px-0.5 text-center tabular-nums border-b border-r border-slate-200 text-[14px] text-slate-900",
    cell=(r,bg,kind,p)=>{const val=kind==="b"?r.bb[p]:r.v[p];
-    return (readOnly||(kind==="b"?(jossOn||embedMode||!!jm):(embedMode||r.real)))?<td key={kind+p} className={td+" font-semibold "+bg}><span className={val?"":"text-slate-400"} style={val?{color:PC[p]}:undefined}>{val?fmt(val):kind==="b"?"":"0"}</span></td>:<td key={kind+p} className={td+" !px-0.5 "+bg}><BdIn v={val} c={PC[p]} on={x=>setBdCell(r,kind,p,x)}/></td>},
+    return (readOnly||(kind==="b"?(jossOn||embedMode||!!jm):r.real))?<td key={kind+p} className={td+" font-semibold "+bg}><span className={val?"":"text-slate-400"} style={val?{color:PC[p]}:undefined}>{val?fmt(val):kind==="b"?"":"0"}</span></td>:<td key={kind+p} className={td+" !px-0.5 "+bg}><BdIn v={val} c={PC[p]} on={x=>setBdCell(r,kind,p,x)}/></td>},
    foot=["Total",...P.map(p=>fmt(B.T.v[p])),fmt(B.tv),B.setoran?"Rp "+fmt(B.setoran):"",...P.map(p=>fmt(B.T.bb[p])),fmt(B.tb),pcf(B.tv?B.tb/B.tv*100:null)];
   return<>
    {!orig&&!B.rows.some(r=>r.fromJoss)&&<div className="shrink-0 rounded-lg bg-amber-50 border border-amber-300 px-3 py-2 text-[13px] leading-snug text-amber-950 w-full max-w-[1440px] mx-auto"><b>Menunggu data realisasi dari admin (LHP).</b> Realisasi bulan {BLN[bmn-1]} {by} diisi admin di Joss, bukan dari penjualan BK. Buka BK saat online agar data terbaru masuk.</div>}
@@ -1858,8 +1900,8 @@ const BKPick=()=><div className="flex-1 min-h-0 overflow-y-auto space-y-2.5 w-fu
      <div className="flex items-center justify-between"><b className="text-[15px] text-slate-900">Atur Target &amp; Pembanding</b><button type="button" onClick={()=>setBdSet(false)} className="text-[13px] font-semibold text-slate-700 bg-slate-100 hover:bg-slate-200 px-2.5 py-1 rounded-lg">Tutup</button></div>
      <div className="rounded-xl bg-slate-50 border border-slate-200 p-2.5 space-y-2">
       <div className="text-[13px] font-bold text-slate-800">Target &amp; pembanding (rata2 per hari)</div>{jossOn&&jm&&jm.target&&<div className="text-[13px] rounded-lg bg-emerald-50 border border-emerald-200 text-emerald-900 px-2.5 py-1.5">Tersinkron dari Joss: Target <b>{fmt(tg)}</b> · Bln lalu <b>{fmt(lm)}</b> · Thn lalu <b>{fmt(lyv)}</b></div>}
-      {jossOn&&jm&&jm.target?<div className="text-[13px] text-slate-600">Target, rata2 bulan lalu, dan rata2 tahun lalu diatur di menu Target Joss dan tidak bisa diubah di BK.</div>:<div className="grid grid-cols-3 gap-2"><label className="text-[13px] font-semibold text-slate-700">Target/hari<Num v={st.tgt} on={v=>setBs("tgt",v)} c="mt-1 py-1.5 text-[15px]"/></label><label className="text-[13px] font-semibold text-slate-700">Rata2 bln lalu<Num v={st.lm} on={v=>setBs("lm",v)} c="mt-1 py-1.5 text-[15px]"/></label><label className="text-[13px] font-semibold text-slate-700">Rata2 th lalu<Num v={st.ly} on={v=>setBs("ly",v)} c="mt-1 py-1.5 text-[15px]"/></label></div>}
-      {!(jossOn&&jm&&jm.target)&&<div className="text-[13px] text-slate-600">Rata2 bulan lalu dan tahun lalu hanya dipakai bila belum ada arsip bulan tersebut di aplikasi. Pengaturan kompensasi &amp; laba harian diatur admin di Joss (Target &amp; Kompensasi).</div>}</div></div>}
+      {jossOn&&jm&&jm.target?null:<div className="grid grid-cols-3 gap-2"><label className="text-[13px] font-semibold text-slate-700">Target/hari<Num v={st.tgt} on={v=>setBs("tgt",v)} c="mt-1 py-1.5 text-[15px]"/></label><label className="text-[13px] font-semibold text-slate-700">Rata2 bln lalu<Num v={st.lm} on={v=>setBs("lm",v)} c="mt-1 py-1.5 text-[15px]"/></label><label className="text-[13px] font-semibold text-slate-700">Rata2 th lalu<Num v={st.ly} on={v=>setBs("ly",v)} c="mt-1 py-1.5 text-[15px]"/></label></div>}
+      </div></div>}
     {bdSum&&(()=>{const BR=orig?bdBuild(S,actYm,false,jossOn):B,rr=BR.rows.filter(r=>r.real&&r.ck.length),all=pdmList(S),lbl=r=>{const cs=all.filter(c=>r.ck.includes(c.key));return cs.length?cs.map(pdmLabel).join(" + "):"Tgl "+r.n},
       selD=bdSumD==="all"||rr.some(r=>r.d===bdSumD)?bdSumD:(rr.length?rr[rr.length-1].d:""),
       pick=selD==="all"?rr:rr.filter(r=>r.d===selD),cyc=all.filter(c=>pick.some(r=>r.ck.includes(c.key))),ST=bdPeriodStat(S,cyc),
@@ -1873,7 +1915,7 @@ const BKPick=()=><div className="flex-1 min-h-0 overflow-y-auto space-y-2.5 w-fu
        <div className="overflow-x-auto rounded-lg border border-slate-200"><table className="w-full border-collapse"><thead><tr className="bg-slate-100"><th className="px-1.5 py-1.5 text-left text-[13px] font-bold text-slate-800">PJL</th>{P.map(p=><th key={p} className="px-1 py-1.5 text-[13px] font-bold" style={{color:PC[p]}}>{p}</th>)}<th className="px-1 py-1.5 text-[13px] font-bold text-slate-800">Total</th></tr></thead>
         <tbody>{CL.map(([k,l])=><tr key={k}><td className={tc+" !text-left pl-1.5 font-semibold"}>{l}</td>{P.map(p=><td key={p} className={tc}><span className={ST.cat[k][p]?"":"text-slate-300"}>{ST.cat[k][p]?fmt(ST.cat[k][p]):"–"}</span></td>)}<td className={tc+" font-bold"}>{fmt(sum(ST.cat[k]))}</td></tr>)}</tbody>
         <tfoot><tr className="bg-slate-200"><td className="px-1.5 py-1.5 text-left text-[13px] font-bold text-slate-900">Total</td>{P.map(p=><td key={p} className="px-1 py-1.5 text-center tabular-nums text-[13px] font-bold text-slate-900">{fmt(ST.tot[p])}</td>)}<td className="px-1 py-1.5 text-center tabular-nums text-[13px] font-bold text-slate-900">{fmt(sum(ST.tot))}</td></tr></tfoot></table></div>
-       <div className="text-[13px] text-slate-600">Angka PJL dalam botol. PLG = jumlah pelanggan rumah yang terjadwal di periode ini; RK, RA, RB sama dengan hitungan Dashboard.</div></>}
+       </>}
      </div>})()}
     <div className="isolate relative z-0 bg-white rounded-xl border border-slate-200 shadow-[0_1px_2px_rgba(15,23,42,0.04)] flex-1 min-h-0 overflow-auto w-full max-w-[1440px] mx-auto">
      <table className="border-separate border-spacing-0" style={{tableLayout:"fixed",width:wide?"100%":tw,minWidth:tw}}><colgroup>{W.map((w,i)=><col key={i} style={{width:w}}/>)}</colgroup>
@@ -1964,7 +2006,7 @@ const BKPick=()=><div className="flex-1 min-h-0 overflow-y-auto space-y-2.5 w-fu
       return<td key={i} colSpan={ex?4:1} onClick={canTap?()=>tapCell(defF):undefined} title={canTap?`Ketuk untuk koreksi (${c.name} · ${ds(d)})`:undefined} className={tdc+" border-l border-slate-100 align-top px-0.5"+cellBgCls+tapCls}>{n>0?<div className="flex flex-col items-center leading-tight"><b className="text-slate-900">{n}</b>{tagRow(pbTag,mTag)}{korBadgeFor(overallMode)}</div>:(t&&(t.st||mt||overallMode)?<div className="flex flex-col items-center leading-tight">{t.st?<span className={"inline-block w-5 py-0.5 rounded text-[13px] font-semibold "+SC[t.st]}>{t.st}</span>:(canTap&&!mt?<span className="text-[13px] text-slate-400">0</span>:null)}{tagRow(null,mTag)}{korBadgeFor(overallMode)}</div>:(canTap?<span className="text-[13px] text-slate-300">·</span>:null))}</td>})}</tr></React.Fragment>})}{(!rbc||rbc==="IB")&&[ibTr("IB Jalan & Keramaian · "+se,x=>!IBP.includes(x),"ibg"+se,se),...IBP.filter(k=>hasLegCat(k,se)).map(k=>ibTr("IB "+k+" (Lama) · "+se,x=>x===k,"ibl"+k+se,se))]}</React.Fragment>})}</tbody>
      <tfoot><tr><td style={{...stk,bottom:0,zIndex:30}} className="bg-slate-100 border-t border-r border-slate-300 pl-2 py-2 font-bold text-slate-900">Total</td>
       {cols.map((d,i)=>{const a=cuS(d),b=ibS(d);return isEx(d)?P.map(p=><td key={i+p} style={{position:"sticky",bottom:0,zIndex:20}} className={"bg-slate-100 border-t border-slate-300 py-2 text-center font-bold tabular-nums text-slate-900"+bl(p)}>{a[p]+b[p]}</td>):<td key={i} style={{position:"sticky",bottom:0,zIndex:20}} className="bg-slate-100 border-t border-slate-300 py-2 text-center font-bold tabular-nums text-slate-900 border-l border-slate-200">{d?sum(a)+sum(b):""}</td>})}</tr></tfoot></table>}</div>
-   <div className="shrink-0 text-[13px] text-slate-600 px-1">{allowKoreksi?"Ketuk sel transaksi di tanggal tersimpan untuk mengoreksi OM/OS/YO/YT atau status (N/-/X). ":"Angka = total botol dari BK tersimpan. "}Pagi di atas, sore di bawahnya. Geser kiri/kanan = ganti hari.</div></>};
+   </>};
 
  const KP=()=>{const M=kpBuildC(S,actYm,jossOn),kc=M.kc,
   dl=()=>{const b=kpXlsx(M),a=document.createElement("a");a.href=URL.createObjectURL(b);a.download="ReportKP_"+((kc.area.split(" - ")[1]||"KP").replace(/\W/g,""))+"_"+actYm.replace("-","")+".xlsx";document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(a.href),4000)};
@@ -1974,7 +2016,7 @@ const BKPick=()=><div className="flex-1 min-h-0 overflow-y-auto space-y-2.5 w-fu
     <button onClick={dl} className={btn+"flex items-center gap-1.5 bg-emerald-700 hover:bg-emerald-800 text-white whitespace-nowrap !py-1.5"}><Icon n="download" s={16}/>Unduh .xlsx</button></div>
    <div className="flex flex-wrap items-end justify-between gap-2">
     <div className="flex flex-col gap-2 min-w-0">
-     <div className="text-[13px] text-slate-600 leading-snug">LHP diambil dari Realisasi admin (Joss). Bila kosong, admin belum mengisi.</div>
+     
      <label className="text-[13px] font-medium text-slate-700 flex items-center gap-1.5 px-0.5"><input type="checkbox" checked={kpl} onChange={e=>setKpl(e.target.checked)}/> Kunci kolom nama saat geser</label>
     </div>
     <div className="flex flex-col items-end gap-2 shrink-0">
@@ -1988,16 +2030,14 @@ const BKPick=()=><div className="flex-1 min-h-0 overflow-y-auto space-y-2.5 w-fu
     </div>
    </div></div>
    <KPViewer M={M} lock={kpl} ctl={kpCtl} onZoom={setKpz}/>
-   <div className="shrink-0 text-[13px] text-slate-600 px-1">Sumber dari BK tersimpan. Pasar/Sekolah/Kantor: plg / botol. Rumah: RK = dikunjungi, RA = ada orang, RB = beli. Cubit layar (atau Ctrl + scroll) / tombol − / + untuk zoom, ketuk 100% untuk ukuran normal, atau Pas untuk ringkas selebar layar.</div></>;
+   </>;
   return kpFull?<div className="fixed inset-0 z-[60] bg-slate-50 flex flex-col gap-2 p-2" style={{height:"100dvh"}}>{body}</div>:body};
 
  const Eval=()=>{const rows=evBuild(S,actYm,jossOn),Lr=rows[rows.length-1],sm=k=>rows.reduce((a,r)=>a+(r[k]||0),0),smv=p=>rows.reduce((a,r)=>a+r.v[p],0),
-   setE=(d,k,v)=>upd(n=>{n.ev=n.ev||{};n.ev[d]={...(n.ev[d]||{}),[k]:v}}),
    W=[36,46,60,52,52,52,52,58,64,48,48,48,48,58,58,62,58,58,58,64,64,64,54,54,60,56,56,56,56,56,56,56],tw=W.reduce((a,b)=>a+b,0),
    th="px-1 py-1.5 text-center font-bold border-b border-r border-slate-300 bg-slate-100 text-slate-800 text-[13px] leading-tight",
    td="px-1 py-1.5 text-center tabular-nums border-b border-r border-slate-200 text-[14px] text-slate-900",
    pc=x=>x==null?"–":Math.round(x)+"%",pt=x=>x==null?"–":Math.trunc(x)+"%",sg=x=>(x>0?"+":"")+fmt(x),vc=x=>x==null?"text-slate-500":x>=100?"text-emerald-700":"text-red-700",
-   In=(r,k,val)=>readOnly?<span>{((S.ev||{})[r.d]||{})[k]!==""&&((S.ev||{})[r.d]||{})[k]!=null?fmt(((S.ev||{})[r.d]||{})[k]):fmt(val)}</span>:<input type="number" inputMode="numeric" value={((S.ev||{})[r.d]||{})[k]??""} placeholder={String(val)} onFocus={e=>e.target.select()} onChange={e=>setE(r.d,k,e.target.value===""?"":Math.max(0,parseInt(e.target.value)||0))} className="w-full min-w-0 bg-amber-50/70 focus:bg-amber-100 text-center text-[14px] font-semibold text-slate-900 placeholder-slate-500 outline-none rounded px-0.5 py-0.5 border border-amber-200/80"/>,
    stk=(l,z)=>({position:"sticky",left:l,zIndex:z});
   return<div className={evf?"fixed inset-0 z-50 bg-[#F4F5F7] text-slate-900 p-2 flex flex-col gap-2":"flex-1 min-h-0 flex flex-col gap-2"}>
    <div className="shrink-0 flex flex-wrap items-center gap-2 rounded-xl bg-white border border-slate-200 text-slate-900 px-3 py-2">
@@ -2035,7 +2075,7 @@ const BKPick=()=><div className="flex-1 min-h-0 overflow-y-auto space-y-2.5 w-fu
      {rows.length>0&&<tfoot><tr className="font-bold">
       <td style={{...stk(0,20),bottom:0}} className={td+" text-left bg-slate-200 text-slate-900 border-t-2 border-slate-300"} colSpan="1">TOT</td><td style={{...stk(36,20),bottom:0}} className={td+" bg-slate-200 border-t-2 border-slate-300"}/>
       {[fmt(sm("ml")),...P.map(p=>fmt(smv(p))),fmt(sm("all")),fmt(Lr.ak),...P.map(p=>fmt(Lr.rt[p])),fmt(Lr.rta),fmt(sm("all")),pc(sm("ml")?sm("all")/sm("ml")*100:null),fmt(sm("rh")),fmt(Lr.ra),pt(Lr.rp),fmt(sm("plg")),fmt(sm("rb")),pt(sm("plg")?sm("rb")/sm("plg")*100:0),fmt(sm("pbp")),fmt(sm("pbs")),fmt(Lr.pa),fmt(sm("sb")),fmt(Lr.sa),sg(Lr.sv9),fmt(sm("bb")),pt((sm("all")+sm("bb"))?sm("bb")/(sm("all")+sm("bb"))*100:0),fmt(Lr.ba),pt(Lr.bap)].map((t,i)=><td key={i} style={{position:"sticky",bottom:0,zIndex:15}} className={td+" bg-slate-200 text-slate-900 border-t-2 border-slate-300"}>{t}</td>)}</tr></tfoot>}</table></div>
-   <div className="shrink-0 text-[13px] text-slate-600 px-1">Kolom Sampah Botol otomatis dari aplikasi Tukar Botol (tidak bisa diedit). Kolom Propaganda (PB) otomatis mengikuti BK tersimpan, dan kolom BB otomatis mengikuti BB di BD&amp;Real.</div></div>};
+   </div>};
 
 
  const Peta=()=>{const blk=petaBlk||slot,[bh,bs]=blk.split(" "),wdOk=d=>HARI[new Date(d+"T00:00:00").getDay()]===bh,inS=t=>isPagiAt(t)===(bs==="Pagi"),
@@ -2057,7 +2097,7 @@ const BKPick=()=><div className="flex-1 min-h-0 overflow-y-auto space-y-2.5 w-fu
   return<div className="space-y-3">
    {!embedMode&&<div className={cardCls+" space-y-2"}><div className="text-[15px] text-slate-800">GPS: <b className="text-slate-900">{gps.s}</b>{gps.acc!=null&&" · akurasi ±"+Math.round(gps.acc)+" m"}</div>
     <label className="text-[13px] font-medium text-slate-700 flex items-center gap-2">Radius deteksi (meter): <input type="number" min="1" value={S.radius} onChange={e=>upd(n=>{n.radius=Math.max(1,parseInt(e.target.value)||1);n.radV2=1})} className="w-20 border border-slate-300 rounded-lg px-2 py-1 text-[15px] font-semibold bg-white text-slate-900"/></label>
-    <div className="text-[13px] text-amber-800 bg-amber-50 border border-amber-200 rounded-lg p-2.5">Radius bawaan 15 m menyesuaikan akurasi GPS HP di lapangan. Sinyal meleset (&gt; {MAX_GPS_ACC} m) disaring otomatis. Pagi: s/d 14.30 · Sore: setelah 14.30.</div>
+    
     <button onClick={sim} className={btn+"bg-slate-100 hover:bg-slate-200 border border-slate-300 text-slate-900 w-full"}>Simulasi: pindah ke pelanggan berikutnya (demo)</button></div>}
    <div className={cardCls+" space-y-2.5"}>
     <div className="flex gap-2"><select value={blk} onChange={e=>setPetaBlk(e.target.value)} className="min-w-0 flex-1 h-9 border border-slate-300 rounded-lg px-2 text-[15px] font-semibold bg-white text-slate-900">{SLOTS.map(x=><option key={x}>{x}</option>)}</select>
@@ -2070,14 +2110,14 @@ const BKPick=()=><div className="flex-1 min-h-0 overflow-y-auto space-y-2.5 w-fu
      {mp.map(c=>{const i=vis.indexOf(c),f=i===0,l=i===vis.length-1&&vis.length>1;return<g key={c.id}><circle cx={X(c.lng)} cy={Y(c.lat)} r="8" fill={i<0?"#64748B":f?"#D97706":l?"#B91C1C":"#15803D"}><title>{c.name}</title></circle>
       <text x={X(c.lng)} y={Y(c.lat)+3} fontSize="9" fontWeight="700" textAnchor="middle" fill="#fff">{i<0?"•":i+1}</text></g>})}</svg>}/>
      :<div className="text-[15px] text-slate-600">Belum ada titik di blok {blk}. Simpan lokasi pelanggan di blok ini dan mulai kerja.</div>}
-    <div className="text-[13px] text-slate-600 mt-2">Angka = urutan kunjungan. Oranye = pertama, merah = terakhir, hijau = dikunjungi, abu = belum, garis biru = jejak. Peta jalan butuh internet; saat offline otomatis tampil peta skematis.</div></div>
+    </div>
    <div className={cardCls}><b className="text-[15px] text-slate-900">Riwayat {blk} ({BLN[+ym.slice(5)-1]})</b><div className="mt-1.5 space-y-1.5">{hist.length?hist.map(h=><button key={h.d} type="button" onClick={()=>setDate(h.d)} className={"w-full text-left rounded-lg border px-2.5 py-2 text-[13px] "+(h.d===date?"bg-red-50 border-red-300":"bg-white border-slate-200")}><b className="text-slate-900">{tgl(h.d)}</b><div className="text-slate-700 tabular-nums">{h.n} titik · {f1(h.km)} km · {h.f.name} → {h.l.name}</div></button>):<div className="text-[13px] text-slate-600">Belum ada riwayat kunjungan GPS untuk blok ini di bulan {BLN[+ym.slice(5)-1]}.</div>}</div></div></>}
    {petaTab==="analisa"&&<div className={cardCls+" space-y-2"}><b className="text-[15px] text-slate-900">Analisa {blk} · {tgl(date)}</b>
     {vis.length?<><div className="text-[13px] text-slate-800 leading-relaxed">Mulai dari <b>{vis[0].name}</b> ({jam(sdet(date,vis[0]).in)}), berakhir di <b>{vis[vis.length-1].name}</b> ({jam(sdet(date,vis[vis.length-1]).out||sdet(date,vis[vis.length-1]).in)}).</div>
      <div className="grid grid-cols-3 gap-2 text-center text-[13px]">{[["Terjual",botol+" btl"],["Rata2 / titik",f1(avgDur)+" mnt"],["Jarak",f1(km)+" km"]].map(([l,v])=><div key={l} className="rounded-lg bg-slate-50 border border-slate-200 py-1.5"><div className="text-slate-600">{l}</div><b className="text-slate-900 tabular-nums">{v}</b></div>)}</div>
      {vis.map((c,i)=>{const x=sdet(date,c),pv=i?sdet(date,vis[i-1]):null;return<div key={c.id} className="border-t border-slate-200 pt-2 text-[13px]"><div className="flex justify-between gap-2"><b className="text-slate-900">{i+1}. {c.name}</b><span className="font-semibold text-slate-900 whitespace-nowrap">{bk(c)}</span></div>
       <div className="text-slate-600 tabular-nums">masuk {jam(x.in)} · {x.out?"durasi "+mn(x.out-x.in)+" mnt":"belum keluar"}{pv&&pv.out?" · jeda "+mn(x.in-pv.out)+" mnt":""}</div></div>})}
-     <div className="text-[13px] text-slate-600">Data terjual diambil dari BK yang tersimpan, jadi ikut berubah saat BK diperbarui.</div></>
+     </>
     :<div className="text-[13px] text-slate-600">Belum ada kunjungan terdeteksi untuk blok dan tanggal ini.</div>}</div>}
    {petaTab==="belum"&&<div className={cardCls+" space-y-2"}><div className="flex items-center justify-between gap-2"><b className="text-[15px] text-slate-900">Belum dikunjungi</b>
      <div className="grid grid-cols-2 gap-1 bg-slate-100 p-0.5 rounded-lg">{[[false,"Tanggal ini"],[true,"Bulan ini"]].map(([k,l])=><button key={l} type="button" onClick={()=>setPetaBm(k)} className={"px-2.5 py-1 rounded-md text-[13px] font-semibold "+(petaBm===k?"bg-white text-red-700 shadow-sm":"text-slate-600")}>{l}</button>)}</div></div>
@@ -2112,71 +2152,11 @@ const BKPick=()=><div className="flex-1 min-h-0 overflow-y-auto space-y-2.5 w-fu
    ic="mt-1 w-full min-w-0 border border-slate-300 rounded-lg px-2.5 py-2 text-[15px] bg-white text-slate-900 focus:outline-none focus:border-red-600",
    F2=(l,k,ph,cn,ty)=><label key={k} className={"text-[13px] font-semibold text-slate-700 block "+(cn||"")}>{l}<input type={ty||"text"} inputMode={ty==="number"?"numeric":undefined} value={kc[k]??""} placeholder={ph} onChange={e=>pk(k,e.target.value)} className={ic}/></label>;
   return<div className="space-y-3">
-   <div className={cardCls+" space-y-3"}><div><h2 className="text-[15px] font-bold text-slate-900">Identitas Yakult Lady</h2><p className="text-[13px] text-slate-600 mt-0.5">Terisi otomatis saat upload BK (PDF/Excel) dan tetap bisa diisi atau diubah manual. Dipakai di header Report KP, Rekap, dan file Excel yang diunduh.</p></div>
+   <div className={cardCls+" space-y-3"}><div><h2 className="text-[15px] font-bold text-slate-900">Identitas Yakult Lady</h2></div>
     <div className="grid grid-cols-2 gap-2.5">{F2("Nama","nama","Nama lengkap","col-span-2")}{F2("Kode YL","kode","Y21000083")}{F2("Staff","staff","-")}{F2("Area","area","A0007417 - YL017107","col-span-2")}{F2("TKU","tku","YL0171 - DP JEMBER 1","col-span-2")}{F2("Cabang","cabang","YLB021 - YL BRANCH JEMBER","col-span-2")}{F2("No. HP","hp","08xxxxxxxxxx","col-span-2","tel")}</div></div>
-   <div className={cardCls+" space-y-3"}><div><h2 className="text-[15px] font-bold text-slate-900">Data untuk Rekap</h2><p className="text-[13px] text-slate-600 mt-0.5">Data ini tidak ada di catatan harian, jadi diisi manual.</p></div>
+   <div className={cardCls+" space-y-3"}><div><h2 className="text-[15px] font-bold text-slate-900">Data untuk Rekap</h2></div>
     <div className="grid grid-cols-2 gap-2.5">{F2("Tanggal Delivery","delivery","","col-span-2","date")}{F2("KK","kk","0",null,"number")}{F2("Estimasi Area","est","0",null,"number")}</div>
     <div className="rounded-lg bg-slate-50 border border-slate-200 px-3 py-2 text-[13px] text-slate-700">% Yakult vs Populasi: <b className="tabular-nums text-slate-900">{pop?new Intl.NumberFormat("id-ID",{maximumFractionDigits:2}).format(plg/pop*100)+"%":"–"}</b> <span className="text-slate-600">(PLG rumah {fmt(plg)} ÷ {+kc.est?"estimasi area":"KK"} {fmt(pop)}){!pop&&" · isi KK atau Estimasi Area"}</span></div></div>
-  </div>};
-
- const Plg=()=>{
-  const q0=plgQ.trim().toLowerCase(),
-   totAct=S.customers.filter(c=>isCustActiveOn(c,date)).length,
-   totOff=S.customers.length-totAct,
-   totNoGps=S.customers.filter(c=>isCustActiveOn(c,date)&&c.lat==null).length,
-   list=S.customers.filter(c=>{
-    const act=isCustActiveOn(c,date);
-    if(plgSt==="aktif"&&!act)return false;
-    if(plgSt==="nonaktif"&&act)return false;
-    if(plgBlk&&c.block!==plgBlk)return false;
-    if(plgCat&&!c.cats.includes(plgCat))return false;
-    if(plgGps==="yes"&&c.lat==null)return false;
-    if(plgGps==="no"&&c.lat!=null)return false;
-    if(q0&&!(c.name+" "+c.street+" "+(c.desa||"")+" "+(c.kecamatan||"")+" "+(c.kota||"")+" "+(c.grp||"")+" "+(c.jabatan||"")).toLowerCase().includes(q0))return false;
-    return true;
-   }).sort((a,b)=>SLOTS.indexOf(a.block)-SLOTS.indexOf(b.block)||custSort(a,b));
-  return<div className="space-y-3">
-   <div className={cardCls+" !p-3 space-y-2.5"}>
-    <div className="flex items-center justify-between gap-2">
-     <div className="min-w-0"><div className="text-[15px] font-bold text-slate-900">Daftar Pelanggan ({S.customers.length})</div><div className="text-[13px] text-slate-600">Aktif {totAct} · Nonaktif {totOff} · Belum GPS {totNoGps}</div></div>
-
-    </div>
-    {!readOnly&&<><div className="grid grid-cols-2 gap-2"><button type="button" onClick={()=>openForm({id:"c"+Date.now(),name:"",cats:["Rumah"],block:plgBlk||slot,street:"",desa:"",kecamatan:"",kota:"",rt:"",rw:"",no:"",lat:null,lng:null,active:true,isAwal:true,fromMenu:true})} className={btn+"w-full !py-2.5 !px-2 text-[13px] sm:text-[15px] bg-red-700 hover:bg-red-800 text-white flex items-center justify-center gap-1 whitespace-nowrap"}><Icon n="plus" s={14}/>Tambah Plg</button><button type="button" onClick={()=>setEpick({awal:true,q:"",blk:plgBlk||"",cat:"",klas:"",sel:null,preset:false})} className={btn+"w-full !py-2.5 !px-2 text-[13px] sm:text-[15px] bg-violet-700 hover:bg-violet-800 text-white flex items-center justify-center gap-1 whitespace-nowrap"}><Icon n="plus" s={14}/>Plg Endcustomer</button></div>
-    <button type="button" onClick={()=>setFoto({cat:"Rumah",blks:plgBlk?[plgBlk]:[],grp:"",newGrp:"",klas:"",text:"",rows:[],busy:"",err:""})} className={btn+"w-full !py-2.5 !px-3 bg-white border border-slate-300 text-slate-900 flex items-center justify-center gap-1.5"}><Icon n="plus" s={15}/>Tambah Plg dari Foto</button></>}
-    {(()=>{const pl=list.filter(c=>!c.inst),ak=pl.filter(c=>isCustActiveOn(c,date)).length,gs=new Set(list.filter(c=>GRPC[c.cats[0]]&&c.grp).map(c=>c.cats[0]+"|"+c.block+"|"+c.grp)).size,stL={aktif:"Aktif",semua:"Semua status",nonaktif:"Nonaktif"}[plgSt];
-     return<div className="rounded-lg bg-slate-50 border border-slate-200 px-3 py-2"><div className="text-[13px] font-semibold text-slate-600">{[plgBlk||"Semua hari",plgCat||"Semua potensi",stL].join(" · ")}</div><div className="text-[15px] font-extrabold text-slate-900 tabular-nums">{plgCat&&GRPC[plgCat]?gs+" "+GRPC[plgCat].n+" · ":""}{pl.length} plg{plgSt==="semua"&&<span className="text-[13px] font-semibold text-slate-600 ml-1.5">({ak} aktif · {pl.length-ak} nonaktif)</span>}</div></div>})()}
-    <input value={plgQ} onChange={e=>setPlgQ(e.target.value)} placeholder="Cari nama, jalan, desa, sekolah..." className="w-full border border-slate-300 rounded-lg px-2.5 py-2 text-[15px] bg-white text-slate-900 focus:outline-none focus:border-red-600"/>
-    <div className="grid grid-cols-2 sm:grid-cols-4 gap-1.5">
-     <select value={plgBlk} onChange={e=>setPlgBlk(e.target.value)} className="border border-slate-300 rounded-lg px-2 py-1.5 text-[13px] font-semibold bg-white text-slate-900"><option value="">Semua hari</option>{SLOTS.map(o=><option key={o}>{o}</option>)}</select>
-     <select value={plgCat} onChange={e=>setPlgCat(e.target.value)} className="border border-slate-300 rounded-lg px-2 py-1.5 text-[13px] font-semibold bg-white text-slate-900"><option value="">Semua potensi</option>{CATS.map(o=><option key={o}>{o}</option>)}</select>
-     <select value={plgSt} onChange={e=>setPlgSt(e.target.value)} className="border border-slate-300 rounded-lg px-2 py-1.5 text-[13px] font-semibold bg-white text-slate-900"><option value="aktif">Aktif</option><option value="semua">Semua status</option><option value="nonaktif">Nonaktif</option></select>
-     <select value={plgGps} onChange={e=>setPlgGps(e.target.value)} className="border border-slate-300 rounded-lg px-2 py-1.5 text-[13px] font-semibold bg-white text-slate-900"><option value="">Semua GPS</option><option value="yes">Sudah GPS</option><option value="no">Belum GPS</option></select>
-    </div>
-   </div>
-   <div className="space-y-1.5">
-    {list.length===0?<div className={cardCls+" text-[13px] text-slate-600"}>Tidak ada pelanggan yang cocok dengan filter ini.</div>:
-     (()=>{const gk=x=>x.cats[0]+"|"+x.block+"|"+x.grp,groups=new Map(),items=[];
-      list.forEach(x=>{if(GRPC[x.cats[0]]&&x.grp){const k=gk(x);if(!groups.has(k)){const g={k,inst:null,kids:[],rep:x};groups.set(k,g);items.push({g})}const g=groups.get(k);if(x.inst)g.inst=x;else g.kids.push(x)}else items.push({c:x})});
-      return items.slice(0,250).map(it=>{
-       if(it.g){const g=it.g,ir=g.inst||S.customers.find(z=>z.inst&&gk(z)===g.k)||null,rep=ir||g.rep,all=S.customers.filter(z=>!z.inst&&gk(z)===g.k),gAct=S.customers.some(z=>gk(z)===g.k&&isCustActiveOn(z,date)),klas=(ir&&ir.klas)||rep.klas||"";
-        return<div key={g.k} className="space-y-1.5"><div className="rounded-xl border border-violet-200 bg-violet-50/70 px-3 py-2.5 flex items-center justify-between gap-2"><div className="min-w-0 flex-1"><div className="flex items-center gap-1.5 flex-wrap"><b className="text-[15px] text-violet-950">{rep.grp}</b><span className="text-[13px] font-bold px-1.5 py-0.5 rounded bg-slate-100 text-slate-700">{rep.block}</span><span className="text-[13px] font-semibold px-1.5 py-0.5 rounded bg-sky-50 text-sky-800">{rep.cats[0]}{klas?" · "+klas:""}</span><span className="text-[13px] font-bold px-1.5 py-0.5 rounded bg-violet-100 text-violet-800">{all.filter(z=>isCustActiveOn(z,date)).length} plg</span>{!gAct&&<span className="text-[13px] font-bold px-1.5 py-0.5 rounded bg-rose-100 text-rose-800">Nonaktif</span>}</div>{ir&&<div className="text-[13px] text-slate-600 truncate mt-0.5">{ir.street} {ir.rt}/{ir.rw}{ir.no?" No."+ir.no:""}{ir.desa?" · "+ir.desa:""}</div>}</div>{!readOnly&&<span className="flex gap-1.5 shrink-0">{ir&&<button type="button" onClick={()=>openForm({...ir,fromMenu:true})} title="Edit instansi" className="rounded-md bg-white border border-violet-300 text-violet-800 px-1.5 py-1 flex items-center active:scale-95"><Icon n="edit" s={14}/></button>}{gAct&&<button type="button" onClick={()=>plgIn(rep,true)} className="rounded-md bg-violet-700 text-white text-[13px] font-bold px-2 py-1 active:scale-95">+ Plg</button>}</span>}</div>
-         {g.kids.length>0&&<div className="ml-3 pl-2 border-l-2 border-violet-200 space-y-1.5">{g.kids.map(m=>{const ma=isCustActiveOn(m,date);return<button key={m.id} type="button" onClick={readOnly?undefined:()=>openForm({...m,fromMenu:true})} className={cardCls+" !p-2.5 w-full text-left flex items-center justify-between gap-2 active:scale-[0.99] "+(ma?"":"opacity-70")}><div className="min-w-0 flex-1"><b className="text-[15px] text-slate-900 truncate block">{m.name}</b><div className="text-[13px] text-slate-600 truncate">{m.jabatan?m.jabatan+" · ":""}{m.street} {m.rt}/{m.rw}{ma?"":" · Nonaktif"}</div></div><span className={"shrink-0 text-[13px] font-bold px-2 py-1 rounded-lg border "+(m.lat!=null?"bg-emerald-50 border-emerald-200 text-emerald-700":"bg-slate-50 border-slate-200 text-slate-600")}>{m.lat!=null?"GPS ✓":"Belum GPS"}</span></button>})}</div>}</div>}
-       const c=it.c,act=isCustActiveOn(c,date),pend=!c.active&&act;
-       return<div key={c.id} className="space-y-1.5"><button type="button" onClick={readOnly?undefined:()=>openForm({...c,fromMenu:true})} className={cardCls+" !p-3 w-full text-left flex items-center justify-between gap-2.5 active:scale-[0.99] "+(act?"":"opacity-70")}>
-       <div className="min-w-0 flex-1">
-        <div className="flex items-center gap-1.5 flex-wrap">
-         <b className="text-[15px] text-slate-900 truncate">{c.name}</b>
-         <span className="text-[13px] font-bold px-1.5 py-0.5 rounded bg-slate-100 text-slate-700">{c.block}</span>
-         <span className="text-[13px] font-semibold px-1.5 py-0.5 rounded bg-sky-50 text-sky-800">{c.cats.join(", ")}</span>
-         {!act&&<span className="text-[13px] font-bold px-1.5 py-0.5 rounded bg-rose-100 text-rose-800">Nonaktif</span>}
-         {pend&&<span className="text-[13px] font-bold px-1.5 py-0.5 rounded bg-amber-100 text-amber-800">Off {ds(addDays(c.offDate,7))}</span>}
-        </div>
-        <div className="text-[13px] text-slate-600 truncate mt-0.5">{c.jabatan?c.jabatan+" · ":""}{c.street} {c.rt}/{c.rw} No.{c.no}{c.desa?" · "+c.desa:""}{c.kecamatan?" · Kec. "+c.kecamatan:""}</div>{c.ord&&P.some(p=>c.ord[p]>0)&&<div className="text-[13px] font-semibold text-amber-800 mt-0.5">Pesanan awal: {P.filter(p=>c.ord[p]>0).map(p=>p+" "+c.ord[p]).join(" · ")}</div>}
-       </div>
-       <span className={"shrink-0 text-[13px] font-bold px-2 py-1 rounded-lg border "+(c.lat!=null?"bg-emerald-50 border-emerald-200 text-emerald-700":"bg-slate-50 border-slate-200 text-slate-600")}>{c.lat!=null?"GPS ✓":"Belum GPS"}</span>
-      </button></div>})})()}
-    {list.length>250&&<div className="text-center text-[13px] text-slate-500 py-1">Menampilkan sebagian dari {list.length} pelanggan. Gunakan pencarian untuk menyaring lebih spesifik.</div>}
-   </div>
   </div>};
 
  const RR=()=>{const kc={...KPDEF,...(S.kp||{})},[yy,mm0]=actYm.split("-").map(Number),nDay=new Date(yy,mm0,0).getDate(),isCur=actYm===today().slice(0,7),pEnd=isCur?today():actYm+"-"+String(nDay).padStart(2,"0"),
@@ -2187,7 +2167,7 @@ const BKPick=()=><div className="flex-1 min-h-0 overflow-y-auto space-y-2.5 w-fu
    <div className={cardCls+" !p-3 space-y-2.5"}>
     <div className="flex items-center gap-2"><div className="h-9 min-w-0 flex-1 border border-red-200 rounded-lg px-2.5 text-[15px] font-bold bg-red-50 text-red-700 flex items-center">{BLN[mm0-1]} {yy}</div>
      <button type="button" onClick={dlRr} className={btn+"flex items-center gap-1.5 bg-emerald-700 hover:bg-emerald-800 text-white whitespace-nowrap !py-2"}><Icon n="download" s={16}/>Unduh .xlsx</button></div>
-    <div className="text-[13px] text-slate-600 leading-snug">Realisasi sinkron langsung dengan Input BK. Jam kunjungan diambil dari isian Jam per potensi di Input BK. Semua minggu bulan ini tampil bertumpuk ke bawah. File Excel memuat semua minggu sampai {dmy(pEnd)}.</div></div>
+    </div>
    <div className={cardCls+" !p-2"}><SheetView M={M} cw={96}/></div></div>};
 
  const buildAll=()=>{const ym=actYm,[y,m]=ym.split("-").map(Number),nD=new Date(y,m,0).getDate(),pEnd=ym+"-"+String(nD).padStart(2,"0"),
@@ -2208,22 +2188,9 @@ const BKPick=()=><div className="flex-1 min-h-0 overflow-y-auto space-y-2.5 w-fu
   if(n.bdset)delete n.bdset[ym];
   if(n.pdms)Object.entries(n.pdms).forEach(([k,r])=>{const owner=((r&&r.toDate)||(r&&r.fromDate)||k).slice(0,7);if(owner===ym)delete n.pdms[k]});
  };
- const switchMonth=targetYm=>{
-  if(!targetYm||targetYm===actYm)return;
-  const[y,m]=actYm.split("-").map(Number),[ny,nm]=targetYm.split("-").map(Number);
-  setAsk({t:`Pastikan data bulan ${BLN[m-1]} ${y} sudah di-export sebelum pindah ke ${BLN[nm-1]} ${ny}.`,okLabel:"Pindah Bulan",ok:()=>{
-   upd(n=>{n.activeYm=targetYm});
-   const d=TD.slice(0,7)===targetYm?TD:targetYm+"-"+String(new Date(ny,nm,0).getDate()).padStart(2,"0");
-   setDate(d);say(`Bulan aktif pindah ke ${BLN[nm-1]} ${ny}`);
-  }});
- };
- const Eks=()=>{const ym=actYm,[y,m]=ym.split("-").map(Number),nextYm=iso(new Date(y,m,1)).slice(0,7),[ny,nm]=nextYm.split("-").map(Number),kb=Math.round(JSON.stringify(S).length/1024),custEmpty=S.customers.length===0;
+ const Eks=()=>{const ym=actYm,[y,m]=ym.split("-").map(Number);
   const manList=manualPdmList(S).filter(c=>((c.toDate||c.fromDate||c.key)+"").slice(0,7)===ym),manCnt=manList.length;
   const resetAuto=()=>setAsk({t:`Hapus ${manCnt} periode manual lama di bulan ${BLN[m-1]} ${y}? Setelah itu BD&Real mengikuti jadwal kunjungan dari Joss. Data penjualan (BK) tidak hilang. Isian BB yang diketik di periode manual ikut hilang.`,okLabel:"Ya, ikuti jadwal",ok:()=>{upd(n=>{if(n.pdms)Object.entries(n.pdms).forEach(([k,r])=>{if(((r&&r.toDate)||(r&&r.fromDate)||k).slice(0,7)===ym)delete n.pdms[k]})});say("BD&Real sekarang mengikuti jadwal")}});
-  const savedSet=new Set();
-  [S.days,S.bd,S.ev,S.lhpd].forEach(obj=>Object.keys(obj||{}).forEach(d=>{if(/^\d{4}-\d{2}/.test(d))savedSet.add(d.slice(0,7))}));
-  Object.entries(S.pdms||{}).forEach(([k,r])=>{const oy=((r&&r.toDate)||(r&&r.fromDate)||k).slice(0,7);if(/^\d{4}-\d{2}$/.test(oy))savedSet.add(oy)});
-  const savedMonths=[...savedSet].sort().reverse();
   return<div className="space-y-3">
    {embedMode&&manCnt>0&&<div className={cardCls+" space-y-1.5"}><div className="text-[15px] font-bold text-slate-900">Periode Manual Lama</div><div className="rounded-lg bg-amber-50 border border-amber-300 px-2.5 py-2 space-y-1.5"><div className="text-[13px] text-amber-950 leading-relaxed">Bulan ini ada <b>{manCnt}</b> periode manual lama (dari ikon pensil sebelumnya). Periode ini <b>tidak ikut berubah</b> kalau jadwal di Joss diganti.</div><button type="button" onClick={resetAuto} className={btn+"w-full bg-amber-600 hover:bg-amber-700 text-white !py-2"}>Pakai Jadwal Otomatis Lagi</button></div></div>}
    <div className={cardCls+" space-y-1.5"}>
@@ -2294,7 +2261,7 @@ const BKPick=()=><div className="flex-1 min-h-0 overflow-y-auto space-y-2.5 w-fu
       <div className="rounded-xl bg-white border border-slate-200 p-2.5 space-y-2">
        <div className="flex items-center justify-between gap-2"><div className="min-w-0">
         <div className="text-[13px] font-bold text-slate-800 flex items-center gap-1.5"><Icon n="pin" s={14}/>Titik GPS &amp; Jalan Otomatis</div>
-        {foto.lat!=null?<div className="text-[13px] text-emerald-700 font-medium mt-0.5 tabular-nums">Titik tersimpan: {foto.lat.toFixed(5)}, {foto.lng.toFixed(5)}{foto.gpsAcc!=null?` (±${foto.gpsAcc} m)`:""}</div>:<div className="text-[13px] text-slate-600 mt-0.5">Klik GPS di lokasi {g.n} agar titik presisi &amp; jalan terisi otomatis, atau isi manual.</div>}
+        {foto.lat!=null?<div className="text-[13px] text-emerald-700 font-medium mt-0.5 tabular-nums">Titik tersimpan: {foto.lat.toFixed(5)}, {foto.lng.toFixed(5)}{foto.gpsAcc!=null?` (±${foto.gpsAcc} m)`:""}</div>:null}
         {foto.lat!=null&&foto.gpsAcc!=null&&foto.gpsAcc>20&&!geoBusy&&<div className="text-[13px] text-amber-800 mt-0.5">Akurasi masih ±{foto.gpsAcc} m. Coba ke area terbuka lalu klik Perbarui Titik GPS.</div>}
        </div>
        {foto.lat!=null&&!geoBusy&&<button type="button" onClick={()=>setFoto(p=>({...p,lat:null,lng:null,gpsAcc:null}))} className="shrink-0 text-[13px] font-semibold text-rose-700 bg-rose-50 border border-rose-200 rounded-lg px-2 py-1">Hapus titik</button>}</div>
@@ -2426,10 +2393,12 @@ const BKPick=()=><div className="flex-1 min-h-0 overflow-y-auto space-y-2.5 w-fu
    }
    pruneRetention(n,nowYm,purgeYm);
   });
-  if(embedMode&&onSaveCloud)setAutoSaveTick(t=>t+1);
+  pushAfterSave();
   const firstSess=touched[0];
   let impNote="";
   if(firstSess){
+   setDate(firstSess.d);
+   setSlot(firstSess.b);
    setRbh(firstSess.b);
    const impYm=firstSess.d.slice(0,7);
    if(impYm!==actYm){const[iy,im]=impYm.split("-").map(Number);setRbYm(impYm);impNote=` (data ${BLS[im-1]} ${iy} tersimpan di bulannya, lihat di menu BK)`}
@@ -2470,7 +2439,7 @@ const BKPick=()=><div className="flex-1 min-h-0 overflow-y-auto space-y-2.5 w-fu
    <div className="flex items-center justify-between border-b border-slate-200 pb-2.5"><b className="text-base text-slate-900">Upload PDF / Excel Realisasi BK</b><button type="button" onClick={()=>setRealImp(null)} className="text-[13px] font-semibold text-slate-700 bg-slate-100 hover:bg-slate-200 px-2.5 py-1 rounded-lg">Batal</button></div>
    <label className="block rounded-xl border-2 border-dashed border-red-300 bg-red-50/50 hover:bg-red-50 px-3.5 py-4 text-center cursor-pointer active:scale-[0.99] transition-transform">
     <div className="flex items-center justify-center gap-2 text-[15px] font-bold text-red-800"><Icon n="upload" s={18}/>{fileName?fileName:"Pilih File PDF / Excel (.pdf, .xlsx, .xls, .csv)"}</div>
-    <div className="text-[13px] text-slate-600 mt-1">Mendukung Report Daftar Kunjungan Yakult (PDF/Excel), Excel Real BK aplikasi, atau tabel Excel/CSV</div>
+    
     <input type="file" accept=".pdf,.xlsx,.xls,.csv,application/pdf,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet,application/vnd.ms-excel,text/csv" className="hidden" onChange={e=>{const f=e.target.files&&e.target.files[0];e.target.value="";handleRealFile(f)}}/>
    </label>
    {busy&&<div className="rounded-lg bg-sky-50 border border-sky-200 px-3 py-2 text-[13px] font-semibold text-sky-900">{busy}</div>}
@@ -2618,7 +2587,7 @@ const BKPick=()=><div className="flex-1 min-h-0 overflow-y-auto space-y-2.5 w-fu
     <div className="flex items-center justify-between gap-2">
      <div className="min-w-0">
       <div className="text-[13px] font-bold text-slate-800 flex items-center gap-1.5"><Icon n="pin" s={14}/>Titik GPS &amp; Jalan Otomatis</div>
-      {form.lat!=null?<div className="text-[13px] text-emerald-700 font-medium mt-0.5 tabular-nums">Titik tersimpan: {form.lat.toFixed(5)}, {form.lng.toFixed(5)}{form.gpsAcc!=null?` (±${form.gpsAcc} m)`:""}</div>:<div className="text-[13px] text-slate-600 mt-0.5">Klik GPS di lokasi agar titik presisi &amp; jalan terisi otomatis, atau isi manual.</div>}
+      {form.lat!=null?<div className="text-[13px] text-emerald-700 font-medium mt-0.5 tabular-nums">Titik tersimpan: {form.lat.toFixed(5)}, {form.lng.toFixed(5)}{form.gpsAcc!=null?` (±${form.gpsAcc} m)`:""}</div>:null}
       {form.lat!=null&&form.gpsAcc!=null&&form.gpsAcc>20&&!geoBusy&&<div className="text-[13px] text-amber-800 mt-0.5">Akurasi masih ±{form.gpsAcc} m. Jika di dalam rumah, coba ke depan teras lalu klik Perbarui Titik GPS.</div>}
      </div>
      {form.lat!=null&&!geoBusy&&<button type="button" onClick={()=>setForm(f=>({...f,lat:null,lng:null,gpsAcc:null}))} className="shrink-0 text-[13px] font-semibold text-rose-700 bg-rose-50 border border-rose-200 rounded-lg px-2 py-1">Hapus titik</button>}
@@ -2685,7 +2654,7 @@ const BKPick=()=><div className="flex-1 min-h-0 overflow-y-auto space-y-2.5 w-fu
 
    {isEdit?<Sel l="Hari & sesi (satu pelanggan hanya satu blok)" v={form.block} on={v=>F("block",v)} opts={SLOTS}/>:<div className="space-y-1"><div className="flex items-center justify-between"><span className="text-[13px] font-semibold text-slate-700">Hari & sesi (centang boleh lebih dari satu)</span><span className="flex gap-2 text-[13px] font-bold text-violet-800"><button type="button" onClick={()=>setForm({...form,extra:SLOTS.filter(x=>x!==form.block)})}>Semua</button><button type="button" onClick={()=>setForm({...form,extra:[]})}>Hanya satu</button></span></div>
     <div className="grid grid-cols-2 gap-1.5">{SLOTS.map(h=>{const cur=[form.block,...(form.extra||[])],on=cur.includes(h);return<label key={h} className={"flex items-center gap-2 rounded-lg border px-2.5 py-1.5 text-[13px] font-semibold cursor-pointer "+(on?"bg-violet-50 border-violet-400 text-violet-900":"bg-white border-slate-300 text-slate-800")}><input type="checkbox" checked={on} onChange={()=>{const nx=on?cur.filter(x=>x!==h):[...cur,h];if(!nx.length)return;const m=nx.includes(form.block)?form.block:nx[0];setForm({...form,block:m,extra:nx.filter(x=>x!==m)})}} className="accent-violet-700"/>{h}</label>})}</div>
-    {(form.extra||[]).length>0&&<div className="text-[13px] text-slate-600">Transaksi awal (kalau diisi) masuk ke {form.block}. Hari lain dibuat tanpa transaksi.</div>}</div>}
+    </div>}
    </>:<div className="rounded-xl bg-violet-50 border border-violet-200 px-3 py-2 text-[13px] text-violet-950 leading-relaxed"><div>Masuk ke {gc?gc.n:"instansi"}: <b className="text-[15px]">{form.grp}</b></div><div className="text-slate-700 mt-0.5">{[form.street,(form.rt||form.rw)?form.rt+"/"+form.rw:"",form.no?"No."+form.no:"",form.desa,form.kecamatan].filter(Boolean).join(" · ")||"Alamat belum diisi di instansi"}</div><div className="text-slate-700">{form.block} · alamat &amp; GPS ikut {gc?gc.n:"instansi"}</div>{!isEdit&&form.isAwal&&<button type="button" onClick={()=>setForm({...form,member:false,pickInst:true,grp:"",klas:"",street:"",desa:"",kecamatan:"",kota:"",rt:"",rw:"",no:"",lat:null,lng:null})} className="mt-1.5 text-[13px] font-bold text-violet-800 underline">Ganti instansi</button>}</div>}
 
    {gc&&!instMode&&(()=>{const gq=(form.grp||"").trim().toLowerCase(),gl=[...new Set(S.customers.filter(c=>c.cats[0]===form.cats[0]&&c.grp).map(c=>c.grp))].filter(g=>g.toLowerCase()!==gq&&(!gq||g.toLowerCase().includes(gq))).sort().slice(0,8);return<div className="rounded-xl bg-violet-50 border border-violet-200 p-3 space-y-2.5">{!form.member&&<><label className="text-[13px] font-medium text-violet-950 block">Masuk ke {gc.n} (nama {gc.n})<input value={form.grp||""} onChange={e=>F("grp",e.target.value)} placeholder={"Ketik / pilih nama "+gc.n} className="mt-1 w-full border border-violet-300 rounded-lg px-2.5 py-2 text-[15px] bg-white text-slate-900"/></label>{gl.length>0&&<div className="flex gap-1.5 flex-wrap">{gl.map(g=><button key={g} type="button" onClick={()=>F("grp",g)} className="rounded-lg px-2.5 py-1 text-[13px] font-semibold border border-violet-300 bg-white text-violet-900">{g}</button>)}</div>}</>}<label className="text-[13px] font-medium text-violet-950 block">Jabatan plg<input value={form.jabatan||""} onChange={e=>F("jabatan",e.target.value)} placeholder={gc.j} className="mt-1 w-full border border-violet-300 rounded-lg px-2.5 py-2 text-[15px] bg-white text-slate-900"/></label></div>})()}
@@ -2700,7 +2669,7 @@ const BKPick=()=><div className="flex-1 min-h-0 overflow-y-auto space-y-2.5 w-fu
 
    <label className="text-[15px] font-medium text-slate-800 flex items-center gap-2"><input type="checkbox" checked={form.active} onChange={e=>F("active",e.target.checked)}/> Pelanggan aktif</label>
    {!form.active&&(isEdit&&form.wasActive?<div className="text-[13px] text-amber-800 bg-amber-50 border border-amber-200 rounded-lg px-2.5 py-1.5">Masih tampil &amp; terhitung sebagai pelanggan hari ini ({ds(date)}). Minggu depan di hari yang sama ({ds(addDays(date,7))}) otomatis hilang dari Input BK &amp; pindah ke Nonaktif.</div>:form.offDate&&date<addDays(form.offDate,7)?<div className="text-[13px] text-amber-800 bg-amber-50 border border-amber-200 rounded-lg px-2.5 py-1.5">Dinonaktifkan {ds(form.offDate)}. Akan hilang dari Input BK &amp; pindah ke Nonaktif mulai {ds(addDays(form.offDate,7))}.</div>:null)}
-   {isEdit&&<button type="button" onClick={()=>setAsk({t:"Hapus pelanggan "+form.name+"?",ok:()=>{upd(n=>{n.customers=n.customers.filter(x=>x.id!==form.id)});stopGeo();setForm(null);say("Pelanggan dihapus")}})} className={btn+"w-full bg-red-50 hover:bg-red-100 border border-red-200 text-red-800"}>Hapus pelanggan</button>}
+   {isEdit&&<button type="button" onClick={()=>setAsk({t:"Hapus pelanggan "+form.name+"?",ok:()=>{upd(n=>{n.customers=n.customers.filter(x=>x.id!==form.id)});pushAfterSave();stopGeo();setForm(null);say("Pelanggan dihapus")}})} className={btn+"w-full bg-red-50 hover:bg-red-100 border border-red-200 text-red-800"}>Hapus pelanggan</button>}
    <div className="grid grid-cols-2 gap-2.5 pt-1"><button type="button" onClick={()=>{stopGeo();setForm(null)}} className={btn+"bg-slate-100 hover:bg-slate-200 border border-slate-300 text-slate-800"}>Batal</button><button type="button" onClick={saveForm} className={btn+"bg-red-700 hover:bg-red-800 text-white"}>Simpan</button></div></div></div>};
  const renderPbModal=()=>{if(!pbModal)return null;
   const offAll=S.customers.filter(c=>!c.inst&&!isCustActiveOn(c,date)),
@@ -2723,6 +2692,7 @@ const BKPick=()=><div className="flex-1 min-h-0 overflow-y-auto space-y-2.5 w-fu
      if(cu){cu.active=true;cu.offDate=null;cu.block=targetBlk;cu.pbDate=txDt;cu.pbType="refresh"}
      const t=dayOf(n,txDt).tx,k=txSe+"|"+selCust.id;
      t[k]={YO:+pbModal.tx.YO||0,OM:+pbModal.tx.OM||0,OS:+pbModal.tx.OS||0,YT:+pbModal.tx.YT||0,st:"",m:pbModal.tx.m||"",pb:true,pbType:"refresh"}});
+    pushAfterSave();
     setPbModal(null);say(`PB Refresh disimpan · ${selCust.name} aktif di ${targetBlk}`)};
   return<div className="fixed inset-0 z-40 bg-black/50 flex items-end sm:items-center justify-center"><div className="bg-white text-slate-900 rounded-t-2xl sm:rounded-2xl px-3.5 pt-3 pb-3 w-full max-w-md sm:max-w-lg max-h-[94dvh] overflow-y-auto flex flex-col gap-2">
    {pbModal.tab==="menu"?<>
@@ -2795,7 +2765,7 @@ const BKPick=()=><div className="flex-1 min-h-0 overflow-y-auto space-y-2.5 w-fu
     </div>
    </>}
   </div></div>};
- const handleEmbedSave=async(silent=false)=>{if(!onSaveCloud||cloudSaving)return null;try{const res=await onSaveCloud(S,bkRekapRows(S));if(res&&res.ok){setSavedSnap(JSON.stringify(S));if(res.rev!=null)setCloudRev(res.rev);setWait(false);/* Keterangan sukses cukup sekali: tampil saat simpan manual, atau sekali setelah gagal/pertama kali; autosave berikutnya diam */if(!silent||!window.__bkCloudOkShown){say("Perubahan BK tersimpan ke Cloud");window.__bkCloudOkShown=true}return true}window.__bkCloudOkShown=false;if(!silent)say((res&&res.error)||"Gagal menyimpan ke Cloud",false);return false}catch(e){window.__bkCloudOkShown=false;if(!silent)say((e&&e.message)||"Gagal menyimpan ke Cloud",false);return false}};
+ const handleEmbedSave=async(silent=false)=>{if(!onSaveCloud||cloudSaving)return null;const snapObj=sRef.current||S,snapStr=JSON.stringify(snapObj);try{const res=await onSaveCloud(snapObj,bkRekapRows(snapObj));if(res&&res.ok){setSavedSnap(snapStr);const same=JSON.stringify(sRef.current||S)===snapStr;setCloudDirty(!same);if(dirtyRef)dirtyRef.current=!same;if(res.rev!=null)setCloudRev(res.rev);setWait(false);/* Keterangan sukses cukup sekali: tampil saat simpan manual, atau sekali setelah gagal/pertama kali; autosave berikutnya diam */if(!silent||!window.__bkCloudOkShown){say("Perubahan BK tersimpan ke Cloud");window.__bkCloudOkShown=true}return true}window.__bkCloudOkShown=false;if(!silent)say((res&&res.error)||"Gagal menyimpan ke Cloud",false);return false}catch(e){window.__bkCloudOkShown=false;if(!silent)say((e&&e.message)||"Gagal menyimpan ke Cloud",false);return false}};
  /* Dipanggil setelah impor/paste & oleh pencoba ulang. silent=true: tanpa toast galat berulang. */
  const syncOrQueue=async(silent=false)=>{
   if(!embedMode||!onSaveCloud)return;
@@ -2826,18 +2796,17 @@ const BKPick=()=><div className="flex-1 min-h-0 overflow-y-auto space-y-2.5 w-fu
    </div>
   </header>
   {!readOnly&&!embedMode&&<MotivasiBar mot={S.mot}/>}
-  {!online&&<div className="shrink-0 bg-amber-500 text-white text-[13px] font-semibold px-3 py-1 text-center">Mode Offline (Tanpa Sinyal) — BK, Realisasi, Laporan, Pengaturan &amp; GPS satelit tetap berjalan normal</div>}
+  {!online&&<div className="shrink-0 bg-amber-500 text-white text-[13px] font-semibold px-3 py-1 text-center">Mode Offline</div>}
 
-  {!readOnly&&!embedMode&&!noLocal&&ylId&&<div className={"shrink-0 border-b text-[12px] font-semibold px-3 py-1 flex items-center justify-between gap-2 "+(jc.lastErr?"bg-red-50 border-red-200 text-red-800":jc.lastSync?"bg-slate-50 border-slate-200 text-slate-600":"bg-amber-50 border-amber-200 text-amber-900")}><span className="leading-snug min-w-0">{!jc.on?"Cloud: belum aktif":jc.lastErr?"Cloud GAGAL: "+jc.lastErr:jc.lastSync?"Cloud OK · "+new Date(jc.lastSync).toLocaleTimeString("id-ID",{hour:"2-digit",minute:"2-digit"})+" · rev HP "+(jc.rev||0)+" / server "+(jc.srvRev||0):"Cloud: menunggu sinkron pertama…"}</span><button type="button" onClick={()=>jossSync(true)} className="shrink-0 h-6 px-2 rounded-md bg-slate-700 text-white text-[12px] font-bold active:scale-95">Sinkron</button></div>}
-  {!readOnly&&!embedMode&&!noLocal&&jc.on&&(jDirty&&(!online||jc.lastErr)?<div className="shrink-0 bg-amber-100 border-b border-amber-300 text-amber-900 text-[13px] font-semibold px-3 py-1.5 flex items-center justify-between gap-2"><span className="leading-snug">⚠ Data belum masuk Cloud — {!online?"internet mati. Akan terkirim otomatis saat internet hidup.":jc.lastErr+". Mencoba lagi otomatis."}</span>{online&&<button type="button" onClick={()=>jossSync(true)} className="shrink-0 h-7 px-2.5 rounded-lg bg-amber-700 text-white text-[13px] font-bold active:scale-95">Kirim sekarang</button>}</div>:jOk&&<div className="shrink-0 bg-emerald-600 text-white text-[13px] font-semibold px-3 py-1 text-center">✓ Data sudah masuk Cloud</div>)}
+  {!readOnly&&!embedMode&&!noLocal&&jc.on&&(jDirty&&(!online||jc.lastErr)?<div className="shrink-0 bg-amber-100 border-b border-amber-300 text-amber-900 text-[13px] font-semibold px-3 py-1.5 flex items-center justify-between gap-2"><span className="leading-snug">⚠ Data belum masuk Cloud — {!online?"internet mati. Akan terkirim otomatis saat internet hidup.":jc.lastErr+". Mencoba lagi otomatis."}</span>{online&&<button type="button" onClick={()=>jossSync(true)} className="shrink-0 h-7 px-2.5 rounded-lg bg-amber-700 text-white text-[13px] font-bold active:scale-95">Kirim sekarang</button>}</div>:null)}
   {pg==="BK"&&!bkSel&&BKTop()}{pg==="RB"&&RBTop()}
   <main className={(pg==="BK"||pg==="RB"||(pg==="Lapor"&&lapTab==="KP")||pg==="Eval"||pg==="Real")?"flex-1 min-h-0 p-2 sm:p-3 lg:p-4 flex flex-col gap-2":pg==="Beranda"?"flex-1 min-h-0 overflow-y-auto p-2.5 sm:p-4 lg:p-6 [&>*]:mx-auto [&>*]:w-full [&>*]:max-w-[1440px]":"flex-1 min-h-0 overflow-y-auto p-2.5 sm:p-4 lg:p-6 [&>*]:mx-auto [&>*]:w-full [&>*]:max-w-5xl"}>{pg==="Beranda"&&Beranda()}{pg==="BK"&&(bkSel?BKPick():BK())}{pg==="BK"&&!bkSel&&SaveBar()}{pg==="PDM"&&Pdm()}{pg==="Real"&&BD()}{pg==="RB"&&RB()}{pg==="Lapor"&&Lapor()}{pg==="Eval"&&Eval()}{pg==="Peta"&&(embedMode||readOnly)&&Peta()}{!readOnly&&pg==="Eks"&&Eks()}{pg==="PK"&&PKView()}{pg==="TB"&&TBView()}{pg==="Kontes"&&<KontesBk S={S} embedArea={embedMode?ylArea:""}/>}{pg==="Konvensi"&&<React.Suspense fallback={<div className="bg-white rounded-xl border border-slate-200 p-4 text-[15px] text-slate-700">Memuat konvensi...</div>}><KonvensiBk S={S} embedArea={embedMode?ylArea:""}/></React.Suspense>}</main>
   </div>
-  {(()=>{const MORE=["Lapor","Eks","Kontes","Konvensi","Peta","TB"],bot=NAV.filter(x=>!HID.includes(x[0])&&!MORE.includes(x[0])),more=NAV.filter(x=>!HID.includes(x[0])&&MORE.includes(x[0])),moreAct=more.some(x=>x[0]===pg),cls=on=>"relative h-14 flex-1 basis-0 min-w-0 px-0.5 flex flex-col items-center justify-center gap-1 text-[12px] sm:text-[13px] leading-tight cursor-pointer "+(on?"bg-red-50 text-red-700 font-bold":"text-slate-600 font-medium active:bg-slate-50"),bar=on=>on&&<span className="absolute inset-x-0 top-0 h-0.5 bg-red-700"/>;
+  {(()=>{const MORE=["Lapor","Eks","Kontes","Konvensi","Peta","TB"],bot=NAV.filter(x=>!HID.includes(x[0])&&!MORE.includes(x[0])),more=NAV.filter(x=>!HID.includes(x[0])&&MORE.includes(x[0])),moreAct=more.some(x=>x[0]===pg),cls=on=>"relative h-14 flex-1 basis-0 min-w-0 px-0.5 flex flex-col items-center justify-center gap-1 nav-lbl leading-tight cursor-pointer "+(on?"bg-red-50 text-red-700 font-bold":"text-slate-600 font-medium active:bg-slate-50"),bar=on=>on&&<span className="absolute inset-x-0 top-0 h-0.5 bg-red-700"/>;
    return<>
    <nav className={(tab?"hidden ":"")+"shrink-0 bg-white border-t border-slate-200 flex divide-x divide-slate-200"} style={{paddingBottom:"max(10px,env(safe-area-inset-bottom,0px))"}}>
-    {bot.map(([k,i,,l])=><button key={k} type="button" onClick={()=>{if(k==="BK")setBkSel(true);setPg(k);setMoreOpen(false)}} className={cls(pg===k)}>{bar(pg===k)}<Icon n={i} s={20}/><span className="max-w-full truncate">{l}</span></button>)}
-    {more.length>0&&<button type="button" onClick={()=>setMoreOpen(o=>!o)} aria-expanded={moreOpen} className={cls(moreAct||moreOpen)}>{bar(moreAct)}<Icon n="menu" s={20}/><span className="max-w-full truncate">Lainnya</span></button>}
+    {bot.map(([k,i,,l])=><button key={k} type="button" onClick={()=>{if(k==="BK")setBkSel(true);setPg(k);setMoreOpen(false)}} className={cls(pg===k)}>{bar(pg===k)}<Icon n={i} s={20}/><span className="whitespace-nowrap">{l}</span></button>)}
+    {more.length>0&&<button type="button" onClick={()=>setMoreOpen(o=>!o)} aria-expanded={moreOpen} className={cls(moreAct||moreOpen)}>{bar(moreAct)}<Icon n="menu" s={20}/><span className="whitespace-nowrap">Lainnya</span></button>}
    </nav>
    {moreOpen&&!tab&&<div className="fixed inset-0 z-40 bg-black/50 flex items-end" onClick={()=>setMoreOpen(false)}><div role="dialog" aria-label="Menu lainnya" className="w-full bg-white rounded-t-2xl shadow-xl overflow-hidden" style={{paddingBottom:"max(12px,env(safe-area-inset-bottom,0px))"}} onClick={e=>e.stopPropagation()}>
     <div className="flex items-center justify-between px-4 py-3 border-b border-slate-200"><b className="text-base text-slate-900">Menu Lainnya</b><button type="button" onClick={()=>setMoreOpen(false)} className="text-[13px] font-semibold text-slate-700 bg-slate-100 hover:bg-slate-200 px-2.5 py-1 rounded-lg">Tutup</button></div>

@@ -15,7 +15,14 @@ export interface KonvensiConfig {
   rataBulan: { on: boolean; min: number };
   /** Syarat lulus rata-rata setahun (akm ÷ pembagi) bila YL tidak punya syarat sendiri. */
   syaratDefault: number;
-  botol: { bulan: { on: boolean; min: number }; tahun: { on: boolean; min: number } };
+  botol: {
+    bulan: { on: boolean; min: number };
+    tahun: { on: boolean; min: number };
+    /** Mulai bulan keberapa syarat sampah botol diberlakukan (1..12). Bulan sebelumnya dikecualikan. */
+    mulaiBulan: number;
+    /** Kecualikan otomatis bulan arsip yang belum memiliki data sampah botol di tim. */
+    kecualiTanpaData: boolean;
+  };
   absen: { on: boolean; center: KonvensiAbsen; ganjil: KonvensiAbsen; genap: KonvensiAbsen };
   /** Syarat lulus per YL (kunci = kode area 2 digit). Kosong = pakai syaratDefault. */
   yl: Record<string, { syarat?: number | null }>;
@@ -33,7 +40,7 @@ export const konvensiBawaan = (): KonvensiConfig => ({
   pembagiTahun: 365,
   rataBulan: { on: true, min: 250 },
   syaratDefault: 250,
-  botol: { bulan: { on: true, min: 600 }, tahun: { on: true, min: 600 } },
+  botol: { bulan: { on: true, min: 600 }, tahun: { on: true, min: 600 }, mulaiBulan: 1, kecualiTanpaData: true },
   absen: { on: true, center: { batas: 200, maks: 2 }, ganjil: { batas: 400, maks: 1 }, genap: { batas: 400, maks: 1 } },
   yl: {},
   aktif: false,
@@ -58,12 +65,14 @@ export function konvensiNormalisasi(raw: any): KonvensiConfig {
     botol: {
       bulan: { on: bool(r.botol?.bulan?.on, true), min: num(r.botol?.bulan?.min, b.botol.bulan.min) },
       tahun: { on: bool(r.botol?.tahun?.on, true), min: num(r.botol?.tahun?.min, b.botol.tahun.min) },
+      mulaiBulan: Math.round(num(r.botol?.mulaiBulan, b.botol.mulaiBulan, 1, 12)),
+      kecualiTanpaData: bool(r.botol?.kecualiTanpaData, b.botol.kecualiTanpaData),
     },
     absen: { on: bool(r.absen?.on, true), center: abs(r.absen?.center, b.absen.center), ganjil: abs(r.absen?.ganjil, b.absen.ganjil), genap: abs(r.absen?.genap, b.absen.genap) },
     yl: {},
     aktif: bool(r.aktif, false),
     ylAktif: Array.isArray(r.ylAktif)
-      ? (Array.from(new Set(r.ylAktif.slice(0, 300).map((k: any) => String(k).replace(/\D/g, "").slice(-2).padStart(2, "0")))) as string[])
+      ? (Array.from(new Set(r.ylAktif.slice(0, 300).map((k: any) => String(k).replace(/\D/g, "").slice(-2).padStart(2, "0")).filter(Boolean))) as string[])
       : [],
   };
   if (out.bulanSelesai < out.bulanMulai) out.bulanSelesai = out.bulanMulai;
@@ -91,6 +100,12 @@ const selisihHari = (a: string, b: string) => Math.round((new Date(b + "T00:00:0
 export const NAMA_BULAN = ["Januari", "Februari", "Maret", "April", "Mei", "Juni", "Juli", "Agustus", "September", "Oktober", "November", "Desember"];
 
 export type KonvensiStatus = "LULUS" | "TIDAK LULUS" | "GUGUR" | "SEMENTARA" | "BELUM";
+export interface KonvensiArsipBulan {
+  akm?: number;
+  rata2?: number;
+  hari?: number;
+  botol?: number;
+}
 export interface KonvensiBulan {
   bulan: number; nama: string;
   selesai: boolean; mulai: boolean;
@@ -98,6 +113,7 @@ export interface KonvensiBulan {
   hariPenuh: number; // jumlah hari kalender bulan itu
   akm: number; rata: number; botol: number; absen: number;
   gagalRata: boolean; gagalBotol: boolean;
+  botolDikecualikan: boolean;
   /** Status kumulatif sampai akhir bulan ini (lulus sementara / belum / gugur). */
   status: KonvensiStatus;
   rataKum: number;
@@ -110,7 +126,7 @@ export interface KonvensiHasil {
   akm: number; hariBerjalan: number; hariPeriode: number; sisaHari: number;
   pembagi: number;
   rataSementara: number; rataFinal: number;
-  botolTotal: number; botolRata: number; bulanSelesai: number;
+  botolTotal: number; botolRata: number; bulanSelesai: number; bulanBotol: number;
   absenTotal: number; sisaAbsen: number;
   status: KonvensiStatus;
   gugur: string[];
@@ -124,7 +140,12 @@ const fN = (n: number) => Math.round(n).toLocaleString("id-ID");
 
 export function hitungKonvensi(
   cfg: KonvensiConfig,
-  data: { sales: Record<string, number>; botol: Record<string, number> },
+  data: {
+    sales: Record<string, number>;
+    botol: Record<string, number>;
+    arsipBulan?: Record<string, KonvensiArsipBulan>;
+    bulanAdaBotol?: Record<number, boolean>;
+  },
   tku: KontesTku,
   hariKunjungan: number[],
   hariBuka: Record<string, boolean>,
@@ -140,31 +161,63 @@ export function hitungKonvensi(
   const syarat = syaratYl != null && Number.isFinite(Number(syaratYl)) ? Number(syaratYl) : cfg.syaratDefault;
   const ab = cfg.absen[tku] || cfg.absen.center;
   const kunj = new Set(hariKunjungan);
+  const periodeSelesai = kemarin >= akhirP;
 
   const bulan: KonvensiBulan[] = [];
-  let akm = 0, botolTotal = 0, absenTotal = 0, bulanSelesai = 0, hariBerjalan = 0;
+  let akm = 0, botolTotal = 0, botolNonExempt = 0, absenTotal = 0, bulanSelesai = 0, bulanBotol = 0, hariBerjalan = 0;
   let gugurSampai = false;
   const gugur: string[] = [];
+  const botolRuleAktif = !!cfg.botol.bulan.on || !!cfg.botol.tahun.on;
+  const mulaiBotol = Math.round(num(cfg.botol.mulaiBulan, 1, 1, 12));
+  const kecualiTanpaData = cfg.botol.kecualiTanpaData !== false;
+
   for (let m = cfg.bulanMulai; m <= cfg.bulanSelesai; m++) {
     const hariPenuh = hariDalamBulan(y, m);
-    const awal = `${y}-${p2(m)}-01`, akhir = `${y}-${p2(m)}-${p2(hariPenuh)}`;
+    const ym = `${y}-${p2(m)}`;
+    const awal = `${ym}-01`, akhir = `${ym}-${p2(hariPenuh)}`;
     const sampai = kemarin < akhir ? kemarin : akhir;
     const mulai = sampai >= awal;
     const selesai = kemarin >= akhir;
     const hari = mulai ? selisihHari(awal, sampai) + 1 : 0;
     let a = 0, bt = 0, abs = 0;
     for (let d = 1; d <= hari; d++) {
-      const t = `${y}-${p2(m)}-${p2(d)}`;
-      const s = Number(data.sales[t]) || 0;
+      const t = `${ym}-${p2(d)}`;
+      const s = Number(data.sales?.[t]) || 0;
       a += s;
-      bt += Number(data.botol[t]) || 0;
+      bt += Number(data.botol?.[t]) || 0;
       if (cfg.absen.on && kunj.has(dowTgl(t)) && hariBuka[t] && s < ab.batas) abs++;
     }
+    const arsipBln = data.arsipBulan?.[ym];
+    if (mulai && arsipBln) {
+      if (a === 0) {
+        const aArsip = Number(arsipBln.akm) > 0
+          ? Number(arsipBln.akm)
+          : Number(arsipBln.rata2) > 0
+            ? Math.round(Number(arsipBln.rata2) * (Number(arsipBln.hari) > 0 ? Number(arsipBln.hari) : hari))
+            : 0;
+        if (aArsip > 0) a = aArsip;
+      }
+      if (bt === 0 && Number(arsipBln.botol) > 0) {
+        bt = Number(arsipBln.botol);
+      }
+    }
+
+    const teamHasBotol = data.bulanAdaBotol
+      ? !!data.bulanAdaBotol[m]
+      : bt > 0 || Object.entries(data.botol || {}).some(([t, v]) => t.startsWith(`${ym}-`) && Number(v) > 0);
+    const botolDikecualikan = !botolRuleAktif || m < mulaiBotol || (kecualiTanpaData && !teamHasBotol);
+
     akm += a; botolTotal += bt; absenTotal += abs; hariBerjalan += hari;
-    if (selesai) bulanSelesai++;
+    if (selesai) {
+      bulanSelesai++;
+      if (!botolDikecualikan) {
+        bulanBotol++;
+        botolNonExempt += bt;
+      }
+    }
     const rata = hari > 0 ? a / hari : 0;
     const gagalRata = selesai && cfg.rataBulan.on && rata < cfg.rataBulan.min;
-    const gagalBotol = selesai && cfg.botol.bulan.on && bt < cfg.botol.bulan.min;
+    const gagalBotol = selesai && cfg.botol.bulan.on && !botolDikecualikan && bt < cfg.botol.bulan.min;
     if (gagalRata) { gugur.push(`${NAMA_BULAN[m - 1]}: rata-rata ${fN(rata)} di bawah ${fN(cfg.rataBulan.min)}`); gugurSampai = true; }
     if (gagalBotol) { gugur.push(`${NAMA_BULAN[m - 1]}: botol ${fN(bt)} kurang dari ${fN(cfg.botol.bulan.min)}`); gugurSampai = true; }
     if (cfg.absen.on && absenTotal > ab.maks) gugurSampai = true;
@@ -172,21 +225,25 @@ export function hitungKonvensi(
     let status: KonvensiStatus = "BELUM";
     if (!mulai) status = "BELUM";
     else if (gugurSampai) status = "GUGUR";
-    else if (rataKum >= syarat) status = "SEMENTARA";
-    bulan.push({ bulan: m, nama: NAMA_BULAN[m - 1], selesai, mulai, hari, hariPenuh, akm: a, rata, botol: bt, absen: abs, gagalRata, gagalBotol, status, rataKum });
+    else if (m === cfg.bulanSelesai && periodeSelesai) {
+      const rf = pembagi > 0 ? akm / pembagi : 0;
+      const br = bulanBotol > 0 ? botolNonExempt / bulanBotol : 0;
+      const btf = cfg.botol.tahun.on && bulanBotol > 0 && br < cfg.botol.tahun.min;
+      status = rf >= syarat && !btf ? "LULUS" : "TIDAK LULUS";
+    } else if (rataKum >= syarat) status = "SEMENTARA";
+    bulan.push({ bulan: m, nama: NAMA_BULAN[m - 1], selesai, mulai, hari, hariPenuh, akm: a, rata, botol: bt, absen: abs, gagalRata, gagalBotol, botolDikecualikan, status, rataKum });
   }
   if (cfg.absen.on && absenTotal > ab.maks) gugur.push(`Absen ${absenTotal}x melebihi batas ${ab.maks}x`);
 
   const sisaHari = Math.max(0, hariPeriode - hariBerjalan);
   const rataSementara = hariBerjalan > 0 ? akm / hariBerjalan : 0;
   const rataFinal = pembagi > 0 ? akm / pembagi : 0;
-  const botolRata = bulanSelesai > 0 ? botolTotal / bulanSelesai : 0;
-  const periodeSelesai = kemarin >= akhirP;
+  const botolRata = bulanBotol > 0 ? botolNonExempt / bulanBotol : 0;
   const butuhTotal = Math.max(0, syarat * pembagi - akm);
   const butuhPerHari = periodeSelesai ? null : sisaHari > 0 ? butuhTotal / sisaHari : null;
 
   const evaluasi: string[] = [];
-  const botolTahunGagal = cfg.botol.tahun.on && bulanSelesai > 0 && botolRata < cfg.botol.tahun.min;
+  const botolTahunGagal = cfg.botol.tahun.on && bulanBotol > 0 && botolRata < cfg.botol.tahun.min;
   const rataKurang = (periodeSelesai ? rataFinal : rataSementara) < syarat;
   if (!periodeSelesai && rataKurang && hariBerjalan > 0) {
     evaluasi.push(`Rata-rata sementara ${fN(rataSementara)}, syarat ${fN(syarat)}. Butuh ${fN(butuhPerHari ?? 0)}/hari selama ${sisaHari} hari sisa (${butuhPerHari != null ? "naik " + fN(Math.max(0, butuhPerHari - rataSementara)) + " dari rata-rata sekarang" : ""}).`);
@@ -195,7 +252,7 @@ export function hitungKonvensi(
   bulan.forEach((b) => {
     if (b.mulai && !b.selesai) {
       if (cfg.rataBulan.on && b.rata < cfg.rataBulan.min) evaluasi.push(`${b.nama} berjalan: rata-rata ${fN(b.rata)}, harus naik ke ${fN(cfg.rataBulan.min)} agar tidak gugur.`);
-      if (cfg.botol.bulan.on && b.botol < cfg.botol.bulan.min) evaluasi.push(`${b.nama} berjalan: botol ${fN(b.botol)}, masih kurang ${fN(cfg.botol.bulan.min - b.botol)} dari ${fN(cfg.botol.bulan.min)}.`);
+      if (cfg.botol.bulan.on && !b.botolDikecualikan && b.botol < cfg.botol.bulan.min) evaluasi.push(`${b.nama} berjalan: botol ${fN(b.botol)}, masih kurang ${fN(cfg.botol.bulan.min - b.botol)} dari ${fN(cfg.botol.bulan.min)}.`);
     }
   });
   if (botolTahunGagal) evaluasi.push(`Rata-rata botol ${fN(botolRata)}/bulan, syarat ${fN(cfg.botol.tahun.min)}.`);
@@ -203,7 +260,6 @@ export function hitungKonvensi(
     if (absenTotal > ab.maks) evaluasi.push(`Absen ${absenTotal}x, melebihi maksimal ${ab.maks}x.`);
     else if (absenTotal === ab.maks) evaluasi.push(`Jatah absen habis (${absenTotal}/${ab.maks}). Satu absen lagi = gugur.`);
   }
-  if (botolTahunGagal && !gugur.length) { /* rata botol tahunan dinilai di akhir periode atau saat tak terkejar */ }
 
   let status: KonvensiStatus;
   const gagalAkhir = periodeSelesai && (rataKurang || botolTahunGagal);
@@ -213,5 +269,5 @@ export function hitungKonvensi(
   else status = !rataKurang && !botolTahunGagal ? "SEMENTARA" : "BELUM";
   if (!evaluasi.length && (status === "SEMENTARA" || status === "LULUS")) evaluasi.push("Semua syarat terpenuhi sejauh ini. Pertahankan.");
 
-  return { tku, syarat, absenCfg: ab, bulan, akm, hariBerjalan, hariPeriode, sisaHari, pembagi, rataSementara, rataFinal, botolTotal, botolRata, bulanSelesai, absenTotal, sisaAbsen: Math.max(0, ab.maks - absenTotal), status, gugur, evaluasi, butuhPerHari, butuhTotal };
+  return { tku, syarat, absenCfg: ab, bulan, akm, hariBerjalan, hariPeriode, sisaHari, pembagi, rataSementara, rataFinal, botolTotal, botolRata, bulanSelesai, bulanBotol, absenTotal, sisaAbsen: Math.max(0, ab.maks - absenTotal), status, gugur, evaluasi, butuhPerHari, butuhTotal };
 }

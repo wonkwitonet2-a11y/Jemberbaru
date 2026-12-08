@@ -92,9 +92,7 @@ export function KompensasiSettingsCard({ compConfig, setCompConfig, ylList, setY
       {/* Pengali */}
       <div className="rounded-xl bg-emerald-50/60 dark:bg-emerald-950/20 border border-emerald-200 dark:border-emerald-900/50 p-2.5 space-y-2.5">
         <div className="text-xs font-bold text-emerald-900 dark:text-emerald-200">Kompensasi bulanan</div>
-        <div className="text-[11px] text-neutral-700 dark:text-neutral-300">
-          Pengali dipilih dari rata2 per hari. Kompensasi = Akm × pengali − potongan.
-        </div>
+        
         <div className="grid grid-cols-[1fr_1fr_28px] gap-1.5 text-[11px] font-semibold text-neutral-700 dark:text-neutral-300">
           <span>Rata2 mulai dari</span>
           <span>Pengali (Rp/btl)</span>
@@ -171,7 +169,7 @@ export function KompensasiSettingsCard({ compConfig, setCompConfig, ylList, setY
           >
             Centang semua YL ikut
           </button>
-          <p className="text-[11px] text-neutral-600 dark:text-neutral-400">Hilangkan centang pada YL yang tidak ikut JHT, lalu tekan Simpan Pengaturan Kompensasi.</p>
+          
           {(
             <div className="rounded-lg bg-white dark:bg-neutral-900 border border-neutral-200 dark:border-neutral-700 divide-y divide-neutral-100 dark:divide-neutral-800">
               {aktif.map((y) => (

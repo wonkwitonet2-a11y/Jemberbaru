@@ -209,9 +209,31 @@ const jerr = (r) => {
   return e;
 };
 
+/** Apakah data BK di HP ini sudah berisi data nyata (pelanggan, hari/transaksi, PDM, rencana, atau TB)? */
+export const hasLocalBkData = (S) => {
+  if (!S || typeof S !== "object") return false;
+  if (Array.isArray(S.customers) && S.customers.length > 0) return true;
+  if (isObj(S.pdms) && Object.keys(S.pdms).length > 0) return true;
+  if (isObj(S.bd) && Object.keys(S.bd).length > 0) return true;
+  if (isObj(S.bdset) && Object.keys(S.bdset).length > 0) return true;
+  if (Array.isArray(S.tb) && S.tb.length > 0) return true;
+  if (isObj(S.days)) {
+    for (const d of Object.values(S.days)) {
+      if (!isObj(d)) continue;
+      if (isObj(d.sv) && Object.keys(d.sv).length > 0) return true;
+      if (isObj(d.tx) && Object.keys(d.tx).length > 0) return true;
+      if (Array.isArray(d.ib) && d.ib.length > 0) return true;
+      if (isObj(d.jm) && Object.keys(d.jm).length > 0) return true;
+    }
+  }
+  if (S.owner && S.owner !== "akun-1") return true;
+  return false;
+};
+
 /** Apakah data BK di HP ini berbeda dari yang terakhir diterima Joss? (true = ada data yang belum masuk Cloud) */
 export const jossDirty = (S, c) => {
   if (!S || !c) return false;
+  if (Number(c.rev || 0) === 0 && !hasLocalBkData(S)) return false;
   try {
     const h = hashStr(JSON.stringify(syncState(S)));
     return !(h === c.lastHash && c.rev > 0);
@@ -250,7 +272,7 @@ export async function jossCall(cfg, path, body) {
   }
 }
 
-/** Salinan data BK yang dikirim: tanpa jejak GPS, foto, dan data yang berasal dari Joss. */
+/** Salinan data BK yang dikirim: tanpa jejak GPS, foto, flag migrasi lokal, dan data yang berasal dari Joss. */
 export const syncState = (S) => {
   const n = { ...S, days: {} };
   Object.keys(S.days || {}).forEach((d) => {
@@ -265,7 +287,70 @@ export const syncState = (S) => {
   delete n.mot;
   delete n.kontes;
   delete n.konvensi;
+  delete n.retV1;
+  delete n.radV2;
+  delete n.capV1;
+  delete n.noDummyV1;
+  delete n.noInstIbV1;
   return n;
+};
+
+// ---------------------------------------------------------------------------
+// Gabung data saat dua HP mengubah akun YL yang sama: DATA INPUT TERAKHIR MENANG
+// ---------------------------------------------------------------------------
+const SESI_NAMA = ["Pagi", "Sore"];
+const dayHasSesi = (D, se) =>
+  Boolean(
+    (D.sv && D.sv[se]) ||
+      Object.keys(D.tx || {}).some((k) => k.startsWith(se + "|")) ||
+      Object.keys(D.jm || {}).some((k) => k.startsWith(se + "|")) ||
+      (D.ib || []).some((x) => x && x.sesi === se)
+  );
+const dayAt = (D, se) => Number((D.sv && D.sv[se] && D.sv[se].at) || 0);
+const takeSesi = (dst, src, se) => {
+  // buang isi sesi di dst, lalu salin isi sesi dari src
+  if (dst.sv) delete dst.sv[se];
+  Object.keys(dst.tx || {}).forEach((k) => k.startsWith(se + "|") && delete dst.tx[k]);
+  Object.keys(dst.jm || {}).forEach((k) => k.startsWith(se + "|") && delete dst.jm[k]);
+  dst.ib = (dst.ib || []).filter((x) => !(x && x.sesi === se));
+  if (src.sv && src.sv[se]) (dst.sv = dst.sv || {})[se] = JSON.parse(JSON.stringify(src.sv[se]));
+  Object.keys(src.tx || {}).forEach((k) => k.startsWith(se + "|") && ((dst.tx = dst.tx || {})[k] = JSON.parse(JSON.stringify(src.tx[k]))));
+  Object.keys(src.jm || {}).forEach((k) => k.startsWith(se + "|") && ((dst.jm = dst.jm || {})[k] = JSON.parse(JSON.stringify(src.jm[k]))));
+  (src.ib || []).forEach((x) => x && x.sesi === se && dst.ib.push(JSON.parse(JSON.stringify(x))));
+};
+
+/** Gabungkan data Cloud (cloud) dengan data HP ini (local). Per hari + per sesi (Pagi/Sore): yang waktu simpannya (sv[sesi].at) paling baru menang; seri -> HP ini. Pelanggan digabung per id (HP ini menang). Bidang lain milik HP ini. */
+export const mergeBkState = (cloud, local) => {
+  const out = JSON.parse(JSON.stringify(local || {}));
+  const cl = isObj(cloud) ? cloud : {};
+  // pelanggan: gabung per id
+  const ids = new Set((out.customers || []).map((c) => c && c.id));
+  out.customers = out.customers || [];
+  (cl.customers || []).forEach((c) => {
+    if (c && !ids.has(c.id)) out.customers.push(JSON.parse(JSON.stringify(c)));
+  });
+  // PDM: gabung per kunci (HP ini menang)
+  out.pdms = { ...(isObj(cl.pdms) ? JSON.parse(JSON.stringify(cl.pdms)) : {}), ...(out.pdms || {}) };
+  // hari
+  out.days = out.days || {};
+  Object.keys(cl.days || {}).forEach((d) => {
+    const C = cl.days[d];
+    if (!isObj(C)) return;
+    const L = out.days[d];
+    if (!isObj(L)) {
+      out.days[d] = JSON.parse(JSON.stringify(C));
+      return;
+    }
+    SESI_NAMA.forEach((se) => {
+      if (!dayHasSesi(C, se)) return;
+      if (!dayHasSesi(L, se) || dayAt(C, se) > dayAt(L, se)) takeSesi(L, C, se);
+    });
+    // bidang hari lain: lengkapi yang belum ada di HP ini
+    Object.keys(C).forEach((k) => {
+      if (!(k in L)) L[k] = JSON.parse(JSON.stringify(C[k]));
+    });
+  });
+  return out;
 };
 
 /** Terapkan koreksi dari Joss ke data BK (n = salinan data yang boleh diubah). Mengembalikan catatan riwayat. */
@@ -399,18 +484,22 @@ export function applyMasterToBkState(n, masterWrap) {
   }
 
   // Simpan juga ke bdset bulan bersangkutan agar mode offline tetap punya angka pembanding dari Joss
-  if (typeof md.bulan === "string" && /^\d{4}-\d{2}$/.test(md.bulan) && isObj(md.target)) {
-    n.bdset = isObj(n.bdset) ? n.bdset : {};
-    const prev = isObj(n.bdset[md.bulan]) ? { ...n.bdset[md.bulan] } : {};
-    if (Number(md.target.target) > 0) prev.tgt = Number(md.target.target);
-    if (Number(md.target.bln_lalu) > 0) prev.lm = Number(md.target.bln_lalu);
-    if (Number(md.target.thn_lalu) > 0) prev.ly = Number(md.target.thn_lalu);
-    n.bdset[md.bulan] = prev;
+  if (typeof md.bulan === "string" && /^\d{4}-\d{2}$/.test(md.bulan)) {
+    n.activeYm = md.bulan;
+    if (isObj(md.target)) {
+      n.bdset = isObj(n.bdset) ? n.bdset : {};
+      const prev = isObj(n.bdset[md.bulan]) ? { ...n.bdset[md.bulan] } : {};
+      if (Number(md.target.target) > 0) prev.tgt = Number(md.target.target);
+      if (Number(md.target.bln_lalu) > 0) prev.lm = Number(md.target.bln_lalu);
+      if (Number(md.target.thn_lalu) > 0) prev.ly = Number(md.target.thn_lalu);
+      n.bdset[md.bulan] = prev;
+    }
   }
 }
 
 export function createJossSync({ getJ, patchJ, getS, updS, replaceS, rekapRows, onAuthFail, schedule = (f, ms) => setTimeout(f, ms) }) {
   let busy = false;
+  let lastCheckAt = 0;
   // Token sesi ditolak server (401): minta aplikasi memperbarui sesi secara diam-diam (bila bisa).
   const notifyAuth = () => {
     try {
@@ -420,7 +509,8 @@ export function createJossSync({ getJ, patchJ, getS, updS, replaceS, rekapRows, 
     }
   };
 
-  async function bootstrap() {
+  async function bootstrap(opts = {}) {
+    const forceReplace = Boolean(opts && opts.forceReplace);
     const c = getJ();
     if (!c.on || !c.url || !c.yl || !hasValidCreds(c) || busy) return false;
     if (typeof navigator !== "undefined" && navigator.onLine === false) return false;
@@ -434,18 +524,19 @@ export function createJossSync({ getJ, patchJ, getS, updS, replaceS, rekapRows, 
       }
       const b = r.body;
       const ops = Array.isArray(b.ops) ? b.ops : [];
-      setTimeout(() => handleSesi(b.sesi), 300);
       if (b.state && isObj(b.state) && typeof replaceS === "function") {
-        // Cadangkan data lokal HP ini sebelum diganti data Cloud (bisa dipulihkan bila perlu)
+        const loc = getS();
+        const localHas = hasLocalBkData(loc);
+        // Cadangkan data lokal HP ini sebelum diganti/digabung data Cloud (bisa dipulihkan bila perlu)
         try {
-          const loc = getS();
-          if (loc && ((loc.customers || []).length || Object.keys(loc.days || {}).length)) {
+          if (localHas) {
             localStorage.setItem("bk-backup-sebelum-cloud-" + c.yl, JSON.stringify({ t: Date.now(), state: syncState(loc) }));
           }
         } catch (e) {
           /* penyimpanan penuh: lewati cadangan */
         }
-        const nextState = JSON.parse(JSON.stringify(b.state));
+        const shouldMerge = !forceReplace && Number(c.rev || 0) === 0 && localHas;
+        const nextState = shouldMerge ? mergeBkState(b.state, loc) : JSON.parse(JSON.stringify(b.state));
         if (ops.length) nextState.koreksiLog = [...(nextState.koreksiLog || []), ...applyOps(nextState, ops)].slice(-200);
         if (b.seragam && isObj(b.seragam.items)) nextState.seragam = { v: b.seragam.v, items: b.seragam.items, src: "joss" };
         if (b.master && isObj(b.master.data)) applyMasterToBkState(nextState, b.master);
@@ -455,7 +546,8 @@ export function createJossSync({ getJ, patchJ, getS, updS, replaceS, rekapRows, 
         applyKontes(nextState, b.kontes);
         applyKonvensi(nextState, b.konvensi);
         replaceS(nextState);
-        const h = hashStr(JSON.stringify(syncState(nextState)));
+        // Jika hasil penggabungan mengandung data lokal yang belum masuk Cloud, pakai hash Cloud sebagai dasar agar sync berikutnya langsung mendorong gabungan ke Cloud.
+        const h = shouldMerge ? hashStr(JSON.stringify(syncState(b.state))) : hashStr(JSON.stringify(syncState(nextState)));
         patchJ({
           rev: Number(b.rev) || 0,
           srvRev: Number(b.rev) || 0,
@@ -493,10 +585,12 @@ export function createJossSync({ getJ, patchJ, getS, updS, replaceS, rekapRows, 
           motV: isObj(b.mot) ? Number(b.mot.v) || 0 : c.motV,
           kontesV: isObj(b.kontes) ? Number(b.kontes.v) || 0 : c.kontesV,
           konvensiV: isObj(b.konvensi) ? Number(b.konvensi.v) || 0 : c.konvensiV,
+          lastHash: Number(b.rev || 0) === 0 ? "" : c.lastHash,
           lastSync: Date.now(),
           lastErr: "",
         });
       }
+      handleSesi(b.sesi);
       return true;
     } catch (e) {
       patchJ({ lastErr: (e && e.message) || "Gagal memuat data awal dari Joss" });
@@ -559,6 +653,10 @@ export function createJossSync({ getJ, patchJ, getS, updS, replaceS, rekapRows, 
     if (!isObj(sesi)) return;
     const today = localIso();
     if (sesi.tgl !== today) return;
+    const curJ = getJ();
+    if (curJ.sesiTgl === sesi.tgl && Number(curJ.sesiRev || 0) > 0 && Number(sesi.rev || 0) < Number(curJ.sesiRev || 0)) {
+      return;
+    }
     if (needsSesi(getS(), sesi, today)) updS((n) => void applySesi(n, sesi, today));
     const c = getJ();
     if (c.sesiTgl !== sesi.tgl || c.sesiRev !== Number(sesi.rev)) patchJ({ sesiTgl: sesi.tgl, sesiRev: Number(sesi.rev) || 0 });
@@ -631,15 +729,34 @@ export function createJossSync({ getJ, patchJ, getS, updS, replaceS, rekapRows, 
       for (let round = 0; round < 3; round++) {
         const p = await pull();
         if (p.more) {
-          schedule(() => sync(false), 800);
+          schedule(() => sync(false), 150);
           return;
         }
-        if (p.changed) await waitMs(180);
+        if (p.changed) await waitMs(60);
         const c = getJ();
         const S = getS();
-        // HP ini belum pernah sinkron, tapi Cloud sudah punya data (dari HP lain): otomatis ambil data Cloud
+        // HP ini belum pernah sinkron, tapi Cloud sudah punya data (dari HP lain)
         if (c.rev === 0 && c.srvRev > 0) {
-          loadAfter = true;
+          if (!hasLocalBkData(S)) {
+            loadAfter = true;
+            break; // HP masih kosong -> ambil data Cloud bersih lewat bootstrap()
+          }
+          // HP ini sudah punya data lokal (mis. impor YLM sebelum sinkron pertama): gabungkan dengan Cloud lalu dorong ke Cloud
+          const bs = await jossCall(c, "bootstrap", {});
+          if (bs.status === 200 && bs.body.ok && isObj(bs.body.state)) {
+            const merged = mergeBkState(bs.body.state, getS());
+            if (typeof replaceS === "function") replaceS(merged);
+            else updS((n) => void Object.assign(n, merged));
+            const nr = Number(bs.body.rev) || c.srvRev;
+            patchJ({ rev: nr, srvRev: nr });
+            continue;
+          }
+          patchJ({ lastErr: "Gagal menggabungkan data lokal dengan Cloud, akan dicoba lagi" });
+          return;
+        }
+        // Jangan pernah mendorong status kosong awal ke Cloud (bisa membuat rev=1 kosong yang menimpa HP lain)
+        if (c.rev === 0 && !hasLocalBkData(S)) {
+          patchJ({ lastSync: Date.now(), lastErr: "" });
           return;
         }
         const st = syncState(S);
@@ -648,7 +765,7 @@ export function createJossSync({ getJ, patchJ, getS, updS, replaceS, rekapRows, 
         // Tidak ada perubahan lokal, tapi Cloud lebih baru (YL input di HP lain): otomatis ambil data Cloud
         if (h === c.lastHash && c.rev > 0 && c.srvRev > c.rev) {
           loadAfter = true;
-          return;
+          break;
         }
         if (h === c.lastHash && c.rev > 0) {
           patchJ({ lastSync: Date.now(), lastErr: "" });
@@ -671,20 +788,22 @@ export function createJossSync({ getJ, patchJ, getS, updS, replaceS, rekapRows, 
         if (r.status === 409 && r.body.code === "need_pull") continue;
         if (r.status === 409 && r.body.code === "stale") {
           const sr = Number(r.body.rev) || 0;
-          if (c.rev > 0) {
-            patchJ({ rev: sr, srvRev: sr });
+          // HP lain sudah mengirim lebih dulu: JANGAN menimpa. Ambil data Cloud, gabungkan (input terakhir menang), lalu kirim hasil gabungan.
+          const bs = await jossCall(c, "bootstrap", {});
+          if (bs.status === 200 && bs.body.ok && isObj(bs.body.state)) {
+            const merged = mergeBkState(bs.body.state, getS());
+            if (typeof replaceS === "function") replaceS(merged);
+            else updS((n) => void Object.assign(n, merged));
+            const nr = Number(bs.body.rev) || sr;
+            patchJ({ rev: nr, srvRev: nr });
             continue;
           }
-          patchJ({
-            srvRev: sr,
-            lastErr:
-              'Joss sudah menyimpan data YL ini dari perangkat lain. Tekan "Timpa data di Joss" jika data BK ini yang benar.',
-          });
+          patchJ({ srvRev: sr, lastErr: "Gagal menggabungkan data dengan Cloud, akan dicoba lagi" });
           return;
         }
         throw jerr(r);
       }
-      patchJ({ lastErr: "Sinkron belum selesai, coba lagi" });
+      if (!loadAfter) patchJ({ lastErr: "Sinkron belum selesai, coba lagi" });
     } catch (e) {
       if (e && e.status === 401) notifyAuth();
       patchJ({
@@ -705,16 +824,23 @@ export function createJossSync({ getJ, patchJ, getS, updS, replaceS, rekapRows, 
   async function checkCloud() {
     const c0 = getJ();
     if (!c0.on || !c0.url || !c0.yl || busy || !hasValidCreds(c0)) return;
+    lastCheckAt = Date.now();
     if (typeof navigator !== "undefined" && navigator.onLine === false) return;
     busy = true;
     let load = false;
+    let mergeSync = false;
     try {
+      const preS = getS();
+      const preHash = preS ? hashStr(JSON.stringify(syncState(preS))) : "";
+      const hadNoLocalChanges =
+        !preS ||
+        (Number(c0.rev || 0) === 0 && !hasLocalBkData(preS)) ||
+        (Number(c0.rev || 0) > 0 && preHash === c0.lastHash);
       await pull();
       const c = getJ();
-      const S = getS();
-      if (c.srvRev > c.rev && S) {
-        const clean = c.rev === 0 || hashStr(JSON.stringify(syncState(S))) === c.lastHash;
-        if (clean) load = true;
+      if (c.srvRev > c.rev) {
+        if (hadNoLocalChanges) load = true;
+        else mergeSync = true;
       }
     } catch (e) {
       if (e && e.status === 401) notifyAuth();
@@ -722,8 +848,93 @@ export function createJossSync({ getJ, patchJ, getS, updS, replaceS, rekapRows, 
       busy = false;
     }
     if (load) await bootstrap();
+    else if (mergeSync) await sync(false);
   }
-  return { sync, bootstrap, checkCloud, sesiPoll, flushJejak, handleSesi, handleJadwal, isBusy: () => busy };
+  // ---- Realtime: sambung ke sinyal server (SSE). Server hanya bilang "ada perubahan"; data tetap ditarik lewat pull().
+  // Bila sinyal putus / tertahan proxy, streamOn() = false dan aplikasi memakai polling lambat sebagai cadangan.
+  const rt = { on: false, stop: true, ctl: null, fails: 0, kickT: null };
+  const kick = (tries = 0) => {
+    clearTimeout(rt.kickT);
+    rt.kickT = setTimeout(() => {
+      if (rt.stop) return;
+      if (busy) { if (tries < 12) kick(tries + 1); return; }
+      checkCloud();
+    }, tries ? 600 : 250);
+  };
+  async function streamLoop() {
+    while (!rt.stop) {
+      const c = getJ();
+      const offline = typeof navigator !== "undefined" && navigator.onLine === false;
+      const hidden = typeof document !== "undefined" && document.hidden;
+      if (!c.on || !c.yl || offline || hidden) { rt.on = false; await waitMs(2000); continue; }
+      const ac = new AbortController();
+      rt.ctl = ac;
+      let beat = Date.now();
+      let bye = false;
+      const wd = setInterval(() => { if (Date.now() - beat > 50000) ac.abort(); }, 10000);
+      try {
+        const base =
+          jossUrl(c.url) ||
+          (typeof window !== "undefined" ? window.location.origin : "") ||
+          String(c.url || "").replace(/\/+$/, "");
+        const authPayload =
+          c.sessionToken && String(c.sessionToken).length >= 16
+            ? { yl: c.yl, sessionToken: c.sessionToken }
+            : { yl: c.yl, token: c.token };
+        const r = await fetch(base + "/api/bk/stream", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify(authPayload),
+          signal: ac.signal,
+        });
+        if (r.status === 401) notifyAuth();
+        if (!r.ok || !r.body || !r.body.getReader) throw new Error("stream " + r.status);
+        const reader = r.body.getReader();
+        const dec = new TextDecoder();
+        let buf = "";
+        for (;;) {
+          const { done, value } = await reader.read();
+          if (done) break;
+          beat = Date.now();
+          buf += dec.decode(value, { stream: true });
+          let i;
+          while ((i = buf.indexOf("\n\n")) >= 0) {
+            const blk = buf.slice(0, i);
+            buf = buf.slice(i + 2);
+            const m = /^event: *(.+)$/m.exec(blk);
+            const name = m ? m[1].trim() : "";
+            if (name === "hello") {
+              rt.on = true;
+              rt.fails = 0;
+              if (Date.now() - lastCheckAt > 20000) kick(); // kejar perubahan selama sinyal sempat putus
+            } else if (name === "change") kick();
+            else if (name === "bye") bye = true;
+          }
+        }
+      } catch (e) {
+        /* putus / dibatalkan: coba lagi di bawah */
+      } finally {
+        clearInterval(wd);
+        rt.on = false;
+      }
+      if (rt.stop) break;
+      if (bye) { await waitMs(300); continue; }
+      rt.fails++;
+      await waitMs(Math.min(30000, 1000 * Math.pow(2, Math.min(rt.fails, 5))));
+    }
+  }
+  const startStream = () => {
+    if (!rt.stop) return;
+    rt.stop = false;
+    streamLoop();
+  };
+  const stopStream = () => {
+    rt.stop = true;
+    rt.on = false;
+    clearTimeout(rt.kickT);
+    try { if (rt.ctl) rt.ctl.abort(); } catch (e) { /* abaikan */ }
+  };
+  return { sync, bootstrap, checkCloud, sesiPoll, flushJejak, handleSesi, handleJadwal, startStream, stopStream, streamOn: () => rt.on, isBusy: () => busy };
 }
 
 export const prodDaySum = (o) => (o ? (+o.YO || 0) + (+o.OM || 0) + (+o.OS || 0) + (+o.YT || 0) : 0);

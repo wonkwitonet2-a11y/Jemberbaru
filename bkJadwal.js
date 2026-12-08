@@ -80,6 +80,22 @@ export function createJadwalService(repo, { now = () => Date.now() } = {}) {
     return row ? { ...publicJadwal(row), oleh: row.oleh || '', updated_ms: row.updated_ms == null ? null : Number(row.updated_ms) } : jadwalFromState(stateData);
   }
 
+  /** Ambil jadwal terbaru yang pernah disimpan (untuk mode jadwal global semua YL). */
+  async function getGlobal(ylIds = [], fallbackStateData = null) {
+    let row = typeof repo.getAnyJadwal === 'function' ? await repo.getAnyJadwal() : null;
+    if (!row && Array.isArray(ylIds)) {
+      for (const y of ylIds) {
+        const cur = await repo.getJadwal(y);
+        if (cur && (!row || (Number(cur.updated_ms) || 0) >= (Number(row.updated_ms) || 0))) {
+          row = cur;
+        }
+      }
+    }
+    return row
+      ? { ...publicJadwal(row), oleh: row.oleh || '', updated_ms: row.updated_ms == null ? null : Number(row.updated_ms) }
+      : jadwalFromState(fallbackStateData);
+  }
+
   async function save(ylId, input, oleh) {
     const s = sanitizeJadwal(input);
     if (!s.ok) return { ok: false, code: 'invalid_input', error: s.error };
@@ -90,7 +106,36 @@ export function createJadwalService(repo, { now = () => Date.now() } = {}) {
     return { ok: true, jadwal: publicJadwal(row), prev: cur ? publicJadwal(cur) : null };
   }
 
-  return { jadwalForYl, getForAdmin, save };
+  /** Simpan jadwal yang sama untuk semua YL sekaligus. */
+  async function saveAll(ylIds, input, oleh) {
+    const s = sanitizeJadwal(input);
+    if (!s.ok) return { ok: false, code: 'invalid_input', error: s.error };
+    const uniqueIds = [...new Set((Array.isArray(ylIds) ? ylIds : []).map((x) => String(x || '').trim()).filter(Boolean))];
+    const ts = now();
+    const hasil = await Promise.all(
+      uniqueIds.map(async (ylId) => {
+        const cur = await repo.getJadwal(ylId);
+        const row = await repo.saveJadwal({
+          yl_id: ylId,
+          ...s.value,
+          rev: (cur ? Number(cur.rev) || 0 : 0) + 1,
+          oleh: oleh || 'manager',
+          updated_ms: ts,
+        });
+        return publicJadwal(row);
+      })
+    );
+    const maxRev = hasil.reduce((m, j) => Math.max(m, Number(j?.rev) || 0), 0);
+    return {
+      ok: true,
+      count: uniqueIds.length,
+      jadwal: hasil[0]
+        ? { ...hasil[0], rev: maxRev || hasil[0].rev, updated_ms: ts, oleh: oleh || 'manager' }
+        : { rev: 1, ...s.value, updated_ms: ts, oleh: oleh || 'manager' },
+    };
+  }
+
+  return { jadwalForYl, getForAdmin, getGlobal, save, saveAll };
 }
 
 /** Penyimpanan memori (tes / mode pratinjau tanpa Supabase). */
@@ -99,6 +144,15 @@ export function memoryJadwalStore() {
   return {
     _jadwal: map,
     async getJadwal(y) { const r = map.get(y); return r ? JSON.parse(JSON.stringify(r)) : null; },
+    async getAnyJadwal() {
+      let best = null;
+      for (const r of map.values()) {
+        if (!best || (Number(r.updated_ms) || 0) > (Number(best.updated_ms) || 0) || ((Number(r.updated_ms) || 0) === (Number(best.updated_ms) || 0) && (Number(r.rev) || 0) > (Number(best.rev) || 0))) {
+          best = r;
+        }
+      }
+      return best ? JSON.parse(JSON.stringify(best)) : null;
+    },
     async saveJadwal(row) { map.set(row.yl_id, JSON.parse(JSON.stringify(row))); return JSON.parse(JSON.stringify(row)); },
   };
 }
@@ -109,6 +163,9 @@ export function supabaseJadwalMethods(from) {
   return {
     async getJadwal(y) {
       return must(await from('bk_jadwal').select('*').eq('yl_id', y).maybeSingle());
+    },
+    async getAnyJadwal() {
+      return must(await from('bk_jadwal').select('*').order('updated_ms', { ascending: false }).limit(1).maybeSingle());
     },
     async saveJadwal(row) {
       return must(await from('bk_jadwal').upsert(row, { onConflict: 'yl_id' }).select('*').single());

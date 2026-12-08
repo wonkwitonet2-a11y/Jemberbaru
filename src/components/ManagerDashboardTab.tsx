@@ -9,6 +9,7 @@ import {
   CapaianGaugeRow,
   GAUGE_ROW_COLORS,
   PerformaAreaChart,
+  DecagonRata2YlChart,
   DASHBOARD_THEMES,
   FIXED_PRODUCT_COLORS,
 } from "./Charts";
@@ -496,33 +497,6 @@ function ManagerDashboardTabInner({
   const ewp = jwpVal > 0 ? Math.max(0, ((jwpVal - frekVal) / jwpVal) * 100) : 0;
 
   const ylsList = Object.values(dashboardData?.perYL || {});
-  const distBuckets = (() => {
-    let cUnder250 = 0;
-    let c250 = 0;
-    let c280 = 0;
-    let c300 = 0;
-    let c330 = 0;
-    let c350 = 0;
-    ylsList.forEach((y: any) => {
-      const r = Math.trunc(Number(y?.rata2) || 0);
-      if (r < 250) cUnder250++;
-      else if (r < 280) c250++;
-      else if (r < 300) c280++;
-      else if (r < 330) c300++;
-      else if (r < 350) c330++;
-      else c350++;
-    });
-    return [
-      { label: "> 350", count: c350, barColor: "#38bdf8", textColor: "text-sky-300" },
-      { label: "330–349", count: c330, barColor: "#34d399", textColor: "text-emerald-300" },
-      { label: "300–329", count: c300, barColor: "#a78bfa", textColor: "text-violet-300" },
-      { label: "280–299", count: c280, barColor: "#fb923c", textColor: "text-orange-300" },
-      { label: "250–279", count: c250, barColor: "#facc15", textColor: "text-amber-300" },
-      { label: "< 250", count: cUnder250, barColor: "#fb7185", textColor: "text-rose-300" },
-    ];
-  })();
-
-  const maxBucketCount = Math.max(1, ...distBuckets.map((b) => b.count));
   const sektorData = typeof calculateSektorTotals === "function" ? calculateSektorTotals(dashboardData) : [];
   const yoTotal = currentMonthTotal(dashboardData?.perYL || {}, "yo");
   const omTotal = currentMonthTotal(dashboardData?.perYL || {}, "om");
@@ -681,7 +655,7 @@ function ManagerDashboardTabInner({
                         <span className={`font-bold ${vsPctColorClass(c.pct)}`}>{c.pct}%</span>
                       </span>
                     </div>
-                    <div className="h-1.5 rounded-full bg-neutral-100 dark:bg-neutral-800 overflow-hidden">
+                    <div className="h-2.5 rounded-full bg-neutral-100 dark:bg-neutral-800 overflow-hidden p-0.5">
                       <div className={`h-full rounded-full transition-all duration-300 ${barBg}`} style={{ width: `${barW}%` }} />
                     </div>
                   </div>
@@ -690,47 +664,30 @@ function ManagerDashboardTabInner({
             </div>
             </div>
 
-            {/* Kartu 2: Distribusi Rata-Rata Harian YL */}
-            <div className="bd-card w-full @2xl:col-span-2 @4xl:col-span-1 @4xl:flex-1 flex flex-col justify-between gap-3 p-4 sm:p-5 text-neutral-900 dark:text-neutral-100">
+            {/* Kartu 2: Rata-Rata per YL (Kurva Melingkar Decagon) */}
+            <div className="bd-card w-full @2xl:col-span-2 @4xl:col-span-1 @4xl:flex-1 flex flex-col justify-between gap-2.5 p-4 sm:p-5 text-neutral-900 dark:text-neutral-100">
               <div className="flex items-center justify-between gap-2 pb-2 border-b border-[var(--line)]">
-                <h3 className="bd-title">Distribusi Rata-Rata YL</h3>
+                <h3 className="bd-title">Rata-Rata per YL</h3>
                 <span className="text-[11px] font-mono tabular-nums text-neutral-500 dark:text-neutral-400">
-                  {ylsList.length} YL
+                  {ylsList.length} YL · Min {RANK_MIN_RATA2}
                 </span>
               </div>
 
-              <div className="space-y-2.5 my-auto">
-                {distBuckets.map((b) => {
-                  const barW = b.count > 0 ? Math.max(8, Math.round((b.count / maxBucketCount) * 100)) : 0;
-                  return (
-                    <div key={b.label} className="grid grid-cols-[56px_1fr_40px] items-center gap-2.5 text-xs">
-                      <span className="font-mono tabular-nums font-semibold text-neutral-700 dark:text-neutral-200">
-                        {b.label}
-                      </span>
-                      <div className="h-2 rounded-full bg-neutral-100 dark:bg-neutral-800 overflow-hidden">
-                        <div
-                          className="h-full rounded-full transition-all duration-300"
-                          style={{ width: `${barW}%`, backgroundColor: b.barColor }}
-                        />
-                      </div>
-                      <span
-                        className={`font-mono tabular-nums text-right font-bold ${
-                          b.count > 0 ? "text-neutral-900 dark:text-white" : "text-neutral-400 dark:text-neutral-500"
-                        }`}
-                      >
-                        {b.count} YL
-                      </span>
-                    </div>
-                  );
-                })}
+              <div className="my-auto">
+                <DecagonRata2YlChart
+                  yls={ylsList as any[]}
+                  cleanName={cleanYlName}
+                  minThreshold={RANK_MIN_RATA2}
+                  accentColor={style.accent.areaPrimary}
+                />
               </div>
 
-              <div className="flex items-center justify-between gap-2 pt-2.5 border-t border-[var(--line)] text-[11px] font-mono tabular-nums">
+              <div className="flex items-center justify-between gap-2 pt-2 border-t border-[var(--line)] text-[11px] font-mono tabular-nums">
                 <span className="text-emerald-600 dark:text-emerald-400 font-semibold">
-                  ≥ 250/hr: {lolosCount} YL
+                  ≥ {RANK_MIN_RATA2}/hr: {lolosCount} YL
                 </span>
                 <span className={underCount > 0 ? "text-rose-600 dark:text-rose-400 font-semibold" : "text-neutral-400 dark:text-neutral-500"}>
-                  &lt; 250/hr: {underCount} YL
+                  &lt; {RANK_MIN_RATA2}/hr: {underCount} YL
                 </span>
               </div>
             </div>
@@ -854,8 +811,8 @@ function ManagerDashboardTabInner({
       }
 
       case 4: {
-        // Kanan Atas: Potensi Sektor Tim (Radar default + Bar + Donut)
-        const sektorMode = style.variantIdx === 1 ? "bar" : style.variantIdx === 2 ? "donut" : "radar";
+        // Kanan Atas: Potensi Sektor Tim (Capsule Bar default + Donut + Radar)
+        const sektorMode = style.variantIdx === 1 ? "donut" : style.variantIdx === 2 ? "radar" : "bar";
         return (
           <div
             className={`bd-card w-full text-neutral-900 dark:text-neutral-100 flex flex-col gap-3 ${
@@ -976,7 +933,16 @@ function ManagerDashboardTabInner({
                       const rincianPoin = `Vs Th Lalu: ${poin.thn === null ? "-" : poin.thn.toFixed(1)}/${RANK_MAX_POIN.thn} | Vs Tgt: ${poin.tgt === null ? "-" : poin.tgt.toFixed(1)}/${RANK_MAX_POIN.tgt} | Vs Bln: ${poin.bln === null ? "-" : poin.bln.toFixed(1)}/${RANK_MAX_POIN.bln} | Rata2: ${poin.rata2}/${RANK_MAX_POIN.rata2} | BB: ${poin.bb}/${RANK_MAX_POIN.bb}`;
                       const bbPct = formatTruncated(bbPctNum, 1, false);
                       const showDivider = !lolos && (idx === 0 || arr[idx - 1].lolos);
-                      const rankLabel = lolos && idx < 3 ? ["🥇", "🥈", "🥉"][idx] : String(idx + 1);
+                      const isTop3 = lolos && idx < 3;
+                      const medalCls =
+                        idx === 0
+                          ? "bg-amber-400/20 text-amber-700 dark:text-amber-300 border-amber-400/50"
+                          : idx === 1
+                          ? "bg-neutral-300/35 text-neutral-700 dark:text-neutral-200 border-neutral-400/40"
+                          : "bg-orange-400/20 text-orange-700 dark:text-orange-300 border-orange-400/45";
+                      const scoreVal = Math.min(100, Math.max(0, Math.round(score)));
+                      const scoreBarColor =
+                        scoreVal >= 85 ? "bg-emerald-500" : scoreVal >= 65 ? "bg-brand-600 dark:bg-brand-400" : "bg-amber-500";
                       return (
                         <React.Fragment key={y.nama}>
                           {showDivider && (
@@ -988,7 +954,13 @@ function ManagerDashboardTabInner({
                           )}
                           <tr className="hover:bg-[var(--bg-hover)] text-neutral-900 dark:text-white transition-colors">
                             <td className={`text-center font-mono tabular-nums whitespace-nowrap ${isFullscreen ? "px-1.5 py-1 text-xs" : "px-3 py-2.5"}`}>
-                              {rankLabel}
+                              {isTop3 ? (
+                                <span className={`inline-flex items-center justify-center w-6 h-6 rounded-full border text-[11px] font-extrabold ${medalCls}`}>
+                                  {idx + 1}
+                                </span>
+                              ) : (
+                                <span className="text-neutral-500 dark:text-neutral-400">{idx + 1}</span>
+                              )}
                             </td>
                             <td className={`truncate font-bold max-w-[130px] sm:max-w-[180px] md:max-w-[240px] ${isFullscreen ? "px-1.5 py-1 text-xs" : "px-3 py-2.5"}`}>
                               {y.nama}
@@ -1015,7 +987,12 @@ function ManagerDashboardTabInner({
                               title={rincianPoin}
                               className={`text-right font-mono tabular-nums whitespace-nowrap ${isFullscreen ? "px-1.5 py-1 text-xs" : "px-3 py-2.5"}`}
                             >
-                              {Math.round(score)}
+                              <div className="inline-flex items-center justify-end gap-2">
+                                <div className="hidden sm:block w-14 h-2 rounded-full bg-neutral-100 dark:bg-neutral-800 overflow-hidden p-0.5">
+                                  <div className={`h-full rounded-full ${scoreBarColor}`} style={{ width: `${scoreVal}%` }} />
+                                </div>
+                                <span className="font-bold min-w-[24px] text-right">{scoreVal}</span>
+                              </div>
                             </td>
                           </tr>
                         </React.Fragment>
@@ -1056,9 +1033,7 @@ function ManagerDashboardTabInner({
               </div>
 
               <div className="flex items-center gap-2 shrink-0">
-                <span className="hidden lg:inline text-[11px] text-neutral-500 dark:text-neutral-400">
-                  Geser atau tekan panah kiri/kanan
-                </span>
+                
                 <button
                   type="button"
                   onClick={() => setFullscreenCardIndex(null)}

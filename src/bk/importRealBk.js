@@ -804,9 +804,4 @@ export function parseKpLhpRows(rows){
  });
  return{ok:true,byDate,count:Object.keys(byDate).length,total:Object.values(byDate).reduce((a,o)=>a+sum(o),0)};
 }
-export async function parseKpLhpBuffer(buffer){
- const XLSX=await import("xlsx");
- const wb=XLSX.read(buffer,{type:"array"});
- const ws=wb.Sheets[wb.SheetNames[0]];
- return parseKpLhpRows(XLSX.utils.sheet_to_json(ws,{header:1,defval:"",raw:true}));
-}
+

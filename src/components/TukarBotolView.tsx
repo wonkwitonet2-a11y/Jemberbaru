@@ -303,7 +303,7 @@ export function TukarBotolView() {
           <div className="w-full sm:max-w-lg bg-white dark:bg-neutral-900 rounded-t-2xl sm:rounded-2xl shadow-xl max-h-[88vh] flex flex-col" onClick={(e) => e.stopPropagation()}>
             <div className="px-4 py-3 border-b border-[var(--line)]">
               <b className="text-base">Scan foto Tukar Botol</b>
-              <div className="text-[11px] text-neutral-500">Foto hanya dibaca datanya, tidak disimpan. Data dengan nama, tanggal, dan jumlah botol yang sama persis dilewati.</div>
+              
             </div>
             <div className="overflow-y-auto flex-1">
               {(scan.phase === "loading" || scan.phase === "saving") && <div className="p-6 text-sm text-center text-neutral-500">{scan.phase === "loading" ? "Membaca foto..." : "Menyimpan..."}</div>}

@@ -12,10 +12,12 @@ import {
   JDEF,
   createJossSync,
   jossDirty,
+  hasLocalBkData,
   localIso,
   jejakEnqueue,
   jejakPending,
 } from "../src/bk/jossSync.js";
+import { applyRealRows } from "../src/bk/realImportCore.js";
 
 function installLocalStorageShim() {
   const store = new Map<string, string>();
@@ -299,3 +301,144 @@ test("Sinkronisasi penuh BK <-> Admin: bootstrap, push, delta egress, koreksi 40
     restoreLs();
   }
 });
+
+test("Multi-HP sync: HP kosong tidak menimpa Cloud, impor YLM saat rev=0 tergabung & checkCloud tetap menarik saat master diperbarui", async () => {
+  const restoreLs = installLocalStorageShim();
+  const ctx = await startSyncTestHarness("1111");
+  try {
+    const today = localIso();
+    const ym = today.slice(0, 7);
+
+    const reg = await ctx.adminReq("POST", "/api/bk-admin/yl", {
+      yl_id: "Y2100001",
+      nama: "SITI",
+      area: "Area 01",
+      aktif: true,
+    });
+    assert.equal(reg.status, 201);
+    const token = reg.json.token as string;
+
+    // 1. HP2 kosong (termasuk flag retV1) -> hasLocalBkData=false, jossDirty=false, sync tidak mendorong rev=1 kosong
+    let jcHp2: any = { ...JDEF, on: true, url: ctx.baseUrl, yl: "Y2100001", token };
+    let bkHp2: any = { owner: "akun-1", radius: 15, radV2: 1, customers: [], days: {}, pdms: {}, retV1: 1 };
+    assert.equal(hasLocalBkData(bkHp2), false);
+    assert.equal(jossDirty(bkHp2, jcHp2), false);
+
+    const jsyncHp2 = createJossSync({
+      getJ: () => jcHp2,
+      patchJ: (p: any) => { jcHp2 = { ...jcHp2, ...p }; },
+      getS: () => bkHp2,
+      updS: (fn: (s: any) => void) => { const nx = JSON.parse(JSON.stringify(bkHp2)); fn(nx); bkHp2 = nx; },
+      replaceS: (nx: any) => { bkHp2 = nx; },
+      rekapRows: () => [],
+      onAuthFail: () => {},
+      schedule: (() => 0) as any,
+    });
+    await jsyncHp2.sync(false);
+    assert.equal(jcHp2.rev, 0);
+    assert.equal(jcHp2.srvRev, 0);
+
+    // 2. Simulasi Cloud sudah punya rev=1 awal (mis. admin buat 1 pelanggan), sementara HP1 impor YLM offline saat rev=0
+    const adminPut = await ctx.adminReq("PUT", "/api/bk-admin/yl/Y2100001/state", {
+      data: {
+        owner: "akun-1",
+        customers: [{ id: "c_admin", name: "IBU ADMIN", cats: ["Rumah"], block: "Senin Pagi", active: true }],
+        days: {},
+        pdms: {},
+      },
+    });
+    assert.equal(adminPut.status, 200);
+
+    let jcHp1: any = { ...JDEF, on: true, url: ctx.baseUrl, yl: "Y2100001", token };
+    let bkHp1: any = { owner: "akun-1", radius: 15, customers: [], days: {}, pdms: {} };
+    applyRealRows(bkHp1, {
+      parsed: {
+        rows: [
+          {
+            cat: "Rumah",
+            name: "IBU YLM",
+            rawName: "IBU YLM",
+            block: "Senin Pagi",
+            date: today,
+            tx: { OM: 10, OS: 0, YO: 10, YT: 0 },
+            tot: 20,
+            st: "",
+            m: "",
+            pb: false,
+          },
+        ],
+        jam: [],
+      },
+      mode: "overwrite",
+      addCust: true,
+      fbD: today,
+      fbB: "Senin Pagi",
+    });
+    assert.equal(hasLocalBkData(bkHp1), true);
+    assert.equal(jossDirty(bkHp1, jcHp1), true);
+
+    const jsyncHp1 = createJossSync({
+      getJ: () => jcHp1,
+      patchJ: (p: any) => { jcHp1 = { ...jcHp1, ...p }; },
+      getS: () => bkHp1,
+      updS: (fn: (s: any) => void) => { const nx = JSON.parse(JSON.stringify(bkHp1)); fn(nx); bkHp1 = nx; },
+      replaceS: (nx: any) => { bkHp1 = nx; },
+      rekapRows: () => [],
+      onAuthFail: () => {},
+      schedule: (() => 0) as any,
+    });
+    await jsyncHp1.sync(false);
+    // Wajib tergabung (IBU ADMIN + IBU YLM) dan terdorong menjadi rev=2
+    assert.equal(jcHp1.rev, 2);
+    assert.ok(bkHp1.customers.some((c: any) => c.name === "IBU ADMIN"));
+    assert.ok(bkHp1.customers.some((c: any) => c.name === "IBU YLM"));
+    assert.ok(bkHp1.days[today]?.sv?.Pagi);
+
+    // 3. HP2 checkCloud() -> wajib menarik rev=2 dan menampilkan pelanggan & sesi impor YLM
+    await jsyncHp2.checkCloud();
+    assert.equal(jcHp2.rev, 2);
+    assert.ok(bkHp2.customers.some((c: any) => c.name === "IBU YLM"));
+    assert.ok(bkHp2.days[today]?.sv?.Pagi);
+
+    // 4. HP1 impor sesi kedua -> rev=3, sekaligus admin mengubah master -> HP2 checkCloud tetap menarik rev=3
+    applyRealRows(bkHp1, {
+      parsed: {
+        rows: [
+          {
+            cat: "Rumah",
+            name: "PAK SORE",
+            rawName: "PAK SORE",
+            block: "Senin Sore",
+            date: today,
+            tx: { OM: 0, OS: 5, YO: 5, YT: 0 },
+            tot: 10,
+            st: "",
+            m: "",
+            pb: false,
+          },
+        ],
+        jam: [],
+      },
+      mode: "overwrite",
+      addCust: true,
+      fbD: today,
+      fbB: "Senin Sore",
+    });
+    await jsyncHp1.sync(false);
+    assert.equal(jcHp1.rev, 3);
+
+    ctx.jossDb.targetYL["Area 01_" + ym] = { target: 300, bln_lalu: 240, thn_lalu: 220 };
+    await syncBkMastersForDb(ctx.repo, ctx.jossDb, { bulan: ym, oleh: "admin_test" });
+
+    // Simulasikan flag retV1 lokal di HP2
+    bkHp2 = { ...bkHp2, retV1: 1 };
+    await jsyncHp2.checkCloud();
+    assert.equal(jcHp2.rev, 3);
+    assert.ok(bkHp2.customers.some((c: any) => c.name === "PAK SORE"));
+    assert.ok(bkHp2.days[today]?.sv?.Sore);
+  } finally {
+    await ctx.close();
+    restoreLs();
+  }
+});
+

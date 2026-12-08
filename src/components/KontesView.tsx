@@ -141,7 +141,7 @@ function KalenderDouble({ r, onChange }: { r: KontesRule; onChange: (dbl: string
         {Array.from({ length: pad }).map((_, i) => <div key={"p" + i} />)}
         {ds.map((t) => {
           const aktif1 = r.dbl.includes(t), aktif2 = (r.dbl2 || []).includes(t);
-          const cls = aktif1 ? "bg-red-600 text-white border-red-600" : aktif2 ? "bg-amber-600 text-white border-amber-600"
+          const cls = aktif1 ? "bg-red-600 text-white border-red-600" : aktif2 ? "bg-[#ea580c] text-white border-[#ea580c]"
             : "bg-white dark:bg-neutral-800 text-neutral-700 dark:text-neutral-200 border-neutral-300 dark:border-neutral-700";
           return (
             <button key={t} onClick={() => ketuk(t)} className={`py-2 rounded-lg border text-xs font-bold bd-num ${cls}`}>
@@ -359,7 +359,7 @@ function Pengaturan({ cfg, update, ylList, tkuJadwal, simpan, menyimpan, pesan, 
       <Kartu judul="Double poin" sub="Dua pengali. Tiap tanggal bisa memakai pengali 1, pengali 2, atau tidak ada.">
         <div className="flex flex-wrap items-center gap-3">
           <label className="text-xs font-semibold inline-flex items-center gap-1.5"><span className="inline-block w-3 h-3 rounded bg-red-600" /> Pengali 1 <Num v={r.dblX} on={(n) => setR((x) => { x.dblX = n; })} /></label>
-          <label className="text-xs font-semibold inline-flex items-center gap-1.5"><span className="inline-block w-3 h-3 rounded bg-amber-600" /> Pengali 2 <Num v={r.dblY} on={(n) => setR((x) => { x.dblY = n; })} /></label>
+          <label className="text-xs font-semibold inline-flex items-center gap-1.5"><span className="inline-block w-3 h-3 rounded bg-[#ea580c]" /> Pengali 2 <Num v={r.dblY} on={(n) => setR((x) => { x.dblY = n; })} /></label>
           <button className={btnGhost} onClick={() => setR((x) => { x.dbl = kontesRentang(x.mulai, x.selesai); x.dbl2 = []; })}>Semua pengali 1</button>
           <button className={btnGhost} onClick={() => setR((x) => { x.dbl = []; x.dbl2 = []; })}>Kosongkan</button>
         </div>

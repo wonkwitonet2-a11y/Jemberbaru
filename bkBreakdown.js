@@ -79,3 +79,117 @@ export function foldBkPlanIntoJossDb(db, area, bkState) {
   out.changed = out.dates.length > 0;
   return out;
 }
+
+const PROD_KEYS = ['YO', 'OM', 'OS', 'YT'];
+const prodVal = (o, k) => toNonNegInt(o && (o[k] ?? o[k.toLowerCase()]));
+const prodSum = (o) => PROD_KEYS.reduce((s, k) => s + prodVal(o, k), 0);
+const prodCopy = (o) => ({ YO: prodVal(o, 'YO'), OM: prodVal(o, 'OM'), OS: prodVal(o, 'OS'), YT: prodVal(o, 'YT') });
+
+const ISO_DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
+const SCHEDULE_PRESET_DAYS = {
+  center: [1, 2, 3, 4, 5, 6],
+  ganjil: [1, 3, 5],
+  genap: [2, 4, 6],
+};
+
+function addDaysIsoUtc(dateStr, delta) {
+  const [y, m, d] = dateStr.split('-').map(Number);
+  return new Date(Date.UTC(y, m - 1, d + delta)).toISOString().slice(0, 10);
+}
+
+function dowUtc(dateStr) {
+  const [y, m, d] = dateStr.split('-').map(Number);
+  return new Date(Date.UTC(y, m - 1, d)).getUTCDay();
+}
+
+/**
+ * Mencari tanggal kunjungan berikutnya setelah `dateStr` (YYYY-MM-DD) berdasarkan jadwal YL
+ * ({ cfg: { mode, span, days }, skip, add }), termasuk melintasi batas bulan (maks 31 hari).
+ */
+export function nextScheduledVisitDate(dateStr, jadwal = null, extraFutureDates = null) {
+  if (typeof dateStr !== 'string' || !ISO_DATE_RE.test(dateStr)) return null;
+  const rawCfg = (jadwal && typeof jadwal === 'object' && jadwal.cfg && typeof jadwal.cfg === 'object')
+    ? jadwal.cfg
+    : (jadwal && typeof jadwal === 'object' && typeof jadwal.mode === 'string' ? jadwal : {});
+  const mode = typeof rawCfg.mode === 'string' && rawCfg.mode ? rawCfg.mode : 'ganjil';
+  const skip = (jadwal && typeof jadwal.skip === 'object' && jadwal.skip) ? jadwal.skip : {};
+  const add = (jadwal && typeof jadwal.add === 'object' && jadwal.add) ? jadwal.add : {};
+
+  if (mode === 'manual') {
+    if (Array.isArray(rawCfg.days) && rawCfg.days.length > 0) {
+      for (let k = 1; k <= 31; k++) {
+        const d = addDaysIsoUtc(dateStr, k);
+        if (add[d]) return d;
+        if (skip[d]) continue;
+        if (rawCfg.days.includes(dowUtc(d))) return d;
+      }
+    }
+    const candidates = new Set();
+    for (const k of Object.keys(add)) {
+      if (add[k] && ISO_DATE_RE.test(k) && k > dateStr) candidates.add(k);
+    }
+    if (extraFutureDates) {
+      for (const k of extraFutureDates) {
+        if (typeof k === 'string' && ISO_DATE_RE.test(k) && k > dateStr && !skip[k]) candidates.add(k);
+      }
+    }
+    const sorted = [...candidates].sort();
+    const limit = addDaysIsoUtc(dateStr, 31);
+    return sorted.find((d) => d <= limit) || null;
+  }
+
+  const effDays = (Array.isArray(rawCfg.days) && rawCfg.days.length > 0)
+    ? rawCfg.days
+    : (SCHEDULE_PRESET_DAYS[mode] || SCHEDULE_PRESET_DAYS.ganjil);
+
+  for (let k = 1; k <= 31; k++) {
+    const d = addDaysIsoUtc(dateStr, k);
+    if (add[d]) return d;
+    if (skip[d]) continue;
+    if (effDays.includes(dowUtc(d))) return d;
+  }
+  return null;
+}
+
+/**
+ * Prioritas per tanggal: Realisasi > PDM > Breakdown.
+ * - PDM Sebelum tanggal D mengganti rencana breakdown tanggal D (bila D belum terealisasi).
+ * - PDM Hari Ini tanggal D (termasuk `pdmPrev` dari akhir bulan lalu) mengganti rencana
+ *   breakdown pada tanggal kunjungan berikutnya setelah D (bila belum terealisasi, belum ada
+ *   PDM Sebelum di tanggal target, dan tidak ada edit breakdown manual yang lebih baru).
+ * Peta berkunci tanggal ISO (YYYY-MM-DD), nilai {YO,OM,OS,YT} (huruf besar/kecil boleh).
+ */
+export function pdmPlanOverride({ pdmSebelum, pdmHariIni, pdmPrev, realisasi, nextVisitFn, breakdownAt, pdmAt } = {}) {
+  const out = {};
+
+  if (typeof nextVisitFn === 'function') {
+    const entries = [];
+    if (pdmPrev && typeof pdmPrev.date === 'string' && ISO_DATE_RE.test(pdmPrev.date) && prodSum(pdmPrev) > 0) {
+      entries.push({ srcDate: pdmPrev.date, val: pdmPrev });
+    }
+    for (const d of Object.keys(pdmHariIni || {}).sort()) {
+      if (ISO_DATE_RE.test(d) && prodSum(pdmHariIni[d]) > 0) {
+        entries.push({ srcDate: d, val: pdmHariIni[d] });
+      }
+    }
+    for (const { srcDate, val } of entries) {
+      const targetDate = nextVisitFn(srcDate);
+      if (!targetDate || !ISO_DATE_RE.test(targetDate)) continue;
+      if (realisasi && prodSum(realisasi[targetDate]) > 0) continue;
+      if (pdmSebelum && prodSum(pdmSebelum[targetDate]) > 0) continue;
+      if (breakdownAt && pdmAt) {
+        const pAt = Number(pdmAt[srcDate]) || 0;
+        const bAt = Number(breakdownAt[targetDate]) || 0;
+        if (pAt > 0 && bAt > pAt) continue;
+      }
+      out[targetDate] = prodCopy(val);
+    }
+  }
+
+  for (const d of Object.keys(pdmSebelum || {}).sort()) {
+    if (prodSum(pdmSebelum[d]) > 0 && !(realisasi && prodSum(realisasi[d]) > 0)) {
+      out[d] = prodCopy(pdmSebelum[d]);
+    }
+  }
+  return out;
+}

@@ -67,17 +67,29 @@ interface BkYlSummary {
   aktif?: boolean;
 }
 
+function normAreaDigits(v: string): string {
+  const d = String(v || "").replace(/\D/g, "");
+  return d ? d.slice(-2).padStart(2, "0") : "";
+}
+
 function cleanYlDisplayName(raw: string): string {
-  return String(raw || "")
-    .replace(/^\d+\s+/, "")
-    .trim();
+  return (
+    String(raw || "")
+      .trim()
+      .replace(/^Area\s+\d+\s*[-_:]?\s*/i, "")
+      .replace(/^\d+\s*[-_:]?\s*/, "")
+      .replace(/^Area\s+[-_:]?\s*/i, "")
+      .trim() || String(raw || "").trim()
+  );
 }
 
 function normalizeYlIdFallback(nama: string, area?: string, kodeYl?: string): string {
   const k = String(kodeYl || "").trim();
   if (/^[A-Za-z0-9_-]{3,40}$/.test(k)) return k;
   const a = String(area || "").trim();
-  if (/^[A-Za-z0-9_-]{3,40}$/.test(a)) return `YL_${a}`;
+  if (/^[A-Za-z0-9_-]{2,20}$/.test(a)) return /^yl[-_]/i.test(a) ? a : `YL_${a}`;
+  const ad = normAreaDigits(a);
+  if (ad) return `YL_${ad}`;
   const slug = cleanYlDisplayName(nama)
     .toUpperCase()
     .replace(/[^A-Z0-9]+/g, "_")
@@ -420,7 +432,7 @@ export default function App() {
       if (interval) return;
       interval = setInterval(() => {
         refreshAllData(true);
-      }, 30000);
+      }, 4000);
     };
 
     const stopPolling = () => {
@@ -729,11 +741,16 @@ export default function App() {
   const { ylAccountNames, ylOptionMap } = useMemo(() => {
     const map = new Map<string, BkYlSummary>();
     const byKode = new Map<string, BkYlSummary>();
+    const byArea = new Map<string, BkYlSummary>();
     const byName = new Map<string, BkYlSummary>();
 
     bkYlList.forEach((b) => {
       if (!b || b.aktif === false) return;
       byKode.set(String(b.yl_id || "").trim().toUpperCase(), b);
+      const aDigits = normAreaDigits(String(b.area || ""));
+      const aRaw = String(b.area || "").trim().toUpperCase();
+      if (aDigits && !byArea.has(aDigits)) byArea.set(aDigits, b);
+      if (aRaw && !byArea.has(aRaw)) byArea.set(aRaw, b);
       const cname = cleanYlDisplayName(b.nama).toUpperCase();
       if (cname) byName.set(cname, b);
     });
@@ -755,9 +772,13 @@ export default function App() {
         return;
       }
       const kodeKey = String(y.kodeYl || "").trim().toUpperCase();
+      const areaDigits = normAreaDigits(String(y.area || ""));
+      const areaRaw = String(y.area || "").trim().toUpperCase();
       const nameKey = cleanYlDisplayName(y.nama).toUpperCase();
       const matched =
         (kodeKey && byKode.get(kodeKey)) ||
+        (areaDigits && byArea.get(areaDigits)) ||
+        (areaRaw && byArea.get(areaRaw)) ||
         (nameKey && byName.get(nameKey)) ||
         null;
 

@@ -163,9 +163,7 @@ export function SetoranHargaCard({ compConfig, setCompConfig, onSave }: SetoranH
         + Tambah perubahan harga
       </button>
 
-      <p className="text-[11px] text-neutral-600 dark:text-neutral-400">
-        Kalau harga setoran berubah, cek juga Laba Harian (Rp / botol) di kartu Pengaturan Kompensasi di bawah, karena laba YL ikut berubah.
-      </p>
+      
 
       <div className="flex items-center gap-3">
         <button

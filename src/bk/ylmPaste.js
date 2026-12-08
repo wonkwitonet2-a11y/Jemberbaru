@@ -4,7 +4,6 @@
 import {finalizeEntries} from "./importRealBk";
 
 const BLN=["januari","februari","maret","april","mei","juni","juli","agustus","september","oktober","november","desember"];
-const HARI_OK=["senin","selasa","rabu","kamis","jumat","sabtu","minggu"];
 const pad2=n=>String(n).padStart(2,"0");
 const ORD=["OM","OS","YO","YT"]; // urutan di Yakult: OM05, OS05, YO05, YT05
 
@@ -58,7 +57,6 @@ const catOf=s=>{
 };
 // Untuk baris rekap: "IB" juga dikenali (catOf biasa tidak mengenal IB)
 const recCatOf=s=>/^ib\b/i.test(String(s||"").trim())?"IB":catOf(s);
-const GRP=new Set(["Pasar","Sekolah","Kantor","Ruko"]);
 
 /* Status kunjungan dari kolom "Visit" yang ikut tersalin:
    NM = tidak ketemu orang -> "-" ; BUY dengan 0 botol = ada orang tapi tidak beli -> "X" ; selain itu "N" */
@@ -91,8 +89,6 @@ export function parseYlmPaste(text){
  let ctx={block:"",date:""};
  let section="",top="";
  const sums=[]; // rekap per potensi (jam in/out + total) dari tabel rekap
- const sessCtx=[];
- const flushCtx=()=>{};
  const bucket=()=>({block:ctx.block,date:ctx.date});
  let pbSkipped=0;
  const routed={pb:0,toko:0,ib:0,phl:0};

@@ -120,3 +120,38 @@ test("needsJadwal: urutan kunci tidak berpengaruh, days null sama dengan tanpa d
   const S: any = { bdCfg: { mode: "ganjil", span: "sore_pagi", days: null }, bdSkip: { "2026-12-04": true, "2026-12-02": true }, bdAdd: {} };
   assert.equal(needsJadwal(S, jadwal), false);
 });
+
+test("saveAll / getGlobal: satu jadwal berlaku otomatis ke seluruh YL aktif", async () => {
+  const repo: any = memoryRepo({
+    yl: [
+      { yl_id: "YL201", token_hash: sha256(TOKEN), aktif: true },
+      { yl_id: "YL202", token_hash: sha256(TOKEN), aktif: true },
+      { yl_id: "YL203", token_hash: sha256(TOKEN), aktif: true },
+    ],
+  });
+  const admin = createJadwalService(repo, { now: () => nowMs });
+  const fb: any = await admin.getGlobal(["YL201", "YL202", "YL203"], { bdCfg: { mode: "center", span: "sore_pagi" } });
+  assert.equal(fb.dariBk, true);
+  assert.equal(fb.cfg.mode, "center");
+
+  const r: any = await admin.saveAll(
+    ["YL201", "YL202", "YL203", "YL201"],
+    { cfg: { mode: "genap", span: "pagi_sore" }, skip: { "2026-12-10": true }, add: { "2026-12-11": true } },
+    "manager"
+  );
+  assert.equal(r.ok, true);
+  assert.equal(r.count, 3);
+  assert.equal(r.jadwal.cfg.mode, "genap");
+
+  for (const id of ["YL201", "YL202", "YL203"]) {
+    const j: any = await admin.jadwalForYl(id);
+    assert.equal(j.rev, 1);
+    assert.equal(j.cfg.mode, "genap");
+    assert.equal(j.cfg.span, "pagi_sore");
+    assert.deepEqual(j.skip, { "2026-12-10": true });
+    assert.deepEqual(j.add, { "2026-12-11": true });
+  }
+  const glob: any = await admin.getGlobal(["YL201", "YL202", "YL203"]);
+  assert.equal(glob.cfg.mode, "genap");
+  assert.equal(Boolean(glob.dariBk), false);
+});

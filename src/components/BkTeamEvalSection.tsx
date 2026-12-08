@@ -390,7 +390,7 @@ export default function BkTeamEvalSection({ month }: { month?: string }) {
                       return { tgt: ext.tgt[a], real: tx ? tx.real : undefined, bb: tx ? tx.bb : undefined };
                     }}
                   />
-                  <div className="mt-1 text-[10px] text-neutral-500 dark:text-neutral-400">Merah: YL &lt; 250 btl, % beli &lt; 60%, Rumah &lt; 55%, Toko &gt; 30%, atau selisih BK-Real besar (cek). Tgt = target rata-rata/hari YL.</div>
+                  
                   {(() => {
                     const adaIdx = new Set(dd.rows.map((r) => r.i));
                     const belum = data.yls.map((y, i) => ({ y, i })).filter((x) => !adaIdx.has(x.i));

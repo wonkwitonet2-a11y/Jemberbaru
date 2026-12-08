@@ -90,3 +90,10 @@ test("normalisasi config lama/kosong tidak error", () => {
   assert.equal(n.rules.center.absen.batas, 200);
   assert.equal(n.yl["01"].tku, "center");
 });
+
+test("kontesRentang setahun penuh tidak terpotong di 120 hari", () => {
+  const days = kontesRentang("2026-01-01", "2026-12-31");
+  assert.equal(days.length, 365);
+  assert.equal(days[0], "2026-01-01");
+  assert.equal(days[days.length - 1], "2026-12-31");
+});

@@ -7,7 +7,6 @@ import {
   YAxis,
   CartesianGrid,
   Tooltip,
-  Legend,
   ResponsiveContainer,
   PieChart,
   Pie,
@@ -18,8 +17,8 @@ import {
   PolarAngleAxis,
   PolarRadiusAxis,
   Radar,
-  AreaChart,
   Area,
+  ComposedChart,
 } from "recharts";
 
 // Palet warna tema untuk variasi tampilan dashboard (dipakai lintas chart)
@@ -110,8 +109,8 @@ export const KomposisiProdukChart = memo(function KomposisiProdukChart({
   const chartData = allItems.filter((d) => d.value > 0);
 
   const containerHeight = height || 190;
-  const pieRadiusOuter = Math.min(82, Math.max(54, Math.floor(containerHeight * 0.36)));
-  const pieRadiusInner = Math.floor(pieRadiusOuter * 0.68);
+  const pieRadiusOuter = Math.min(82, Math.max(58, Math.floor(containerHeight * 0.38)));
+  const pieRadiusInner = Math.floor(pieRadiusOuter * 0.62);
   const totalText = Math.trunc(total).toLocaleString("id-ID");
   const centerFont = Math.max(11, Math.min(16, Math.floor((pieRadiusInner * 2 - 12) / Math.max(4, totalText.length * 0.62))));
 
@@ -137,7 +136,7 @@ export const KomposisiProdukChart = memo(function KomposisiProdukChart({
                   tickFormatter={(v) => Number(v).toLocaleString("id-ID")}
                 />
                 <Tooltip cursor={{ fill: "rgba(148,163,184,0.12)" }} content={<KomposisiTooltip total={total} />} />
-                <Bar dataKey="value" radius={[6, 6, 0, 0]} maxBarSize={36}>
+                <Bar dataKey="value" radius={[8, 8, 0, 0]} maxBarSize={38}>
                   {chartData.map((entry, index) => (
                     <Cell key={`cell-${index}`} fill={entry.color} />
                   ))}
@@ -159,7 +158,8 @@ export const KomposisiProdukChart = memo(function KomposisiProdukChart({
                   cy="50%"
                   innerRadius={pieRadiusInner}
                   outerRadius={pieRadiusOuter}
-                  paddingAngle={2.5}
+                  paddingAngle={3.5}
+                  cornerRadius={6}
                   strokeWidth={0}
                   dataKey="value"
                 >
@@ -174,7 +174,7 @@ export const KomposisiProdukChart = memo(function KomposisiProdukChart({
         )}
         {chartType === "donut" && chartData.length > 0 && (
           <div className="absolute inset-0 flex flex-col items-center justify-center pointer-events-none">
-            <span className="text-[11px] text-neutral-500 dark:text-neutral-400 font-semibold uppercase tracking-wider leading-none">
+            <span className="text-[10px] text-neutral-500 dark:text-neutral-400 font-semibold uppercase tracking-wider leading-none">
               Total
             </span>
             <span
@@ -183,30 +183,39 @@ export const KomposisiProdukChart = memo(function KomposisiProdukChart({
             >
               {totalText}
             </span>
-            <span className="text-[11px] text-neutral-500 dark:text-neutral-400 font-medium leading-none">btl</span>
+            <span className="text-[10px] text-neutral-500 dark:text-neutral-400 font-medium leading-none">btl</span>
           </div>
         )}
       </div>
 
-      {/* Daftar rincian produk terpadu (menggantikan tabel duplikat) */}
-      <div className="divide-y divide-[var(--divider)] border-t border-[var(--line)] text-xs">
+      {/* Rincian produk terpadu dengan capsule share bar */}
+      <div className="space-y-2 pt-2 border-t border-[var(--line)] text-xs">
         {allItems.map((entry) => {
           const percentage = total > 0 ? Math.round((entry.value / total) * 100) : 0;
+          const barW = entry.value > 0 ? Math.max(4, percentage) : 0;
           return (
-            <div key={entry.key} className="flex items-center justify-between gap-2 py-2">
-              <div className="flex items-center gap-2 min-w-0">
-                <span className="w-2.5 h-2.5 rounded-full shrink-0" style={{ backgroundColor: entry.color }} />
-                <span className="font-semibold text-neutral-800 dark:text-neutral-100 truncate">{entry.name}</span>
-              </div>
-              <div className="flex items-center gap-2.5 shrink-0 font-mono tabular-nums">
-                {rataItem && (
-                  <span className="text-xs font-semibold text-neutral-500 dark:text-neutral-400">
-                    {Math.trunc(entry.rata).toLocaleString("id-ID")} btl/hr
+            <div key={entry.key} className="space-y-1">
+              <div className="flex items-center justify-between gap-2">
+                <div className="flex items-center gap-2 min-w-0">
+                  <span className="w-2.5 h-2.5 rounded-full shrink-0" style={{ backgroundColor: entry.color }} />
+                  <span className="font-semibold text-neutral-800 dark:text-neutral-100 truncate">{entry.name}</span>
+                </div>
+                <div className="flex items-center gap-2 shrink-0 font-mono tabular-nums">
+                  {rataItem && (
+                    <span className="text-[11px] font-semibold text-neutral-500 dark:text-neutral-400">
+                      {Math.trunc(entry.rata).toLocaleString("id-ID")}/hr
+                    </span>
+                  )}
+                  <span className="font-bold text-neutral-900 dark:text-white min-w-[32px] text-right">
+                    {percentage}%
                   </span>
-                )}
-                <span className="font-bold text-neutral-900 dark:text-white min-w-[34px] text-right">
-                  {percentage}%
-                </span>
+                </div>
+              </div>
+              <div className="h-1.5 rounded-full bg-neutral-100 dark:bg-neutral-800 overflow-hidden">
+                <div
+                  className="h-full rounded-full transition-all duration-300"
+                  style={{ width: `${barW}%`, backgroundColor: entry.color }}
+                />
               </div>
             </div>
           );
@@ -248,7 +257,7 @@ const CustomSektorTooltip = ({ active, payload }: any) => {
 
 export const SektorTimChart = memo(function SektorTimChart({
   data = [],
-  chartType = "radar",
+  chartType = "bar",
   colors,
   accentColor = "#1d4f91",
   monthlyTargetTotal,
@@ -258,10 +267,13 @@ export const SektorTimChart = memo(function SektorTimChart({
     color: colors && colors.length ? colors[i % colors.length] : d.color,
   }));
 
+  const sortedCapsuleData = useMemo(
+    () => [...coloredData].sort((a, b) => b.value - a.value),
+    [coloredData]
+  );
+
   const totalValue = coloredData.reduce((sum, item) => sum + item.value, 0);
   const maxRaw = Math.max(1, ...coloredData.map((d) => d.value));
-  // Skala otomatis mengikuti penjualan tertinggi per potensi: kurva mengembang setiap penjualan
-  // di sebuah potensi bertambah (tidak lagi terkunci ke patokan target/500 botol yang membuat kurva kecil).
   void monthlyTargetTotal;
   const ceiling = Math.max(maxRaw * 1.2, 10);
   const radarData = coloredData.map((d) => ({
@@ -277,12 +289,49 @@ export const SektorTimChart = memo(function SektorTimChart({
     );
   }
 
+  if (chartType === "bar") {
+    return (
+      <div className="w-full flex flex-col gap-3">
+        <div className="space-y-2.5">
+          {sortedCapsuleData.map((item) => {
+            const pct = totalValue > 0 ? Math.round((item.value / totalValue) * 100) : 0;
+            const barW = item.value > 0 ? Math.max(6, Math.round((item.value / maxRaw) * 100)) : 0;
+            return (
+              <div key={item.name} className="space-y-1">
+                <div className="flex items-center justify-between gap-2 text-xs">
+                  <span className="inline-flex items-center gap-1.5 font-semibold text-neutral-800 dark:text-neutral-100 min-w-0 truncate">
+                    <span className="w-2.5 h-2.5 rounded-full shrink-0" style={{ backgroundColor: item.color }} />
+                    <span className="truncate">{item.name}</span>
+                  </span>
+                  <span className="font-mono tabular-nums font-bold text-neutral-900 dark:text-white shrink-0">
+                    {Math.trunc(item.value).toLocaleString("id-ID")}{" "}
+                    <span className="font-semibold text-neutral-500 dark:text-neutral-400 text-[11px]">({pct}%)</span>
+                  </span>
+                </div>
+                <div className="h-3 rounded-full bg-neutral-100 dark:bg-neutral-800 overflow-hidden p-0.5">
+                  <div
+                    className="h-full rounded-full transition-all duration-300"
+                    style={{ width: `${barW}%`, backgroundColor: item.color }}
+                  />
+                </div>
+              </div>
+            );
+          })}
+        </div>
+        <div className="flex items-center justify-between pt-2 border-t border-[var(--line)] text-[11px] font-mono tabular-nums text-neutral-500 dark:text-neutral-400">
+          <span>Total Potensi</span>
+          <strong className="text-neutral-900 dark:text-white">{Math.trunc(totalValue).toLocaleString("id-ID")} btl</strong>
+        </div>
+      </div>
+    );
+  }
+
   return (
     <div className="w-full flex flex-col gap-2">
-      <div className="w-full h-[210px] sm:h-[225px]">
+      <div className="w-full h-[210px] sm:h-[225px] relative">
         <ResponsiveContainer width="100%" height="100%">
           {chartType === "radar" ? (
-            <RadarChart cx="50%" cy="50%" outerRadius="72%" data={radarData}>
+            <RadarChart cx="50%" cy="50%" outerRadius="70%" data={radarData}>
               <PolarGrid stroke="var(--line-strong)" strokeOpacity={0.7} />
               <PolarAngleAxis
                 dataKey="name"
@@ -294,96 +343,44 @@ export const SektorTimChart = memo(function SektorTimChart({
                 name="Penjualan"
                 dataKey="radarValue"
                 stroke={accentColor}
-                strokeWidth={2}
+                strokeWidth={2.2}
                 fill={accentColor}
                 fillOpacity={0.28}
+                dot={{ r: 3, fill: accentColor, stroke: "#fff", strokeWidth: 1.5 }}
               />
             </RadarChart>
-          ) : chartType === "donut" ? (
+          ) : (
             <PieChart>
               <Pie
                 data={coloredData}
                 cx="50%"
                 cy="50%"
-                innerRadius={44}
-                outerRadius={72}
-                paddingAngle={2}
+                innerRadius={48}
+                outerRadius={76}
+                paddingAngle={3}
+                cornerRadius={5}
                 strokeWidth={0}
                 dataKey="value"
-                labelLine={false}
-                label={(props: any) => {
-                  const { cx, cy, midAngle, outerRadius, fill, percent, value } = props;
-                  if (percent < 0.04) return null;
-                  const RADIAN = Math.PI / 180;
-                  const radius = outerRadius * 1.16;
-                  const x = cx + radius * Math.cos(-midAngle * RADIAN);
-                  const y = cy + radius * Math.sin(-midAngle * RADIAN);
-                  return (
-                    <text
-                      x={x}
-                      y={y}
-                      fill={fill}
-                      textAnchor={x > cx ? "start" : "end"}
-                      dominantBaseline="central"
-                      fontSize={10}
-                      fontWeight={700}
-                    >
-                      {`${value.toLocaleString("id-ID")} (${(percent * 100).toFixed(0)}%)`}
-                    </text>
-                  );
-                }}
               >
                 {coloredData.map((entry, index) => (
                   <Cell key={`cell-${index}`} fill={entry.color} />
                 ))}
               </Pie>
               <Tooltip content={<CustomSektorTooltip />} />
-              <Legend wrapperStyle={{ fontSize: 11, paddingTop: 4 }} />
             </PieChart>
-          ) : (
-            <BarChart data={coloredData} layout="vertical" margin={{ top: 4, right: 68, left: 4, bottom: 4 }}>
-              <CartesianGrid strokeDasharray="3 3" stroke="var(--line)" horizontal={false} />
-              <XAxis
-                type="number"
-                stroke="#94a3b8"
-                fontSize={10}
-                tickLine={false}
-                axisLine={false}
-                tickFormatter={(v) => Number(v).toLocaleString("id-ID")}
-              />
-              <YAxis
-                dataKey="name"
-                type="category"
-                stroke="#94a3b8"
-                fontSize={11}
-                fontWeight={600}
-                tickLine={false}
-                axisLine={false}
-                width={58}
-              />
-              <Tooltip content={<CustomSektorTooltip />} />
-              <Bar dataKey="value" name="Volume" radius={[0, 4, 4, 0]} maxBarSize={24}>
-                <LabelList
-                  dataKey="value"
-                  position="right"
-                  fontSize={10}
-                  className="fill-neutral-600 dark:fill-neutral-300"
-                  fontWeight="bold"
-                  formatter={(val: number) => {
-                    const pct = totalValue > 0 ? ((val / totalValue) * 100).toFixed(0) : "0";
-                    return `${val.toLocaleString("id-ID")} (${pct}%)`;
-                  }}
-                />
-                {coloredData.map((entry, index) => (
-                  <Cell key={`cell-${index}`} fill={entry.color} />
-                ))}
-              </Bar>
-            </BarChart>
           )}
         </ResponsiveContainer>
+        {chartType === "donut" && (
+          <div className="absolute inset-0 flex flex-col items-center justify-center pointer-events-none">
+            <span className="text-[10px] font-semibold uppercase tracking-wider text-neutral-500 dark:text-neutral-400">Total</span>
+            <span className="text-sm font-extrabold font-mono tabular-nums text-neutral-900 dark:text-white">
+              {Math.trunc(totalValue).toLocaleString("id-ID")}
+            </span>
+          </div>
+        )}
       </div>
 
-      {/* Ringkasan angka potensi terkompak agar terbaca tanpa harus hover */}
+      {/* Ringkasan angka potensi terkompak */}
       <div className="grid grid-cols-2 gap-x-3 gap-y-1.5 pt-2 border-t border-[var(--line)] text-[11px]">
         {coloredData.map((item) => {
           const pct = totalValue > 0 ? Math.round((item.value / totalValue) * 100) : 0;
@@ -632,7 +629,7 @@ export const PerformaAreaChart = memo(function PerformaAreaChart({
                 fontSize: "11px",
               }}
             />
-            <Bar dataKey="value" radius={[6, 6, 0, 0]} maxBarSize={48}>
+            <Bar dataKey="value" radius={[8, 8, 0, 0]} maxBarSize={48}>
               {barRows.map((entry, idx) => (
                 <Cell key={idx} fill={entry.fill} />
               ))}
@@ -651,51 +648,54 @@ export const PerformaAreaChart = memo(function PerformaAreaChart({
     );
   }
 
+  let peakIdx = 0;
+  data.forEach((d, idx) => {
+    if (d.actual >= data[peakIdx].actual) peakIdx = idx;
+  });
+  const lastIdx = data.length - 1;
+
   return (
-    <div className="w-full flex-1 min-h-[185px]">
-      <ResponsiveContainer width="100%" height="100%" minHeight={185}>
-        <AreaChart data={data} margin={{ top: 10, right: 8, left: -16, bottom: 0 }}>
+    <div className="w-full flex-1 min-h-[195px]">
+      <ResponsiveContainer width="100%" height="100%" minHeight={195}>
+        <ComposedChart data={data} margin={{ top: 12, right: 8, left: -16, bottom: 0 }} barCategoryGap="24%">
           <defs>
-            <linearGradient id="areaActualGrad" x1="0" y1="0" x2="0" y2="1">
-              <stop offset="0%" stopColor={primaryColor} stopOpacity={0.32} />
-              <stop offset="100%" stopColor={primaryColor} stopOpacity={0.02} />
-            </linearGradient>
             <linearGradient id="areaRefGrad" x1="0" y1="0" x2="0" y2="1">
-              <stop offset="0%" stopColor={refColor} stopOpacity={0.18} />
-              <stop offset="100%" stopColor={refColor} stopOpacity={0.0} />
+              <stop offset="0%" stopColor={refColor} stopOpacity={0.28} />
+              <stop offset="100%" stopColor={refColor} stopOpacity={0.02} />
             </linearGradient>
           </defs>
           <CartesianGrid strokeDasharray="3 3" stroke="var(--line)" vertical={false} />
-          <XAxis dataKey="label" stroke="#94a3b8" fontSize={10} tickLine={false} axisLine={false} minTickGap={16} />
+          <XAxis dataKey="label" stroke="#94a3b8" fontSize={10} tickLine={false} axisLine={false} minTickGap={14} />
           <YAxis
             stroke="#94a3b8"
             fontSize={9}
             tickLine={false}
             axisLine={false}
-            tickFormatter={(v) => (v >= 1000 ? `${(v / 1000).toFixed(0)}k` : String(v))}
+            domain={[0, (mx: number) => Math.ceil(mx * 1.14)]}
+            tickFormatter={(v) => (v >= 1000 ? `${(v / 1000).toFixed(1).replace(/\.0$/, "")}k` : String(v))}
           />
-          <Tooltip content={<CompareAreaTooltip refLabel={refLabel} />} />
+          <Tooltip cursor={{ fill: "rgba(148,163,184,0.1)" }} content={<CompareAreaTooltip refLabel={refLabel} />} />
+          <Bar dataKey="actual" name="Penjualan" radius={[6, 6, 0, 0]} maxBarSize={22}>
+            {data.map((entry, idx) => {
+              const isPeak = idx === peakIdx;
+              const isLast = idx === lastIdx;
+              const metRef = entry.refValue > 0 && entry.actual >= entry.refValue;
+              const fill = isPeak || isLast ? primaryColor : metRef ? refColor : primaryColor;
+              const opacity = isPeak || isLast ? 0.95 : metRef ? 0.52 : 0.32;
+              return <Cell key={`bar-${idx}`} fill={fill} fillOpacity={opacity} />;
+            })}
+          </Bar>
           <Area
             type="monotone"
             dataKey="refValue"
             name={refLabel}
             stroke={refColor}
-            strokeWidth={1.75}
-            strokeDasharray="4 3"
+            strokeWidth={2.35}
             fill="url(#areaRefGrad)"
-            dot={data.length <= 4 ? { r: 3, strokeWidth: 0, fill: refColor } : false}
+            dot={data.length <= 8 ? { r: 2.5, strokeWidth: 0, fill: refColor } : false}
+            activeDot={{ r: 4.5, strokeWidth: 2, stroke: "#fff", fill: refColor }}
           />
-          <Area
-            type="monotone"
-            dataKey="actual"
-            name="Penjualan"
-            stroke={primaryColor}
-            strokeWidth={2.25}
-            fill="url(#areaActualGrad)"
-            dot={data.length <= 4 ? { r: 3.5, strokeWidth: 1.5, stroke: "#fff", fill: primaryColor } : false}
-            activeDot={{ r: 4, strokeWidth: 2, stroke: "#fff" }}
-          />
-        </AreaChart>
+        </ComposedChart>
       </ResponsiveContainer>
     </div>
   );
@@ -841,6 +841,25 @@ export const TrenHarianJocChart = memo(function TrenHarianJocChart({ data, month
   const lastTx = txDays.length ? txDays[txDays.length - 1].d.day : 0;
   const linePts = (pick: (d: JocDay) => number) => txDays.map(({ d, i }) => ({ x: getX(i), y: getY(pick(d)) }));
   const toPoints = (seg: { x: number; y: number }[]) => seg.map((p) => `${p.x},${p.y}`).join(" ");
+  const toSmoothPath = (pts: { x: number; y: number }[], maxY: number, minY: number) => {
+    if (pts.length === 0) return "";
+    if (pts.length === 1) return `M ${pts[0].x} ${pts[0].y}`;
+    if (pts.length === 2) return `M ${pts[0].x} ${pts[0].y} L ${pts[1].x} ${pts[1].y}`;
+    let d = `M ${pts[0].x} ${pts[0].y}`;
+    for (let i = 0; i < pts.length - 1; i++) {
+      const p0 = pts[Math.max(0, i - 1)];
+      const p1 = pts[i];
+      const p2 = pts[i + 1];
+      const p3 = pts[Math.min(pts.length - 1, i + 2)];
+      const tension = 0.18;
+      const cp1x = p1.x + (p2.x - p0.x) * tension;
+      const cp1y = Math.min(maxY, Math.max(minY, p1.y + (p2.y - p0.y) * tension));
+      const cp2x = p2.x - (p3.x - p1.x) * tension;
+      const cp2y = Math.min(maxY, Math.max(minY, p2.y - (p3.y - p1.y) * tension));
+      d += ` C ${cp1x.toFixed(1)} ${cp1y.toFixed(1)}, ${cp2x.toFixed(1)} ${cp2y.toFixed(1)}, ${p2.x} ${p2.y}`;
+    }
+    return d;
+  };
   const halfDash = Math.max(10, Math.min(24, g.step * 0.35));
   const asLine = (pts: { x: number; y: number }[]) =>
     pts.length === 1 ? [{ x: pts[0].x - halfDash, y: pts[0].y }, { x: pts[0].x + halfDash, y: pts[0].y }] : pts;
@@ -969,20 +988,22 @@ export const TrenHarianJocChart = memo(function TrenHarianJocChart({ data, month
           {days.map((d, i) => {
             if (d.bb <= 0) return null;
             const h = Math.max(2, bbAxis.scale(d.bb) * bbPx);
+            const r = Math.min(4, barW / 2);
             return (
-              <rect key={`bb-${d.day}`} x={getX(i) - barW / 2} y={g.bbBottom - h} width={barW} height={h} rx={2} fill={JC.bb} opacity={d.day === selected?.day ? 0.95 : 0.6} />
+              <rect key={`bb-${d.day}`} x={getX(i) - barW / 2} y={g.bbBottom - h} width={barW} height={h} rx={r} fill={JC.bb} opacity={d.day === selected?.day ? 0.96 : 0.65} />
             );
           })}
 
           {salesPts.length >= 1 && (() => {
             const seg = asLine(salesPts);
+            const smoothD = toSmoothPath(seg, g.salesBottom, g.salesTop);
             return (
               <>
                 <path
-                  d={`M ${seg[0].x} ${g.salesBottom} ` + seg.map((p) => `L ${p.x} ${p.y}`).join(" ") + ` L ${seg[seg.length - 1].x} ${g.salesBottom} Z`}
+                  d={`${smoothD} L ${seg[seg.length - 1].x} ${g.salesBottom} L ${seg[0].x} ${g.salesBottom} Z`}
                   fill="url(#trendSalesGradient)"
                 />
-                <polyline points={toPoints(seg)} fill="none" stroke={JC.sales} strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round" />
+                <path d={smoothD} fill="none" stroke={JC.sales} strokeWidth="2.6" strokeLinecap="round" strokeLinejoin="round" />
               </>
             );
           })()}
@@ -1124,6 +1145,240 @@ export const TrenHarianJocChart = memo(function TrenHarianJocChart({ data, month
               <JocCell label="Balik botol" value={`${fmtNum(selected.bb)} btl`} valueClass="text-blue-600 dark:text-blue-400" />
             </div>
           )}
+        </div>
+      )}
+    </div>
+  );
+});
+
+// 6. Decagon Spider Chart untuk Rata-Rata Harian per YL (Admin Dashboard)
+export interface DecagonYlItem {
+  nama: string;
+  rata2: number;
+  targetYL?: number;
+  akumulasi?: number;
+}
+
+interface DecagonRata2Props {
+  yls: DecagonYlItem[];
+  cleanName?: (nama: string) => string;
+  minThreshold?: number;
+  accentColor?: string;
+}
+
+export const DecagonRata2YlChart = memo(function DecagonRata2YlChart({
+  yls,
+  cleanName,
+  minThreshold = 250,
+  accentColor = "#1d4f91",
+}: DecagonRata2Props) {
+  const items = useMemo(() => {
+    const list = (yls || []).map((y) => {
+      const cleaned = typeof cleanName === "function" ? cleanName(y.nama) : y.nama;
+      const first = String(cleaned || y.nama || "").trim().split(/\s+/)[0] || String(y.nama || "");
+      return {
+        fullName: String(y.nama || ""),
+        shortName: first.length > 8 ? first.slice(0, 7) + "…" : first,
+        rata2: Math.max(0, Math.round(Number(y.rata2) || 0)),
+        targetYL: Math.max(0, Math.round(Number(y.targetYL) || 0)),
+        akumulasi: Math.max(0, Math.trunc(Number(y.akumulasi) || 0)),
+      };
+    });
+    return list.sort((a, b) => a.fullName.localeCompare(b.fullName, "id-ID"));
+  }, [yls, cleanName]);
+
+  const [activeIdx, setActiveIdx] = useState<number>(0);
+
+  if (items.length < 3) {
+    return (
+      <div className="w-full py-6 text-center text-xs text-neutral-400 dark:text-neutral-500">
+        Belum cukup data YL untuk grafik decagon
+      </div>
+    );
+  }
+
+  const N = items.length;
+  const maxVal = Math.max(minThreshold * 1.4, ...items.map((d) => d.rata2));
+  const scaleCeiling = Math.max(400, Math.ceil(maxVal / 50) * 50);
+
+  const cx = 160;
+  const cy = 134;
+  const maxR = 88;
+  const levels = [0.25, 0.5, 0.75, 1];
+
+  const ptAt = (idx: number, ratio: number, extraR = 0) => {
+    const angle = -Math.PI / 2 + (idx / N) * Math.PI * 2;
+    const r = ratio * maxR + extraR;
+    return {
+      x: cx + r * Math.cos(angle),
+      y: cy + r * Math.sin(angle),
+      cos: Math.cos(angle),
+      sin: Math.sin(angle),
+    };
+  };
+
+  const polyPoints = (ratioOrFn: number | ((idx: number) => number)) =>
+    items
+      .map((_, i) => {
+        const r = typeof ratioOrFn === "function" ? ratioOrFn(i) : ratioOrFn;
+        const p = ptAt(i, Math.min(1, Math.max(0.04, r)));
+        return `${p.x.toFixed(1)},${p.y.toFixed(1)}`;
+      })
+      .join(" ");
+
+  const thresholdRatio = Math.min(1, minThreshold / scaleCeiling);
+  const safeActiveIdx = activeIdx >= 0 && activeIdx < N ? activeIdx : 0;
+  const activeItem = items[safeActiveIdx];
+
+  return (
+    <div className="w-full flex flex-col gap-2">
+      <div className="w-full flex items-center justify-center">
+        <svg
+          viewBox="0 0 320 272"
+          className="w-full h-auto max-w-[330px] select-none overflow-visible"
+          role="img"
+          aria-label="Grafik melingkar decagon rata-rata penjualan per YL"
+        >
+          <defs>
+            <radialGradient id="decagonFillGrad" cx="50%" cy="50%" r="55%">
+              <stop offset="0%" stopColor={accentColor} stopOpacity="0.16" />
+              <stop offset="100%" stopColor={accentColor} stopOpacity="0.42" />
+            </radialGradient>
+          </defs>
+
+          {/* Concentric decagon web rings */}
+          {levels.map((lv, li) => (
+            <polygon
+              key={`web-${li}`}
+              points={polyPoints(lv)}
+              fill={li === levels.length - 1 ? "var(--bg-inset)" : "none"}
+              fillOpacity={li === levels.length - 1 ? 0.55 : 0}
+              stroke="var(--line-strong)"
+              strokeOpacity={li === levels.length - 1 ? 0.85 : 0.45}
+              strokeWidth={1}
+            />
+          ))}
+
+          {/* Radial spokes */}
+          {items.map((_, i) => {
+            const p = ptAt(i, 1);
+            return (
+              <line
+                key={`spoke-${i}`}
+                x1={cx}
+                y1={cy}
+                x2={p.x}
+                y2={p.y}
+                stroke="var(--line-strong)"
+                strokeOpacity={0.45}
+                strokeWidth={1}
+              />
+            );
+          })}
+
+          {/* 250 btl/hr minimum threshold ring */}
+          <polygon
+            points={polyPoints(thresholdRatio)}
+            fill="none"
+            stroke="#10b981"
+            strokeOpacity={0.65}
+            strokeWidth={1.35}
+            strokeDasharray="3.5 3"
+          />
+
+          {/* Shaded data polygon */}
+          <polygon
+            points={polyPoints((i) => items[i].rata2 / scaleCeiling)}
+            fill="url(#decagonFillGrad)"
+            stroke={accentColor}
+            strokeWidth={2.2}
+            strokeLinejoin="round"
+          />
+
+          {/* Scale hint on top spoke */}
+          <text
+            x={cx + 3}
+            y={cy - maxR * thresholdRatio - 3}
+            fontSize="8.5"
+            fontWeight="700"
+            className="fill-emerald-600 dark:fill-emerald-400 font-mono"
+          >
+            {minThreshold}
+          </text>
+
+          {/* Vertex dots + outer perimeter labels */}
+          {items.map((item, i) => {
+            const ratio = Math.min(1, Math.max(0.05, item.rata2 / scaleCeiling));
+            const vp = ptAt(i, ratio);
+            const lp = ptAt(i, 1, 16);
+            const isActive = i === safeActiveIdx;
+            const lolos = item.rata2 >= minThreshold;
+            const dotColor = lolos ? "#059669" : "#e11d48";
+            const anchor = Math.abs(lp.cos) < 0.2 ? "middle" : lp.cos > 0 ? "start" : "end";
+            const dy = lp.sin < -0.65 ? -2 : lp.sin > 0.65 ? 9 : 3;
+
+            return (
+              <g
+                key={item.fullName}
+                className="cursor-pointer"
+                onMouseEnter={() => setActiveIdx(i)}
+                onClick={() => setActiveIdx(i)}
+                onTouchStart={() => setActiveIdx(i)}
+              >
+                <circle cx={vp.x} cy={vp.y} r={isActive ? 9 : 6} fill={dotColor} fillOpacity={isActive ? 0.22 : 0} />
+                <circle
+                  cx={vp.x}
+                  cy={vp.y}
+                  r={isActive ? 4.8 : 3.4}
+                  fill={dotColor}
+                  stroke="#fff"
+                  strokeWidth={1.5}
+                  className="dark:stroke-neutral-900"
+                />
+                <text
+                  x={lp.x}
+                  y={lp.y + dy}
+                  textAnchor={anchor}
+                  fontSize={isActive ? "10.5" : "9.5"}
+                  fontWeight={isActive ? "800" : "600"}
+                  className={
+                    isActive
+                      ? "fill-neutral-900 dark:fill-white"
+                      : "fill-neutral-600 dark:fill-neutral-300"
+                  }
+                >
+                  {item.shortName}
+                </text>
+                <text
+                  x={lp.x}
+                  y={lp.y + dy + 10.5}
+                  textAnchor={anchor}
+                  fontSize="9"
+                  fontWeight="700"
+                  className={`font-mono ${
+                    lolos ? "fill-emerald-700 dark:fill-emerald-400" : "fill-rose-600 dark:fill-rose-400"
+                  }`}
+                >
+                  {item.rata2}
+                </text>
+              </g>
+            );
+          })}
+        </svg>
+      </div>
+
+      {/* Ringkasan YL aktif saat disentuh/hover */}
+      {activeItem && (
+        <div className="flex items-center justify-between gap-2 px-2.5 py-1.5 rounded-lg bg-[var(--bg-inset)] border border-[var(--line)] text-[11px]">
+          <span className="font-bold text-neutral-900 dark:text-white truncate">{activeItem.fullName}</span>
+          <span className="font-mono tabular-nums shrink-0 flex items-center gap-2">
+            <span className={activeItem.rata2 >= minThreshold ? "font-bold text-emerald-600 dark:text-emerald-400" : "font-bold text-rose-600 dark:text-rose-400"}>
+              {activeItem.rata2}/hr
+            </span>
+            {activeItem.targetYL > 0 && (
+              <span className="text-neutral-500 dark:text-neutral-400">Tgt {activeItem.targetYL}</span>
+            )}
+          </span>
         </div>
       )}
     </div>
