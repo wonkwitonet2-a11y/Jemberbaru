@@ -322,6 +322,7 @@ export function ManagerView({
   
   // Breakdown Plan & Realisasi state (Manager)
   const [breakdownPlanMap, setBreakdownPlanMap] = useState<BreakdownGridMap>({});
+  const [pdmDebug, setPdmDebug] = useState<Array<{ dari: string; yl: string; area?: string; ke: string; hasil: string }>>([]);
   const [breakdownRealisasiMap, setBreakdownRealisasiMap] = useState<BreakdownGridMap>({});
   // Bulan pemilik isi state grid & target saat ini. Dipakai agar state bulan lama TIDAK pernah
   // tertulis ke cache localStorage bulan baru saat pindah bulan.
@@ -1899,6 +1900,43 @@ export function ManagerView({
     return hasil.length > 0 ? hasil : bdDays;
   }, [ylList, bdJadwalMap, globalMonth, bdDays, realizedDaysInfo, activeGridMap, gridSubMode]);
 
+  // Statistik mode Breakdown yang HANYA menghitung kolom tanggal yang tampil di grid (bdShownDays),
+  // bukan semua tanggal 1-31. Isian rencana di tanggal non-kunjungan (tersembunyi) tidak ikut terhitung.
+  const bdStatsShown = useMemo(() => {
+    const pembagi = monthlyGridStats.pembagi || 0;
+    const rows = activeYLsList.filter((y: any) => y.status !== "nonaktif");
+    const nYl = rows.length;
+    let akm = 0, u250 = 0, u300 = 0;
+    const hariAktif = new Set<number>();
+    rows.forEach((yl: any) => {
+      const area = String(yl.area).substring(0, 3);
+      let tot = 0;
+      bdShownDays.forEach((d) => {
+        const dd: any = (activeBreakdownPlanMap as any)?.[area]?.days?.[String(d)];
+        const v = dd ? (Number(dd.yo) || 0) + (Number(dd.om) || 0) + (Number(dd.os) || 0) + (Number(dd.yt) || 0) : 0;
+        if (v > 0) hariAktif.add(d);
+        tot += v;
+      });
+      akm += tot;
+      const r = pembagi > 0 ? Math.trunc(tot / pembagi) : 0;
+      if (r < 250) u250++;
+      if (r < 300) u300++;
+    });
+    const dTgt = akm - monthlyGridStats.totalTarget;
+    const dBl = akm - monthlyGridStats.totalBL;
+    const dTl = akm - monthlyGridStats.totalTL;
+    return {
+      akm, pembagi, nYl, hari: hariAktif.size, u250, u300,
+      rata2: pembagi > 0 ? Math.trunc(akm / pembagi) : 0,
+      sYl: pembagi > 0 && nYl > 0 ? Math.trunc(akm / (pembagi * nYl)) : 0,
+      dTgt, dBl, dTl,
+      pTgt: monthlyGridStats.totalTarget > 0 ? (akm / monthlyGridStats.totalTarget) * 100 : 0,
+      pBl: monthlyGridStats.totalBL > 0 ? (akm / monthlyGridStats.totalBL) * 100 : 0,
+      pTl: monthlyGridStats.totalTL > 0 ? (akm / monthlyGridStats.totalTL) * 100 : 0,
+      fmtDiff: (v: number) => `${v >= 0 ? "+" : "−"}${Math.abs(v).toLocaleString("id-ID")}`,
+    };
+  }, [activeYLsList, bdShownDays, activeBreakdownPlanMap, monthlyGridStats]);
+
   // === Grid BD & Realisasi — sistem spreadsheet baru (useSimpleGrid) ===
   // Menggantikan sistem lama (gridSelection/touchStartRef/handleTouchMoveGrid
   // di bawah) yang ternyata sudah mati total (tidak ada onTouchStart yang
@@ -2467,6 +2505,7 @@ export function ManagerView({
       if (res && res.ok) {
         // Server = satu-satunya sumber kebenaran. Server kosong berarti bulan itu memang belum ada data
         // (cache localStorage hanya dipakai bila server tidak bisa dihubungi, lihat cabang else di bawah).
+        setPdmDebug(Array.isArray(res.pdmDebug) ? res.pdmDebug : []);
         const serverPlan = res.breakdownPlan || {};
         const serverReal = res.breakdownRealisasi || {};
         
@@ -2493,6 +2532,12 @@ export function ManagerView({
           if (dayTeamTotal > 0) realizedDays.push(d);
         }
 
+        const pdmApplied = new Set<string>();
+        (Array.isArray(res.pdmDebug) ? res.pdmDebug : []).forEach((x: any) => {
+          if ((x.hasil === "dipakai" || x.hasil === "isi sudah sama") && x.area && x.ke && x.ke.startsWith(month)) {
+            pdmApplied.add(`${String(x.area).replace(/\D/g, "").slice(-2)}|${parseInt(x.ke.slice(8), 10)}`);
+          }
+        });
         const autoSyncedPlan: BreakdownGridMap = JSON.parse(JSON.stringify(mergedPlan || {}));
         if (realizedDays.length > 0) {
           Object.keys(mergedReal || {}).forEach((area) => {
@@ -2506,6 +2551,8 @@ export function ManagerView({
 
             realizedDays.forEach((d) => {
               const dStr = String(d);
+              // Sel yang sudah diisi PDM Hari Ini (server) jangan ditimpa salinan realisasi
+              if (pdmApplied.has(`${String(area).replace(/\D/g, "").slice(-2)}|${d}`)) return;
               const rDay = mergedReal[area]?.days?.[dStr] || mergedReal[area]?.days?.[d] || { yo: 0, om: 0, os: 0, yt: 0 };
               autoSyncedPlan[area].days[dStr] = {
                 yo: Number(rDay.yo) || 0,
@@ -2618,6 +2665,24 @@ export function ManagerView({
       window.removeEventListener("bd_realisasi_updated", handleSyncEvent);
     };
   }, [globalMonth]);
+
+  // Muat ulang Breakdown dari server tiap kali tab BD&Real / sub-tab Breakdown dibuka dan saat aplikasi
+  // kembali aktif. PDM Hari Ini yang diinput dari perangkat/sesi lain (atau dari BK) menggantikan breakdown
+  // kunjungan berikutnya DI SERVER; tanpa ini layar admin tetap menampilkan salinan lama.
+  // fetchBreakdownPlan sudah menahan diri bila Admin punya edit yang belum tersimpan.
+  useEffect(() => {
+    if (activeTab !== "breakdown") return;
+    fetchBreakdownPlan(globalMonth);
+    const onVisible = () => {
+      if (document.visibilityState === "visible") fetchBreakdownPlan(globalMonth);
+    };
+    document.addEventListener("visibilitychange", onVisible);
+    window.addEventListener("focus", onVisible);
+    return () => {
+      document.removeEventListener("visibilitychange", onVisible);
+      window.removeEventListener("focus", onVisible);
+    };
+  }, [activeTab, gridSubMode, globalMonth]);
 
   const breakdownPlanMapRef = useRef(breakdownPlanMap);
   const breakdownRealisasiMapRef = useRef(breakdownRealisasiMap);
@@ -4062,6 +4127,21 @@ export function ManagerView({
 
               </div>
 
+              {gridSubMode === "BD" && pdmDebug.length > 0 && (
+                <details style={{ fontSize: "0.75rem", margin: "4px 0" }}>
+                  <summary style={{ cursor: "pointer", fontWeight: 700 }}>
+                    Cek PDM → Breakdown ({pdmDebug.filter((x) => x.hasil === "dipakai" || x.hasil === "isi sudah sama").length}/{pdmDebug.length} terpakai)
+                  </summary>
+                  <div style={{ maxHeight: 180, overflowY: "auto", marginTop: 4 }}>
+                    {pdmDebug.map((x, i) => (
+                      <div key={i} style={{ padding: "2px 0", borderBottom: "1px solid var(--line, #8883)" }}>
+                        <strong>{x.yl}</strong> · PDM tgl {x.dari.slice(8)} → tgl {x.ke === "-" ? "-" : x.ke.slice(8)}: {x.hasil}
+                      </div>
+                    ))}
+                  </div>
+                </details>
+              )}
+
               {gridSubMode === "Realisasi" ? (
                 <div className="grid grid-cols-4 lg:grid-cols-6 gap-1">
                   <BdMini label="Akm" value={nf(rs.akm)} sub={`${rs.hari} hari`} />
@@ -4079,14 +4159,14 @@ export function ManagerView({
                 </div>
               ) : (
               <div className="grid grid-cols-4 lg:grid-cols-6 gap-1">
-                <BdMini label="Akm" value={nf(bdStats.akm)} sub={`${bdStats.hari} hari`} />
-                <BdMini label="Rata2/hari" value={nf(bdStats.rata2)} sub={`bagi ${bdStats.pembagi}`} />
-                <BdMini label="S/YL" value={nf(bdStats.sYl)} sub={`${bdStats.nYl} YL`} />
-                <BdMini label="vs Tgt" value={bdStats.fmtDiff(bdStats.dTgt)} sub={`${formatTruncated(bdStats.pTgt, 1, false)}%`} tone={bdStats.dTgt >= 0 ? "ok" : "bad"} />
-                <BdMini label="vs BL" value={bdStats.fmtDiff(bdStats.dBl)} sub={`${formatTruncated(bdStats.pBl, 1, false)}%`} tone={bdStats.dBl >= 0 ? "ok" : "bad"} />
-                <BdMini label="vs TL" value={bdStats.fmtDiff(bdStats.dTl)} sub={`${formatTruncated(bdStats.pTl, 1, false)}%`} tone={bdStats.dTl >= 0 ? "ok" : "bad"} />
-                <BdMini label="Rata2<250" value={`${bdStats.u250} YL`} tone={bdStats.u250 > 0 ? "bad" : "ok"} />
-                <BdMini label="Rata2<300" value={`${bdStats.u300} YL`} tone={bdStats.u300 > 0 ? "warn" : "ok"} />
+                <BdMini label="Akm" value={nf(bdStatsShown.akm)} sub={`${bdStatsShown.hari} hari`} />
+                <BdMini label="Rata2/hari" value={nf(bdStatsShown.rata2)} sub={`bagi ${bdStatsShown.pembagi}`} />
+                <BdMini label="S/YL" value={nf(bdStatsShown.sYl)} sub={`${bdStatsShown.nYl} YL`} />
+                <BdMini label="vs Tgt" value={bdStatsShown.fmtDiff(bdStatsShown.dTgt)} sub={`${formatTruncated(bdStatsShown.pTgt, 1, false)}%`} tone={bdStatsShown.dTgt >= 0 ? "ok" : "bad"} />
+                <BdMini label="vs BL" value={bdStatsShown.fmtDiff(bdStatsShown.dBl)} sub={`${formatTruncated(bdStatsShown.pBl, 1, false)}%`} tone={bdStatsShown.dBl >= 0 ? "ok" : "bad"} />
+                <BdMini label="vs TL" value={bdStatsShown.fmtDiff(bdStatsShown.dTl)} sub={`${formatTruncated(bdStatsShown.pTl, 1, false)}%`} tone={bdStatsShown.dTl >= 0 ? "ok" : "bad"} />
+                <BdMini label="Rata2<250" value={`${bdStatsShown.u250} YL`} tone={bdStatsShown.u250 > 0 ? "bad" : "ok"} />
+                <BdMini label="Rata2<300" value={`${bdStatsShown.u300} YL`} tone={bdStatsShown.u300 > 0 ? "warn" : "ok"} />
               </div>
               )}
 

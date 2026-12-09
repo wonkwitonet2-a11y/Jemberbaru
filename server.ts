@@ -3955,9 +3955,9 @@ function applyPdmHariIniToNextVisitBreakdown(
     forceOverwrite?: boolean;
     onlyTargetMonth?: string | null;
   }
-): { updated: boolean; nextDateKey?: string; nextMonth?: string } {
+): { updated: boolean; nextDateKey?: string; nextMonth?: string; reason?: string } {
   const { dateKey, areaKey, cleanName = "", pdmHariIni, jadwal, stampNow = 0, forceOverwrite = true, onlyTargetMonth = null } = opts;
-  if (!areaKey || !/^\d{4}-\d{2}-\d{2}$/.test(dateKey) || !pdmHariIni) return { updated: false };
+  if (!areaKey || !/^\d{4}-\d{2}-\d{2}$/.test(dateKey) || !pdmHariIni) return { updated: false, reason: "data PDM tidak lengkap" };
 
   const nv = {
     yo: Math.max(0, Math.round(Number(pdmHariIni.yo) || 0)),
@@ -3965,14 +3965,14 @@ function applyPdmHariIniToNextVisitBreakdown(
     os: Math.max(0, Math.round(Number(pdmHariIni.os) || 0)),
     yt: Math.max(0, Math.round(Number(pdmHariIni.yt) || 0)),
   };
-  if (nv.yo + nv.om + nv.os + nv.yt <= 0) return { updated: false };
+  if (nv.yo + nv.om + nv.os + nv.yt <= 0) return { updated: false, reason: "PDM Hari Ini = 0" };
 
   const extraDates = jadwal?.cfg?.mode === "manual" ? collectManualFuturePlanDates(db, areaKey, dateKey) : null;
   const nextDateKey = nextScheduledVisitDate(dateKey, jadwal, extraDates);
-  if (!nextDateKey) return { updated: false };
+  if (!nextDateKey) return { updated: false, reason: "tanggal kunjungan berikutnya tidak ditemukan di jadwal" };
 
   const nextMonth = nextDateKey.slice(0, 7);
-  if (onlyTargetMonth && nextMonth !== onlyTargetMonth) return { updated: false, nextDateKey, nextMonth };
+  if (onlyTargetMonth && nextMonth !== onlyTargetMonth) return { updated: false, nextDateKey, nextMonth, reason: "kunjungan berikutnya di bulan lain" };
   const nextDayStr = String(Number(nextDateKey.slice(8, 10)));
 
   // Prioritas Realisasi > PDM > Breakdown: jangan menimpa tanggal yang sudah punya realisasi
@@ -3981,7 +3981,21 @@ function applyPdmHariIniToNextVisitBreakdown(
   const realSum = realDayNext
     ? (Number(realDayNext.yo) || 0) + (Number(realDayNext.om) || 0) + (Number(realDayNext.os) || 0) + (Number(realDayNext.yt) || 0)
     : 0;
-  if (realSum > 0) return { updated: false, nextDateKey, nextMonth };
+  // Realisasi hanya "mengunci" bila hari tujuan benar-benar sudah ditutup: LHPP-nya sudah disimpan untuk YL ini,
+  // atau tanggalnya sudah lewat. Angka realisasi di tanggal yang belum dikunjungi (data tes/salinan) TIDAK boleh
+  // menghalangi PDM menggantikan Breakdown kunjungan berikutnya.
+  if (realSum > 0) {
+    const lhppNextRows = db.lhppPdm?.[nextDateKey];
+    const lhppNextEntry = lhppNextRows ? pickByArea(lhppNextRows, areaKey) : undefined;
+    const lhppClosed = !!lhppNextEntry && (
+      (Number((lhppNextEntry as any).pdmHariIni?.yo) || 0) + (Number((lhppNextEntry as any).pdmHariIni?.om) || 0) +
+      (Number((lhppNextEntry as any).pdmHariIni?.os) || 0) + (Number((lhppNextEntry as any).pdmHariIni?.yt) || 0) > 0
+    );
+    const todayWib = new Date((Number(stampNow) || Date.now()) + 7 * 3600 * 1000).toISOString().slice(0, 10);
+    if (lhppClosed || nextDateKey < todayWib) {
+      return { updated: false, nextDateKey, nextMonth, reason: "tanggal tujuan sudah ditutup (LHPP tersimpan / tanggal lewat) dan punya realisasi" };
+    }
+  }
 
   // Jangan timpa jika tanggal kunjungan berikutnya sudah punya LHPP PDM resmi dengan PDM Sebelum
   const nextLhppMap = db.lhppPdm?.[nextDateKey];
@@ -3993,7 +4007,7 @@ function applyPdmHariIniToNextVisitBreakdown(
         (Number(nextEntry.pdmSebelum.om) || 0) +
         (Number(nextEntry.pdmSebelum.os) || 0) +
         (Number(nextEntry.pdmSebelum.yt) || 0);
-      if (preSum > 0) return { updated: false, nextDateKey, nextMonth };
+      if (preSum > 0) return { updated: false, nextDateKey, nextMonth, reason: "tanggal tujuan sudah punya LHPP PDM Sebelum" };
     }
   }
 
@@ -4007,13 +4021,13 @@ function applyPdmHariIniToNextVisitBreakdown(
   if (!forceOverwrite) {
     const aAt = Number(db.breakdownPlanAtArea?.[nextMonth]?.[targetAreaKey]?.[nextDayStr] ?? db.breakdownPlanAt?.[nextMonth]?.[nextDayStr]) || 0;
     const pAt = Number(stampNow) || 0;
-    if (pAt > 0 && aAt > pAt) return { updated: false, nextDateKey, nextMonth };
+    if (pAt > 0 && aAt > pAt) return { updated: false, nextDateKey, nextMonth, reason: "breakdown tanggal tujuan diedit admin SETELAH PDM disimpan" };
     if (pAt === 0 && aAt > 0) {
       const existingPlanDay = db.breakdownPlan?.[nextMonth]?.[targetAreaKey]?.days?.[nextDayStr];
       const existingSum = existingPlanDay
         ? (Number(existingPlanDay.yo) || 0) + (Number(existingPlanDay.om) || 0) + (Number(existingPlanDay.os) || 0) + (Number(existingPlanDay.yt) || 0)
         : 0;
-      if (existingSum > 0) return { updated: false, nextDateKey, nextMonth };
+      if (existingSum > 0) return { updated: false, nextDateKey, nextMonth, reason: "breakdown tanggal tujuan sudah terisi manual" };
     }
   }
 
@@ -4049,7 +4063,7 @@ function applyPdmHariIniToNextVisitBreakdown(
     db.breakdownPlanAtArea[nextMonth][targetAreaKey][nextDayStr] = writeAt;
   }
 
-  return { updated: changed, nextDateKey, nextMonth };
+  return { updated: changed, nextDateKey, nextMonth, reason: changed ? "dipakai" : "isi sudah sama" };
 }
 
 // GET /api/getBreakdownPlan
@@ -4059,6 +4073,7 @@ app.get("/api/getBreakdownPlan", async (req, res) => {
   let planData = (db.breakdownPlan && db.breakdownPlan[month]) ? db.breakdownPlan[month] : {};
   const realisasiData = (db.breakdownRealisasi && db.breakdownRealisasi[month]) ? db.breakdownRealisasi[month] : {};
   let hasChanges = false;
+  const pdmDebug: Array<{ dari: string; yl: string; area: string; ke: string; hasil: string }> = [];
 
   if (Object.keys(planData).length === 0 && Object.keys(realisasiData).length > 0) {
     planData = JSON.parse(JSON.stringify(realisasiData));
@@ -4129,17 +4144,29 @@ app.get("/api/getBreakdownPlan", async (req, res) => {
         if (!areaKey) continue;
         const cleanName = cleanYlName(matchYl?.nama || k);
         const jadwal = await resolveJadwal(areaKey, cleanName);
+        // PDM lama yang disimpan sebelum ada cap waktu (pdmUpdatedAt kosong): waktunya tidak diketahui, sehingga
+        // dulu SELALU dianggap "sudah terisi manual" dan tidak pernah masuk Breakdown. Terapkan sekali sekarang
+        // lalu beri cap waktu; edit admin sesudahnya tetap menang (aturan edit-terbaru-menang).
+        const legacyPdm = !Number(entry.pdmUpdatedAt);
+        const legacyStamp = Date.now();
         const applied = applyPdmHariIniToNextVisitBreakdown(db, {
           dateKey,
           areaKey,
           cleanName,
           pdmHariIni: entry.pdmHariIni,
           jadwal,
-          stampNow: Number(entry.pdmUpdatedAt) || 0,
-          forceOverwrite: false,
+          stampNow: legacyPdm ? legacyStamp : Number(entry.pdmUpdatedAt),
+          forceOverwrite: legacyPdm,
           onlyTargetMonth: month,
         });
+        if (legacyPdm && applied.nextDateKey && (applied.updated || applied.reason === "isi sudah sama")) {
+          entry.pdmUpdatedAt = legacyStamp;
+          hasChanges = true;
+        }
         if (applied.updated) hasChanges = true;
+        if (dkMonth === month || applied.nextDateKey?.startsWith(month)) {
+          pdmDebug.push({ dari: dateKey, yl: cleanName, area: String(matchYl?.area || ""), ke: applied.nextDateKey || "-", hasil: applied.reason || "-" });
+        }
       }
     }
     planData = (db.breakdownPlan && db.breakdownPlan[month]) ? db.breakdownPlan[month] : planData;
@@ -4151,7 +4178,8 @@ app.get("/api/getBreakdownPlan", async (req, res) => {
     await saveData(db);
   }
 
-  res.json({ ok: true, month, breakdownPlan: planData, breakdownRealisasi: realisasiData });
+  pdmDebug.sort((a, b) => (a.dari < b.dari ? 1 : a.dari > b.dari ? -1 : a.yl.localeCompare(b.yl)));
+  res.json({ ok: true, month, breakdownPlan: planData, breakdownRealisasi: realisasiData, pdmDebug });
 });
 
 // GET /api/getPotensiNotifications
