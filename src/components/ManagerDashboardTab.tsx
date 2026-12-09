@@ -524,28 +524,10 @@ function ManagerDashboardTabInner({
           vsTgtVal >= 100 ? "text-emerald-300" : vsTgtVal >= 85 ? "text-amber-300" : "text-rose-300";
         const lolosCount = ylsList.filter((y: any) => Math.trunc(Number(y?.rata2) || 0) >= RANK_MIN_RATA2).length;
         const underCount = Math.max(0, ylsList.length - lolosCount);
-        const comparisons = [
-          {
-            label: "vs Target",
-            pct: Math.trunc(dashboardData?.vsTarget || 0),
-            diff: formatAkmDiff(akmVsTarget),
-          },
-          {
-            label: "vs Bln Lalu",
-            pct: Math.trunc(dashboardData?.vsBulanLalu || 0),
-            diff: formatAkmDiff(akmVsBulanLalu),
-          },
-          {
-            label: "vs Thn Lalu",
-            pct: Math.trunc(dashboardData?.vsTahunLalu || 0),
-            diff: formatAkmDiff(akmVsTahunLalu),
-          },
-        ];
-
         return (
           <div className={`w-full flex flex-col gap-4 ${isFullscreen ? "p-2 sm:p-4" : "@2xl:grid @2xl:grid-cols-2 @4xl:flex @4xl:flex-col h-full"}`}>
             {/* Kartu 1: Navy Hero Ringkasan Tim (kompak, tanpa ruang kosong) */}
-            <div className="w-full flex flex-col gap-3.5 rounded-2xl text-white bg-gradient-to-br from-[#0C2D57] via-[#143d73] to-[#0f2f5a] dark:from-[#071b38] dark:via-[#0f2f5a] dark:to-[#0C2D57] border border-[#1d4f91]/50 shadow-sm p-4 sm:p-5">
+            <div className="w-full flex flex-col gap-2 rounded-2xl text-white bg-gradient-to-br from-[#0C2D57] via-[#143d73] to-[#0f2f5a] dark:from-[#071b38] dark:via-[#0f2f5a] dark:to-[#0C2D57] border border-[#1d4f91]/50 shadow-sm p-3 sm:p-4">
               <div className="flex items-start justify-between gap-2">
                 <div className="min-w-0">
                   <h2 className="text-sm font-bold tracking-tight text-white flex items-center gap-1.5">
@@ -565,18 +547,24 @@ function ManagerDashboardTabInner({
               <div>
                 <span className="text-[11px] font-medium text-white/75 block">Total Penjualan</span>
                 <div className="flex items-baseline gap-1.5 mt-0.5">
-                  <span className="text-3xl font-extrabold font-mono tabular-nums tracking-tight text-white">
+                  <span className="text-2xl font-extrabold font-mono tabular-nums tracking-tight text-white">
                     {Math.trunc(dashboardData?.totalPenjualan || 0).toLocaleString("id-ID")}
                   </span>
                   <span className="text-xs font-semibold text-white/75">btl</span>
                 </div>
-                <p className={`text-xs font-semibold font-mono tabular-nums mt-1 ${vsTgtTint}`}>
-                  Capaian {vsTgtVal}% vs Target ({formatAkmDiff(akmVsTarget)})
-                </p>
+              </div>
+
+              {/* Capaian & Target (gabungan): gauge + nilai Target / Bulan Lalu / Tahun Lalu */}
+              <div className="rounded-xl bg-white dark:bg-neutral-900 text-neutral-900 dark:text-neutral-100 px-2.5 py-2 flex flex-col gap-1">
+                <div className="flex items-center justify-between gap-2">
+                  <h3 className="bd-title">Capaian &amp; Target</h3>
+                  <span className={`text-[11px] font-semibold font-mono tabular-nums ${vsPctColorClass(vsTgtVal)}`}>{vsTgtVal}% vs Target</span>
+                </div>
+                <CapaianGaugeRow items={gaugeItems} />
               </div>
 
               {/* Sub-metrik Utama */}
-              <div className="grid grid-cols-2 gap-3 pt-3 border-t border-white/15">
+              <div className="grid grid-cols-2 gap-2 pt-2 border-t border-white/15">
                 <div>
                   <span className="text-[11px] text-white/70 block">Rata-Rata Tim</span>
                   <span className="text-base sm:text-lg font-bold font-mono tabular-nums text-white mt-0.5 block break-words">
@@ -594,7 +582,7 @@ function ManagerDashboardTabInner({
               </div>
 
               {/* Ringkasan Operasional */}
-              <div className="grid grid-cols-3 gap-2.5 pt-3 border-t border-white/15 text-left">
+              <div className="grid grid-cols-3 gap-2 pt-2 border-t border-white/15 text-left">
                 <div>
                   <span className="text-[11px] text-white/70 block">JWP / EWP</span>
                   <span className="text-sm font-bold font-mono tabular-nums text-white block mt-0.5">
@@ -628,44 +616,8 @@ function ManagerDashboardTabInner({
               <SampahBotolStrip month={month} />
             </div>
 
-            {/* Kartu: vs Target, vs Bulan Lalu, vs Tahun Lalu (tepat di bawah Ringkasan Tim) */}
-            <div className="bd-card w-full flex flex-col gap-3 p-4 sm:p-5 text-neutral-900 dark:text-neutral-100">
-              <div className="flex items-center justify-between gap-2 pb-2 border-b border-[var(--line)]">
-                <h3 className="bd-title">Capaian &amp; Target</h3>
-              </div>
-            <CapaianGaugeRow items={gaugeItems} />
-            <p className="text-[11px] text-neutral-500 dark:text-neutral-400 font-medium text-center -mt-1">{targetTimSub}</p>
-            <div className="space-y-2.5 pt-2.5 border-t border-[var(--line)]">
-              {comparisons.map((c) => {
-                const barW = Math.min(100, Math.max(0, c.pct));
-                const barBg =
-                  c.pct >= 100
-                    ? "bg-emerald-600 dark:bg-emerald-400"
-                    : c.pct >= 85
-                    ? "bg-brand-600 dark:bg-brand-400"
-                    : c.pct >= 70
-                    ? "bg-amber-500 dark:bg-amber-400"
-                    : "bg-rose-600 dark:bg-rose-400";
-                return (
-                  <div key={c.label} className="space-y-1">
-                    <div className="flex flex-wrap items-center justify-between text-xs gap-x-2 gap-y-0.5">
-                      <span className="font-semibold text-neutral-700 dark:text-neutral-200 min-w-0">{c.label}</span>
-                      <span className="font-mono tabular-nums flex items-center gap-2 whitespace-nowrap">
-                        <span className="text-[11px] text-neutral-500 dark:text-neutral-400">{c.diff}</span>
-                        <span className={`font-bold ${vsPctColorClass(c.pct)}`}>{c.pct}%</span>
-                      </span>
-                    </div>
-                    <div className="h-2.5 rounded-full bg-neutral-100 dark:bg-neutral-800 overflow-hidden p-0.5">
-                      <div className={`h-full rounded-full transition-all duration-300 ${barBg}`} style={{ width: `${barW}%` }} />
-                    </div>
-                  </div>
-                );
-              })}
-            </div>
-            </div>
-
             {/* Kartu 2: Rata-Rata per YL (Kurva Melingkar Decagon) */}
-            <div className="bd-card w-full @2xl:col-span-2 @4xl:col-span-1 @4xl:flex-1 flex flex-col justify-between gap-2.5 p-4 sm:p-5 text-neutral-900 dark:text-neutral-100">
+            <div className="bd-card w-full @4xl:flex-1 flex flex-col justify-between gap-2.5 p-4 sm:p-5 text-neutral-900 dark:text-neutral-100">
               <div className="flex items-center justify-between gap-2 pb-2 border-b border-[var(--line)]">
                 <h3 className="bd-title">Rata-Rata per YL</h3>
                 <span className="text-[11px] font-mono tabular-nums text-neutral-500 dark:text-neutral-400">
@@ -673,7 +625,7 @@ function ManagerDashboardTabInner({
                 </span>
               </div>
 
-              <div className="my-auto">
+              <div className="flex-1 min-h-0 flex items-center justify-center">
                 <DecagonRata2YlChart
                   yls={ylsList as any[]}
                   cleanName={cleanYlName}

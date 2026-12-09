@@ -1156,6 +1156,8 @@ export interface DecagonYlItem {
   nama: string;
   rata2: number;
   targetYL?: number;
+  bulanLaluYL?: number;
+  tahunLaluYL?: number;
   akumulasi?: number;
 }
 
@@ -1181,6 +1183,8 @@ export const DecagonRata2YlChart = memo(function DecagonRata2YlChart({
         shortName: first.length > 8 ? first.slice(0, 7) + "…" : first,
         rata2: Math.max(0, Math.round(Number(y.rata2) || 0)),
         targetYL: Math.max(0, Math.round(Number(y.targetYL) || 0)),
+        bulanLaluYL: Math.max(0, Math.round(Number(y.bulanLaluYL) || 0)),
+        tahunLaluYL: Math.max(0, Math.round(Number(y.tahunLaluYL) || 0)),
         akumulasi: Math.max(0, Math.trunc(Number(y.akumulasi) || 0)),
       };
     });
@@ -1198,12 +1202,64 @@ export const DecagonRata2YlChart = memo(function DecagonRata2YlChart({
   }
 
   const N = items.length;
-  const maxVal = Math.max(minThreshold * 1.4, ...items.map((d) => d.rata2));
+  const maxVal = Math.max(
+    minThreshold * 1.4,
+    ...items.map((d) => Math.max(d.rata2, d.targetYL, d.bulanLaluYL, d.tahunLaluYL))
+  );
+  const refLines = [
+    { key: "targetYL" as const, label: "Target", color: "#f59e0b" },
+    { key: "bulanLaluYL" as const, label: "Bln Lalu", color: "#8b5cf6" },
+    { key: "tahunLaluYL" as const, label: "Thn Lalu", color: "#ec4899" },
+  ].filter((l) => items.some((d) => d[l.key] > 0));
+
+  // Status warna tiap YL:
+  //  - "kritis" (merah menyala): rata2 di bawah batas minimum (mis. < 250)
+  //  - "hijau": melewati Target DAN Tahun Lalu
+  //  - "kuning": hanya melewati salah satunya (Target saja, atau Tahun Lalu saja)
+  //  - "merah": tidak melewati keduanya
+  type YlStatus = "kritis" | "hijau" | "kuning" | "merah";
+  const statusOf = (d: (typeof items)[number]): YlStatus => {
+    if (d.rata2 < minThreshold) return "kritis";
+    const checks: boolean[] = [];
+    if (d.targetYL > 0) checks.push(d.rata2 >= d.targetYL);
+    if (d.tahunLaluYL > 0) checks.push(d.rata2 >= d.tahunLaluYL);
+    if (checks.length === 0) return "hijau"; // tanpa acuan: cukup lolos batas minimum
+    const pass = checks.filter(Boolean).length;
+    if (pass === checks.length) return "hijau";
+    if (pass === 0) return "merah";
+    return "kuning";
+  };
+  const STATUS_STYLE: Record<YlStatus, { dot: string; text: string; badge: string; label: string }> = {
+    hijau: {
+      dot: "fill-emerald-600 dark:fill-emerald-400",
+      text: "fill-emerald-700 dark:fill-emerald-400",
+      badge: "font-bold text-emerald-600 dark:text-emerald-400",
+      label: "Lewat Target & Thn Lalu",
+    },
+    kuning: {
+      dot: "fill-amber-500 dark:fill-amber-400",
+      text: "fill-amber-600 dark:fill-amber-300",
+      badge: "font-bold text-amber-600 dark:text-amber-300",
+      label: "Lewat salah satu",
+    },
+    merah: {
+      dot: "fill-rose-700 dark:fill-rose-400",
+      text: "fill-rose-700 dark:fill-rose-400",
+      badge: "font-bold text-rose-700 dark:text-rose-400",
+      label: "Belum capai",
+    },
+    kritis: {
+      dot: "fill-[#ff0000] dark:fill-[#ff2d2d]",
+      text: "fill-[#ff0000] dark:fill-[#ff4040]",
+      badge: "font-extrabold text-[#ff0000] dark:text-[#ff4040]",
+      label: "Di bawah minimum",
+    },
+  };
   const scaleCeiling = Math.max(400, Math.ceil(maxVal / 50) * 50);
 
   const cx = 160;
-  const cy = 134;
-  const maxR = 88;
+  const cy = 140;
+  const maxR = 100;
   const levels = [0.25, 0.5, 0.75, 1];
 
   const ptAt = (idx: number, ratio: number, extraR = 0) => {
@@ -1234,8 +1290,8 @@ export const DecagonRata2YlChart = memo(function DecagonRata2YlChart({
     <div className="w-full flex flex-col gap-2">
       <div className="w-full flex items-center justify-center">
         <svg
-          viewBox="0 0 320 272"
-          className="w-full h-auto max-w-[330px] select-none overflow-visible"
+          viewBox="0 0 320 284"
+          className="w-full h-auto max-w-[640px] select-none overflow-visible"
           role="img"
           aria-label="Grafik melingkar decagon rata-rata penjualan per YL"
         >
@@ -1286,6 +1342,20 @@ export const DecagonRata2YlChart = memo(function DecagonRata2YlChart({
             strokeDasharray="3.5 3"
           />
 
+          {/* Garis acuan: Target, Bulan Lalu, Tahun Lalu (rata-rata per hari tiap YL) */}
+          {refLines.map((l) => (
+            <polygon
+              key={`ref-${l.key}`}
+              points={polyPoints((i) => items[i][l.key] / scaleCeiling)}
+              fill="none"
+              stroke={l.color}
+              strokeWidth={1.6}
+              strokeOpacity={0.95}
+              strokeDasharray={l.key === "targetYL" ? "5 3" : l.key === "bulanLaluYL" ? "2 3" : "7 3 2 3"}
+              strokeLinejoin="round"
+            />
+          ))}
+
           {/* Shaded data polygon */}
           <polygon
             points={polyPoints((i) => items[i].rata2 / scaleCeiling)}
@@ -1312,8 +1382,8 @@ export const DecagonRata2YlChart = memo(function DecagonRata2YlChart({
             const vp = ptAt(i, ratio);
             const lp = ptAt(i, 1, 16);
             const isActive = i === safeActiveIdx;
-            const lolos = item.rata2 >= minThreshold;
-            const dotColor = lolos ? "#059669" : "#e11d48";
+            const st = statusOf(item);
+            const sty = STATUS_STYLE[st];
             const anchor = Math.abs(lp.cos) < 0.2 ? "middle" : lp.cos > 0 ? "start" : "end";
             const dy = lp.sin < -0.65 ? -2 : lp.sin > 0.65 ? 9 : 3;
 
@@ -1325,15 +1395,19 @@ export const DecagonRata2YlChart = memo(function DecagonRata2YlChart({
                 onClick={() => setActiveIdx(i)}
                 onTouchStart={() => setActiveIdx(i)}
               >
-                <circle cx={vp.x} cy={vp.y} r={isActive ? 9 : 6} fill={dotColor} fillOpacity={isActive ? 0.22 : 0} />
+                <circle
+                  cx={vp.x}
+                  cy={vp.y}
+                  r={st === "kritis" ? (isActive ? 10 : 8) : isActive ? 9 : 6}
+                  className={`${sty.dot} ${st === "kritis" ? "animate-pulse" : ""}`}
+                  fillOpacity={st === "kritis" ? 0.3 : isActive ? 0.22 : 0}
+                />
                 <circle
                   cx={vp.x}
                   cy={vp.y}
                   r={isActive ? 4.8 : 3.4}
-                  fill={dotColor}
-                  stroke="#fff"
                   strokeWidth={1.5}
-                  className="dark:stroke-neutral-900"
+                  className={`${sty.dot} stroke-white dark:stroke-neutral-900`}
                 />
                 <text
                   x={lp.x}
@@ -1354,10 +1428,8 @@ export const DecagonRata2YlChart = memo(function DecagonRata2YlChart({
                   y={lp.y + dy + 10.5}
                   textAnchor={anchor}
                   fontSize="9"
-                  fontWeight="700"
-                  className={`font-mono ${
-                    lolos ? "fill-emerald-700 dark:fill-emerald-400" : "fill-rose-600 dark:fill-rose-400"
-                  }`}
+                  fontWeight={st === "kritis" ? "800" : "700"}
+                  className={`font-mono ${sty.text}`}
                 >
                   {item.rata2}
                 </text>
@@ -1367,16 +1439,48 @@ export const DecagonRata2YlChart = memo(function DecagonRata2YlChart({
         </svg>
       </div>
 
+      {/* Keterangan ringkas: garis acuan + arti warna titik */}
+      <div className="flex flex-col items-center gap-0.5 text-[9.5px] leading-tight font-semibold text-neutral-600 dark:text-neutral-300">
+        <div className="flex flex-wrap items-center justify-center gap-x-2.5 gap-y-0.5">
+          <span className="inline-flex items-center gap-1">
+            <svg width="12" height="5" aria-hidden="true"><line x1="0" y1="2.5" x2="12" y2="2.5" stroke={accentColor} strokeWidth="2.4" /></svg>
+            Rata2
+          </span>
+          {refLines.map((l) => (
+            <span key={`lg-${l.key}`} className="inline-flex items-center gap-1">
+              <svg width="12" height="5" aria-hidden="true">
+                <line x1="0" y1="2.5" x2="12" y2="2.5" stroke={l.color} strokeWidth="2" strokeDasharray={l.key === "targetYL" ? "4 2" : l.key === "bulanLaluYL" ? "1.5 2" : "5 2 1.5 2"} />
+              </svg>
+              {l.label}
+            </span>
+          ))}
+        </div>
+        <div className="flex flex-wrap items-center justify-center gap-x-2.5 gap-y-0.5">
+          {(["hijau", "kuning", "merah", "kritis"] as YlStatus[]).map((k) => (
+            <span key={`st-${k}`} className="inline-flex items-center gap-1">
+              <svg width="8" height="8" aria-hidden="true"><circle cx="4" cy="4" r="3.6" className={STATUS_STYLE[k].dot} /></svg>
+              {k === "hijau" ? "Lewat Tgt & Thn Lalu" : k === "kuning" ? "Salah satu" : k === "merah" ? "Belum" : `< ${minThreshold}`}
+            </span>
+          ))}
+        </div>
+      </div>
+
       {/* Ringkasan YL aktif saat disentuh/hover */}
       {activeItem && (
         <div className="flex items-center justify-between gap-2 px-2.5 py-1.5 rounded-lg bg-[var(--bg-inset)] border border-[var(--line)] text-[11px]">
           <span className="font-bold text-neutral-900 dark:text-white truncate">{activeItem.fullName}</span>
           <span className="font-mono tabular-nums shrink-0 flex items-center gap-2">
-            <span className={activeItem.rata2 >= minThreshold ? "font-bold text-emerald-600 dark:text-emerald-400" : "font-bold text-rose-600 dark:text-rose-400"}>
+            <span className={STATUS_STYLE[statusOf(activeItem)].badge}>
               {activeItem.rata2}/hr
             </span>
             {activeItem.targetYL > 0 && (
-              <span className="text-neutral-500 dark:text-neutral-400">Tgt {activeItem.targetYL}</span>
+              <span style={{ color: "#f59e0b" }}>Tgt {activeItem.targetYL}</span>
+            )}
+            {activeItem.bulanLaluYL > 0 && (
+              <span style={{ color: "#8b5cf6" }}>BL {activeItem.bulanLaluYL}</span>
+            )}
+            {activeItem.tahunLaluYL > 0 && (
+              <span style={{ color: "#ec4899" }}>TL {activeItem.tahunLaluYL}</span>
             )}
           </span>
         </div>

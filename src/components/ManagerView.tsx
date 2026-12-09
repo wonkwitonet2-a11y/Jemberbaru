@@ -81,22 +81,23 @@ interface ManagerViewProps {
 type BreakdownGridMap = Record<string, { pembagiTanggal: number; days: Record<string, { yo: number; om: number; os: number; yt: number }> }>;
 
 import { lookupHistoricalTargetRealization, computeMonthlyRata2DataFromSnapshot } from "../lib/targetArchiveLookup";
+import { lazyWithRetry } from "../lib/lazyWithRetry";
 
-const PresentasiView = React.lazy(() => import("./PresentasiView"));
-const ManagerDashboardTab = React.lazy(() => import("./ManagerDashboardTab").then(m => ({ default: m.ManagerDashboardTab })));
-const EvaluasiView = React.lazy(() => import("./EvaluasiView").then(m => ({ default: m.EvaluasiView })));
-const LhppRealisasiView = React.lazy(() => import("./LhppRealisasiView").then(m => ({ default: m.LhppRealisasiView })));
-const PlgPjlView = React.lazy(() => import("./PlgPjlView").then(m => ({ default: m.PlgPjlView })));
-const SesiKerjaView = React.lazy(() => import("./SesiKerjaView").then(m => ({ default: m.SesiKerjaView })));
-const JadwalKunjunganPanel = React.lazy(() => import("./JadwalKunjunganPanel").then(m => ({ default: m.JadwalKunjunganPanel })));
-const ManagerLadyTab = React.lazy(() => import("./ManagerLadyTab").then(m => ({ default: m.ManagerLadyTab })));
-const ManagerSeragamView = React.lazy(() => import("./ManagerSeragamView"));
-const SeragamDashCard = React.lazy(() => import("./SeragamDashCard"));
-const ProductKnowledgeView = React.lazy(() => import("./ProductKnowledgeView"));
-const KonvensiView = React.lazy(() => import("./KonvensiView").then(m => ({ default: m.KonvensiView })));
-const KontesView = React.lazy(() => import("./KontesView").then(m => ({ default: m.KontesView })));
-const ArchiveEditor = React.lazy(() => import("./archive/ArchiveEditor").then(m => ({ default: m.ArchiveEditor })));
-const TargetArsipTahunanModal = React.lazy(() => import("./archive/TargetArsipTahunanModal").then(m => ({ default: m.TargetArsipTahunanModal })));
+const PresentasiView = lazyWithRetry(() => import("./PresentasiView"));
+const ManagerDashboardTab = lazyWithRetry(() => import("./ManagerDashboardTab").then(m => ({ default: m.ManagerDashboardTab })));
+const EvaluasiView = lazyWithRetry(() => import("./EvaluasiView").then(m => ({ default: m.EvaluasiView })));
+const LhppRealisasiView = lazyWithRetry(() => import("./LhppRealisasiView").then(m => ({ default: m.LhppRealisasiView })));
+const PlgPjlView = lazyWithRetry(() => import("./PlgPjlView").then(m => ({ default: m.PlgPjlView })));
+const SesiKerjaView = lazyWithRetry(() => import("./SesiKerjaView").then(m => ({ default: m.SesiKerjaView })));
+const JadwalKunjunganPanel = lazyWithRetry(() => import("./JadwalKunjunganPanel").then(m => ({ default: m.JadwalKunjunganPanel })));
+const ManagerLadyTab = lazyWithRetry(() => import("./ManagerLadyTab").then(m => ({ default: m.ManagerLadyTab })));
+const ManagerSeragamView = lazyWithRetry(() => import("./ManagerSeragamView"));
+const SeragamDashCard = lazyWithRetry(() => import("./SeragamDashCard"));
+const ProductKnowledgeView = lazyWithRetry(() => import("./ProductKnowledgeView"));
+const KonvensiView = lazyWithRetry(() => import("./KonvensiView").then(m => ({ default: m.KonvensiView })));
+const KontesView = lazyWithRetry(() => import("./KontesView").then(m => ({ default: m.KontesView })));
+const ArchiveEditor = lazyWithRetry(() => import("./archive/ArchiveEditor").then(m => ({ default: m.ArchiveEditor })));
+const TargetArsipTahunanModal = lazyWithRetry(() => import("./archive/TargetArsipTahunanModal").then(m => ({ default: m.TargetArsipTahunanModal })));
 
 const TabLoadingFallback: React.FC = () => (
   <div className="bd-card p-12 flex flex-col items-center justify-center gap-3 text-center my-6">
@@ -1688,23 +1689,6 @@ export function ManagerView({
     };
   }, [activeYLsList, activeTargetYLMap, activeGridMap, monthlyGridTotals]);
 
-  // Kompensasi bersih per YL (mengikuti mode aktif: Breakdown atau Realisasi) + total tim
-  const kompenBersihByArea = useMemo(() => {
-    const pembagi = getEffectivePembagi(activeGridMap);
-    const map: Record<string, number> = {};
-    let sum = 0;
-    ylList.filter((y: any) => y.status !== "nonaktif").forEach((yl: any) => {
-      const area = String(yl.area).substring(0, 3);
-      let total = 0;
-      Object.values(activeGridMap?.[area]?.days || {}).forEach((d: any) => {
-        total += (Number(d?.yo) || 0) + (Number(d?.om) || 0) + (Number(d?.os) || 0) + (Number(d?.yt) || 0);
-      });
-      const v = calcKompenBersih(total, pembagi, yl, compConfig);
-      map[area] = v;
-      sum += v;
-    });
-    return { map, sum };
-  }, [ylList, activeGridMap, compConfig]);
 
   // Informasi dan deteksi tanggal-tanggal yang sudah terealisasi pada bulan aktif
   const realizedDaysInfo = useMemo(() => {
@@ -1936,6 +1920,29 @@ export function ManagerView({
       fmtDiff: (v: number) => `${v >= 0 ? "+" : "−"}${Math.abs(v).toLocaleString("id-ID")}`,
     };
   }, [activeYLsList, bdShownDays, activeBreakdownPlanMap, monthlyGridStats]);
+
+  // Kompensasi bersih per YL (mengikuti mode aktif). Di mode Breakdown hanya menjumlahkan kolom tanggal yang tampil:
+  // tanggal Riil = realisasi, kunjungan berikutnya = PDM, sisanya = breakdown awal.
+  const kompenBersihByArea = useMemo(() => {
+    const pembagi = getEffectivePembagi(activeGridMap);
+    const map: Record<string, number> = {};
+    let sum = 0;
+    ylList.filter((y: any) => y.status !== "nonaktif").forEach((yl: any) => {
+      const area = String(yl.area).substring(0, 3);
+      let total = 0;
+      const days: any = activeGridMap?.[area]?.days || {};
+      const only = gridSubMode === "BD" ? new Set<number>(bdShownDays as any) : null;
+      Object.keys(days).forEach((k) => {
+        if (only && !only.has(Number(k))) return;
+        const d: any = days[k];
+        total += (Number(d?.yo) || 0) + (Number(d?.om) || 0) + (Number(d?.os) || 0) + (Number(d?.yt) || 0);
+      });
+      const v = calcKompenBersih(total, pembagi, yl, compConfig);
+      map[area] = v;
+      sum += v;
+    });
+    return { map, sum };
+  }, [ylList, activeGridMap, compConfig, gridSubMode, bdShownDays]);
 
   // === Grid BD & Realisasi — sistem spreadsheet baru (useSimpleGrid) ===
   // Menggantikan sistem lama (gridSelection/touchStartRef/handleTouchMoveGrid
@@ -3872,7 +3879,7 @@ export function ManagerView({
       <AppNavbar
         role="manager"
         title={(pengSub && PENGATURAN_ITEMS.find((i) => i.id === pengSub)?.label) || TAB_LABELS[activeTab] || "Dashboard"}
-        subtitle={`Cabang Jember 1 • ${isViewingHistoricalMonth ? `Arsip ${historicalMonthLabel || selectedMonthlyArchive}` : globalMonth}`}
+        subtitle={`${motivasiConfig?.tkuName || "DP Jember 1"} • ${isViewingHistoricalMonth ? `Arsip ${historicalMonthLabel || selectedMonthlyArchive}` : globalMonth}`}
         currentMenu={activeTab}
         onSelectMenu={(menu: string) => {
           if (menu === "ai_chat") {
@@ -4144,7 +4151,7 @@ export function ManagerView({
 
               {gridSubMode === "Realisasi" ? (
                 <div className="grid grid-cols-4 lg:grid-cols-6 gap-1">
-                  <BdMini label="Akm" value={nf(rs.akm)} sub={`${rs.hari} hari`} />
+                  <BdMini label="Akm" value={nf(rs.akm)} sub={`${rs.hari}x kunjung`} />
                   <BdMini label="Rata2/hari" value={nf(rs.rata2)} sub={`bagi ${rs.pembagi}`} />
                   <BdMini label="S/YL" value={nf(rs.sYl)} sub={`${rs.nYl} YL`} />
                   <BdMini label="vs Tgt" value={rs.fmtDiff(rs.dTgt)} sub={`${formatTruncated(rs.pTgt, 1, false)}%`} tone={rs.dTgt >= 0 ? "ok" : "bad"} />
@@ -4159,7 +4166,7 @@ export function ManagerView({
                 </div>
               ) : (
               <div className="grid grid-cols-4 lg:grid-cols-6 gap-1">
-                <BdMini label="Akm" value={nf(bdStatsShown.akm)} sub={`${bdStatsShown.hari} hari`} />
+                <BdMini label="Akm" value={nf(bdStatsShown.akm)} sub={`${bdStatsShown.hari}x kunjung`} />
                 <BdMini label="Rata2/hari" value={nf(bdStatsShown.rata2)} sub={`bagi ${bdStatsShown.pembagi}`} />
                 <BdMini label="S/YL" value={nf(bdStatsShown.sYl)} sub={`${bdStatsShown.nYl} YL`} />
                 <BdMini label="vs Tgt" value={bdStatsShown.fmtDiff(bdStatsShown.dTgt)} sub={`${formatTruncated(bdStatsShown.pTgt, 1, false)}%`} tone={bdStatsShown.dTgt >= 0 ? "ok" : "bad"} />

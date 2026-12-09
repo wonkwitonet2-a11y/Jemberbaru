@@ -3,7 +3,9 @@ import { snapRoute, type LL } from "../lib/snapRoute";
 import { getStoredManagerPin } from "../lib/storage";
 import { useBkSignal } from "../lib/useBkSignal";
 
-const BkAdminEmbed = React.lazy(() => import("./BkAdminEmbed").then((m) => ({ default: m.BkAdminEmbed })));
+import { lazyWithRetry } from "../lib/lazyWithRetry";
+
+const BkAdminEmbed = lazyWithRetry(() => import("./BkAdminEmbed").then((m) => ({ default: m.BkAdminEmbed })));
 
 interface SesiKerjaViewProps {
   managerPin?: string;

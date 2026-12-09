@@ -1,4 +1,5 @@
-import { useState, useEffect, useRef, useMemo, lazy, Suspense, type ComponentType } from "react";
+import { useState, useEffect, useRef, useMemo, Suspense, type ComponentType } from "react";
+import { lazyWithRetry } from "./lib/lazyWithRetry";
 import { KeyRound, Lock } from "lucide-react";
 import JossLogo from "./components/JossLogo";
 import { PWAInstallButton, OfflineLoginBadge } from "./components/PWAInstallBanner";
@@ -16,40 +17,20 @@ import {
 import { resetSupabaseClient } from "./lib/supabaseClient";
 import { useTbQueueSync } from "./lib/tbQueueSync";
 
-const ManagerView = lazy(() =>
-  import("./components/ManagerView")
-    .then((m) => ({ default: m.ManagerView }))
-    .catch((err) => {
-      console.warn("Chunk loading error, reloading...", err);
-      window.location.reload();
-      return { default: () => null };
-    })
+const ManagerView = lazyWithRetry(() =>
+  import("./components/ManagerView").then((m) => ({ default: m.ManagerView }))
 );
 
-const BkAdminEmbed = lazy(() =>
-  import("./components/BkAdminEmbed")
-    .then((m) => ({ default: m.BkAdminEmbed }))
-    .catch((err) => {
-      console.warn("Chunk loading error, reloading...", err);
-      window.location.reload();
-      return { default: () => null };
-    })
+const BkAdminEmbed = lazyWithRetry(() =>
+  import("./components/BkAdminEmbed").then((m) => ({ default: m.BkAdminEmbed }))
 );
 
-const BkApp = lazy<ComponentType<Record<string, any>>>(() =>
-  import("./bk/App.jsx").catch((err) => {
-    console.warn("Chunk loading error, reloading...", err);
-    window.location.reload();
-    return { default: () => null };
-  })
+const BkApp = lazyWithRetry<ComponentType<Record<string, any>>>(() =>
+  import("./bk/App.jsx")
 );
 
-const AIChatBot = lazy<ComponentType<{ role: "manager" | "yl"; userName: string; botName?: string }>>(() =>
-  import("./components/AIChatBot").catch((err) => {
-    console.warn("Chunk loading error, reloading...", err);
-    window.location.reload();
-    return { default: () => null };
-  })
+const AIChatBot = lazyWithRetry<ComponentType<{ role: "manager" | "yl"; userName: string; botName?: string }>>(() =>
+  import("./components/AIChatBot")
 );
 
 function ViewLoadingFallback() {

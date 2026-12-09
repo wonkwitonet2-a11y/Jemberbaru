@@ -25,7 +25,8 @@ import {
 import { cleanYlName, Transaction } from "../types";
 import { safeFetchJson, parseJsonResponse } from "../lib/safeFetch";
 import { getFallbackEvaluasiData } from "../lib/fallbackData";
-const BkTeamEvalSection = React.lazy(() => import("./BkTeamEvalSection"));
+import { lazyWithRetry } from "../lib/lazyWithRetry";
+const BkTeamEvalSection = lazyWithRetry(() => import("./BkTeamEvalSection"));
 import { loadFromSupabase, getSupabaseDebugInfo } from "../lib/supabaseClient";
 import { FitToWidth } from "./FitToWidth";
 

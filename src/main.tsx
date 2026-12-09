@@ -63,13 +63,20 @@ if (canOverrideFetch) {
 // Aktif hanya di aplikasi Android (WebView); di browser biasa tidak berpengaruh.
 installNativeClipboard();
 
-registerSW({
-  immediate: true,
-  onOfflineReady() {
-    (window as any).__bkOfflineReady = true;
-    window.dispatchEvent(new Event('bk-offline-ready'));
-  },
-});
+if (import.meta.env.PROD) {
+  registerSW({
+    immediate: true,
+    onOfflineReady() {
+      (window as any).__bkOfflineReady = true;
+      window.dispatchEvent(new Event('bk-offline-ready'));
+    },
+  });
+} else if (import.meta.env.DEV && typeof navigator !== 'undefined' && 'serviceWorker' in navigator) {
+  navigator.serviceWorker
+    .getRegistrations()
+    .then((regs) => Promise.all(regs.map((r) => r.unregister())))
+    .catch(() => {});
+}
 
 createRoot(document.getElementById('root')!).render(
   <StrictMode>

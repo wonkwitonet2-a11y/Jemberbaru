@@ -519,10 +519,9 @@ function LhppRealisasiViewInner({
     return { yo, om, os, yt, total };
   }, [summary.pdmYlm, totals.turun]);
 
-  // Save Handler: only an explicit user confirmation sends the draft to the server and Realisasi.
+  // Save Handler: tombol Simpan langsung menyimpan draf ke server dan Realisasi (tanpa dialog konfirmasi).
   const handleSaveLhpp = async () => {
     if (isSaving) return;
-    if (!window.confirm(`Simpan data LHPP tanggal ${selectedDay} (${selectedMonth}) ke server dan Realisasi?`)) return;
     const editVersionAtSave = editVersionRef.current;
     setIsSaving(true);
     setMsg("⏳ Menyimpan data LHPP & memperbarui Realisasi...");
@@ -559,7 +558,7 @@ function LhppRealisasiViewInner({
           clearLhppLocalDraft(draftScope, selectedMonth, selectedDay);
           lastUploadedDraftRef.current = "";
         }
-        setMsg("✅ Data LHPP tersimpan & tersambung ke Realisasi");
+        setMsg("✅ Berhasil! Data LHPP tersimpan & tersambung ke Realisasi");
         setTimeout(() => setMsg(""), 4000);
         window.dispatchEvent(new Event("lhpp_saved"));
       } else {
@@ -1039,7 +1038,7 @@ function LhppRealisasiViewInner({
       </div>
 
       {msg && (
-        <div className={`border font-bold text-xs px-3 py-2 rounded-xl text-center shadow-2xs animate-pulse ${
+        <div role="status" className={`fixed inset-x-3 bottom-24 z-[60] mx-auto max-w-md border font-bold text-sm px-4 py-3 rounded-xl text-center shadow-lg ${
           msg.includes("❌") || msg.includes("⚠️") 
             ? "bg-rose-100 dark:bg-rose-900/50 border-rose-400 text-rose-900 dark:text-rose-300" 
             : "bg-emerald-100 dark:bg-emerald-900/50 border-emerald-400 text-emerald-900 dark:text-emerald-300"

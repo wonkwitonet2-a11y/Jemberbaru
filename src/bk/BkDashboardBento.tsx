@@ -173,7 +173,7 @@ function BkGaugeRow({
         const ratio = Math.min(1, safe / 100);
         return (
           <div key={it.label} className="flex flex-col items-center min-w-0">
-            <svg viewBox="0 0 120 72" className="w-full h-auto max-w-[170px] overflow-visible">
+            <svg viewBox="0 0 120 72" className="w-full h-auto max-w-[104px] overflow-visible">
               <path d={path} fill="none" stroke="#E2E8F0" strokeWidth={12} strokeLinecap="round" />
               {has && ratio > 0 && (
                 <path
@@ -197,11 +197,11 @@ function BkGaugeRow({
                 {has ? `${Math.round(safe)}%` : "–"}
               </text>
             </svg>
-            <span className="text-[13px] font-bold leading-tight mt-1 text-center break-words px-0.5" style={{ color: it.color }}>
+            <span className="text-[13px] font-bold leading-tight mt-0.5 text-center break-words px-0.5" style={{ color: it.color }}>
               {it.label}
             </span>
             {it.sub && (
-              <span className="text-[13px] tabular-nums text-[#64748b] mt-1 text-center leading-tight break-words">{it.sub}</span>
+              <span className="text-[13px] tabular-nums text-[#64748b] mt-0.5 text-center leading-tight break-words">{it.sub}</span>
             )}
           </div>
         );
@@ -285,8 +285,6 @@ export function BkDashboardBento(props: BkDashboardBentoProps) {
 
   const [potensiMode, setPotensiMode] = useState<"bar" | "radar">("bar");
 
-  const sd = (x: number) => (x >= 0 ? "+" : "") + f1(x) + " btl/hr";
-
   const activeAvg = hasReal ? avgR : avgD;
   const targetPct = tgD > 0 && hasReal ? (avgR / tgD) * 100 : tgD > 0 && avgD > 0 ? (avgD / tgD) * 100 : 0;
   const hasTargetRatio = tgD > 0 && (hasReal || avgD > 0);
@@ -337,35 +335,44 @@ export function BkDashboardBento(props: BkDashboardBentoProps) {
   const kunPct = plgSch > 0 ? Math.min(100, (rk / plgSch) * 100) : 0;
   const adaPct = rk > 0 ? Math.min(100, (ra / rk) * 100) : 0;
 
-  const comparisons = [
-    {
-      label: "vs Bln Lalu",
-      pct: pAvg > 0 && hasReal ? (avgR / pAvg) * 100 : null,
-      sub: pAvg > 0 ? (hasReal ? sd(avgR - pAvg) : "menunggu realisasi") : "blm ada data",
-    },
+  // Gauge Capaian & Target di dalam kartu Ringkasan (gaya admin): selisih dan nilai acuan dalam akumulasi btl
+  const gDays = hasReal ? realDiv : dD;
+  const gTotal = hasReal ? realTot : akm;
+  const gDiff = (ref: number) => {
+    const d = Math.trunc(gTotal - ref * gDays);
+    return `${d > 0 ? "+" : d < 0 ? "\u2212" : ""}${fmt(Math.abs(d))} btl`;
+  };
+  const gaugeInfo = [
     {
       label: "vs Target",
-      pct: tgD > 0 && hasReal ? (avgR / tgD) * 100 : null,
-      sub:
-        tgD > 0
-          ? hasReal
-            ? sd(avgR - tgD)
-            : "menunggu realisasi"
-          : admTargetMode
-          ? "target belum diisi admin"
-          : "belum ada target",
+      refName: "Target",
+      ref: tgD,
+      pct: hasTargetRatio ? targetPct : null,
+      color: BK_GAUGE_COLORS.target,
+      sub: tgD > 0 ? (hasTargetRatio ? gDiff(tgD) : "menunggu realisasi") : admTargetMode ? "target belum diisi admin" : "belum ada target",
+    },
+    {
+      label: "vs Bln Lalu",
+      refName: "Bulan Lalu",
+      ref: pAvg,
+      pct: pAvg > 0 && hasReal ? (avgR / pAvg) * 100 : null,
+      color: BK_GAUGE_COLORS.bulanLalu,
+      sub: pAvg > 0 ? (hasReal ? gDiff(pAvg) : "menunggu realisasi") : "blm ada data",
     },
     {
       label: "vs Thn Lalu",
+      refName: "Tahun Lalu",
+      ref: lyA,
       pct: lyA > 0 && hasReal ? (avgR / lyA) * 100 : null,
-      sub: lyA > 0 ? (hasReal ? sd(avgR - lyA) : "menunggu realisasi") : "blm ada data",
+      color: BK_GAUGE_COLORS.tahunLalu,
+      sub: lyA > 0 ? (hasReal ? gDiff(lyA) : "menunggu realisasi") : "blm ada data",
     },
   ];
 
   const activeWeekMeta = weeks[actWIdx] || weeks[0];
 
   return (
-    <div className="space-y-4 text-[#0f172a]">
+    <div className="space-y-2.5 text-[#0f172a]">
       {birthdayToday?.isToday && (
         <div
           className="rounded-2xl p-3.5 sm:p-4 text-white border border-rose-300 shadow-sm flex items-center gap-3"
@@ -397,7 +404,7 @@ export function BkDashboardBento(props: BkDashboardBentoProps) {
 
       {/* BARIS PROFIL & KONDISI KERJA HARI INI */}
       <div className="@container w-full min-w-0">
-      <div className="grid grid-cols-1 @2xl:grid-cols-12 gap-4 items-stretch">
+      <div className="grid grid-cols-1 @2xl:grid-cols-12 gap-2.5 items-stretch">
         <div className="@2xl:col-span-12 @4xl:col-span-5 @7xl:col-span-4 flex flex-col gap-3">
           <div className="flex-1 flex flex-col [&>*]:flex-1">{bioNode}</div>
           {bioEditNode}
@@ -411,20 +418,20 @@ export function BkDashboardBento(props: BkDashboardBentoProps) {
 
       {/* BENTO GRID ANALITIK UTAMA (TEMA BK CRIMSON + NETRAL) */}
       <div className="@container w-full min-w-0">
-      <div className="grid grid-cols-1 @2xl:grid-cols-12 gap-4 items-stretch">
+      <div className="grid grid-cols-1 @2xl:grid-cols-12 gap-2.5 items-stretch">
         {/* ZONA KIRI: HERO RINGKASAN CRIMSON + PERKIRAAN PENDAPATAN */}
         <div className="contents @7xl:flex @7xl:flex-col @7xl:gap-4 @7xl:col-span-3 @7xl:row-span-2 @7xl:min-w-0">
           {/* Kartu 1: Hero Crimson BK */}
           <div
-            className="w-full min-w-0 rounded-2xl p-4 sm:p-5 text-white flex flex-col gap-4 border border-[#7f1d1d]/50 shadow-sm @2xl:col-span-12 @4xl:col-span-6 @2xl:order-1 @7xl:col-span-1 @7xl:order-none"
+            className="w-full min-w-0 rounded-2xl p-2.5 sm:p-3 text-white flex flex-col gap-1.5 border border-[#7f1d1d]/50 shadow-sm @2xl:col-span-12 @4xl:col-span-6 @2xl:order-1 @7xl:col-span-1 @7xl:order-none"
             style={{
               background: "linear-gradient(145deg, #991B1B 0%, #B91C1C 62%, #7F1D1D 100%)",
             }}
           >
             <div className="flex items-start justify-between gap-2">
               <div className="min-w-0">
-                <h2 className="text-[15px] font-bold tracking-tight text-white">Ringkasan Bulan Ini</h2>
-                <p className="text-[13px] text-[#fecaca] mt-0.5 font-medium">
+                <h2 className="text-[15px] font-bold leading-tight tracking-tight text-white">Ringkasan Bulan Ini</h2>
+                <p className="text-[13px] leading-tight text-[#fecaca] font-medium">
                   {monthLabel} {yearNum} · {dD} hari berjalan
                 </p>
               </div>
@@ -440,33 +447,44 @@ export function BkDashboardBento(props: BkDashboardBentoProps) {
               <span className="text-[13px] font-medium text-white/80 block">
                 {hasReal ? "Realisasi (Admin)" : "Terjual (Catatan BK)"}
               </span>
-              <div className="flex items-baseline gap-1.5 mt-0.5">
-                <span className="text-3xl font-extrabold tabular-nums tracking-tight text-white">
+              <div className="flex items-baseline gap-1.5">
+                <span className="text-2xl font-extrabold tabular-nums tracking-tight text-white">
                   {hasReal ? fmt(realTot) : fmt(akm)}
                 </span>
                 <span className="text-[13px] font-semibold text-white/80">btl</span>
               </div>
-              <p className="text-[13px] font-medium text-[#fee2e2] mt-1 tabular-nums">
+              <p className="text-[13px] font-medium text-[#fee2e2] mt-0.5 tabular-nums">
                 {hasReal
                   ? `Catatan BK ${fmt(akm)} btl · ${realDiv} hari realisasi`
                   : `Tertinggi ${fmt(mxRaw)} btl · menunggu LHP admin`}
               </p>
             </div>
 
+            {/* Capaian & Target (gabungan, gaya admin): garis lengkung dan keterangan selisih */}
+            <div className="rounded-xl bg-white text-[#0f172a] px-2 py-1.5 flex flex-col gap-0.5">
+              <div className="flex items-center justify-between gap-2">
+                <h3 className="text-[14px] font-bold leading-tight text-[#0f172a]">Capaian &amp; Target</h3>
+                <span className="text-[13px] font-semibold text-[#b91c1c] whitespace-nowrap">
+                  {tgD > 0 ? `Tgt ${fmt(tgD)}/hr` : "Belum ada target"}
+                </span>
+              </div>
+              <BkGaugeRow items={gaugeInfo.map((g) => ({ label: g.label, pct: g.pct, color: g.color, sub: g.sub }))} />
+            </div>
+
             {/* Sub-metrik Utama */}
-            <div className="grid grid-cols-2 gap-3 pt-3 border-t border-white/15">
+            <div className="grid grid-cols-2 gap-2 pt-2 border-t border-white/15">
               <div>
                 <span className="text-[13px] text-white/80 block">
                   {hasReal ? "Rata2 Realisasi/Hr" : "Rata2 BK/Hr"}
                 </span>
-                <span className="text-base sm:text-lg font-bold tabular-nums text-white mt-0.5 block break-words">
+                <span className="text-base sm:text-lg font-bold tabular-nums text-white block break-words">
                   {activeAvg > 0 ? f1(activeAvg) : "–"}
                   {activeAvg > 0 && <span className="text-[13px] font-medium text-white/80 ml-1">btl</span>}
                 </span>
               </div>
               <div>
                 <span className="text-[13px] text-white/80 block">BB (Kembali)</span>
-                <span className="text-base sm:text-lg font-bold tabular-nums text-white mt-0.5 block break-words">
+                <span className="text-base sm:text-lg font-bold tabular-nums text-white block break-words">
                   {hasReal ? fmt(bbTot) : "–"}
                   {hasReal && (
                     <span className="text-[13px] font-semibold text-[#fde68a] ml-1.5">
@@ -478,7 +496,7 @@ export function BkDashboardBento(props: BkDashboardBentoProps) {
             </div>
 
             {/* Akumulasi Sampah Botol (otomatis dari aplikasi Tukar Botol) */}
-            <div className="pt-3 border-t border-white/15 flex items-baseline justify-between gap-2">
+            <div className="pt-2 border-t border-white/15 flex items-baseline justify-between gap-2">
               <span className="text-[13px] text-white/80">Akm Sampah Botol</span>
               <span className="text-base sm:text-lg font-bold tabular-nums text-white">
                 {fmt(sampahTot)}
@@ -487,7 +505,7 @@ export function BkDashboardBento(props: BkDashboardBentoProps) {
             </div>
 
             {/* Strip Data Joss / Operasional */}
-            <div className="grid grid-cols-3 gap-2 pt-3 border-t border-white/15 text-left">
+            <div className="grid grid-cols-3 gap-2 pt-2 border-t border-white/15 text-left">
               <div>
                 <span className="text-[13px] text-white/75 block">Catatan BK</span>
                 <span className="text-[15px] font-bold tabular-nums text-white block mt-0.5">
@@ -534,88 +552,6 @@ export function BkDashboardBento(props: BkDashboardBentoProps) {
                   </div>
                 </>
               )}
-            </div>
-          </div>
-
-          {/* Kartu: vs Target, vs Bulan Lalu, vs Tahun Lalu (tepat di bawah Ringkasan Bulan Ini) */}
-          <div className={`${bkCardCls} w-full min-w-0 flex flex-col gap-3 p-4 sm:p-5 @2xl:col-span-12 @4xl:col-span-6 @2xl:order-2 @7xl:col-span-1 @7xl:order-none`}>
-            <div className="flex items-center justify-between gap-2 pb-2 border-b border-[#f1f5f9]">
-              <h3 className="text-[15px] font-bold text-[#0f172a]">Capaian &amp; Target</h3>
-              <span className="text-[13px] font-semibold text-[#b91c1c] whitespace-nowrap">
-                {tgD > 0 ? `Tgt ${fmt(tgD)}/hr` : "Belum ada target"}
-              </span>
-            </div>
-
-            <BkGaugeRow
-              items={[
-                {
-                  label: "vs Target",
-                  pct: hasTargetRatio ? targetPct : null,
-                  color: BK_GAUGE_COLORS.target,
-                  sub: comparisons.find((c) => c.label === "vs Target")?.sub,
-                },
-                {
-                  label: "vs Bln Lalu",
-                  pct: comparisons.find((c) => c.label === "vs Bln Lalu")?.pct ?? null,
-                  color: BK_GAUGE_COLORS.bulanLalu,
-                  sub: comparisons.find((c) => c.label === "vs Bln Lalu")?.sub,
-                },
-                {
-                  label: "vs Thn Lalu",
-                  pct: comparisons.find((c) => c.label === "vs Thn Lalu")?.pct ?? null,
-                  color: BK_GAUGE_COLORS.tahunLalu,
-                  sub: comparisons.find((c) => c.label === "vs Thn Lalu")?.sub,
-                },
-              ]}
-            />
-            <p className="text-[13px] font-medium text-[#64748b] text-center -mt-1">
-              {tgD > 0
-                ? hasReal
-                  ? `Realisasi ${f1(avgR)} vs ${fmt(tgD)} btl/hr`
-                  : `Catatan BK ${f1(avgD)} vs ${fmt(tgD)} btl/hr`
-                : "Menunggu target dari admin"}
-            </p>
-
-            <div className="space-y-2.5 pt-2.5 border-t border-[#f1f5f9]">
-              {comparisons.map((c) => {
-                const val = c.pct;
-                const barW = val !== null ? Math.min(100, Math.max(4, val)) : 0;
-                const barColor =
-                  val === null
-                    ? "#CBD5E1"
-                    : val >= 100
-                    ? "#059669"
-                    : val >= 85
-                    ? "#B91C1C"
-                    : val >= 70
-                    ? "#D97706"
-                    : "#DC2626";
-                const textCls =
-                  val === null
-                    ? "text-[#64748b]"
-                    : val >= 100
-                    ? "text-[#047857]"
-                    : "text-[#b91c1c]";
-                return (
-                  <div key={c.label} className="space-y-1">
-                    <div className="flex flex-wrap items-center justify-between gap-x-2 gap-y-0.5 text-[13px]">
-                      <span className="font-semibold text-[#334155] min-w-0">{c.label}</span>
-                      <span className="tabular-nums flex items-center gap-2 whitespace-nowrap">
-                        <span className="text-[13px] text-[#64748b]">{c.sub}</span>
-                        <span className={`font-bold ${textCls}`}>
-                          {val !== null ? `${f1(val)}%` : "–"}
-                        </span>
-                      </span>
-                    </div>
-                    <div className="h-2.5 rounded-full bg-[#f1f5f9] overflow-hidden p-0.5">
-                      <div
-                        className="h-full rounded-full transition-all duration-300"
-                        style={{ width: `${barW}%`, backgroundColor: barColor }}
-                      />
-                    </div>
-                  </div>
-                );
-              })}
             </div>
           </div>
 
