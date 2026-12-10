@@ -2,6 +2,7 @@ import React, { useCallback, useEffect, useRef, useState } from "react";
 import BkApp, { KPDEF, normalizeViewerState } from "../bk/App.jsx";
 import { applyJadwal, applyMasterToBkState } from "../bk/jossSync.js";
 import { getStoredManagerPin } from "../lib/storage";
+import { reconcileBkTbState } from "../../tbSyncUtils.js";
 
 interface BkAdminEmbedProps {
   ylId: string;
@@ -183,36 +184,43 @@ export function BkAdminEmbed({
         (normalized as any).pk = { v: Number(pkJson.pk.v) || 0, items: pkJson.pk.items };
       }
 
-      // Tukar Botol: tampilan admin tidak punya salinan lokal HP, jadi ambil langsung dari server (3 bulan terakhir)
+      // Tukar Botol: tampilan admin tidak punya salinan lokal HP, jadi ambil langsung dari server (3 bulan terakhir + bulan aktif)
       try {
         const wib = new Date(Date.now() + 7 * 3600 * 1000);
-        const months = [0, 1, 2].map((k) => new Date(Date.UTC(wib.getUTCFullYear(), wib.getUTCMonth() - k, 1)).toISOString().slice(0, 7));
+        const monthsSet = new Set([0, 1, 2].map((k) => new Date(Date.UTC(wib.getUTCFullYear(), wib.getUTCMonth() - k, 1)).toISOString().slice(0, 7)));
+        if (/^\d{4}-\d{2}$/.test(activeMonth)) monthsSet.add(activeMonth);
+        const months = Array.from(monthsSet);
         const lists = await Promise.all(months.map((m) =>
           fetch(`/api/getTukarBotol?month=${m}`).then((r) => r.json()).catch(() => null)));
-        const cur: any[] = Array.isArray(normalized.tb) ? normalized.tb : [];
-        const ids = new Set(cur.map((x: any) => x && String(x.id)));
         const mine = (x: any) => x && (x.yl_id === ylId || (resolvedNama && x.yl_nama === resolvedNama));
-        for (const j of lists) {
-          if (!j || !j.ok || !Array.isArray(j.entries)) continue;
+        const syncedMonths: string[] = [];
+        const serverMirror: any[] = [];
+        lists.forEach((j, idx) => {
+          if (!j || !j.ok || !Array.isArray(j.entries)) return;
+          syncedMonths.push(months[idx]);
           for (const e of j.entries) {
-            if (!mine(e) || ids.has(String(e.id))) continue;
-            ids.add(String(e.id));
-            cur.push({ id: String(e.id), ts: e.ts, tgl: e.tgl, telp: e.telp || "", nama: e.nama || "", alamat: e.alamat || "", jenis: e.jenis || "", jml: e.jml });
+            if (!mine(e)) continue;
+            serverMirror.push({ id: String(e.id), ts: e.ts, tgl: e.tgl, yl_id: ylId, telp: e.telp || "", nama: e.nama || "", alamat: e.alamat || "", jenis: e.jenis || "", jml: e.jml });
           }
-        }
-        normalized.tb = cur;
-        // Plg apk baru (register) + daftar plg apk botol milik YL ini
-        const curReg: any[] = Array.isArray((normalized as any).tbReg) ? (normalized as any).tbReg : [];
-        const regIds = new Set(curReg.map((x: any) => x && String(x.id)));
-        for (const j of lists) {
-          if (!j || !j.ok || !Array.isArray(j.plgBaru)) continue;
-          for (const e of j.plgBaru) {
-            if (!mine(e) || regIds.has(String(e.id))) continue;
-            regIds.add(String(e.id));
-            curReg.push({ id: String(e.id), ts: e.ts, tgl: e.tgl, telp: e.telp || "", nama: e.nama || "", jenis: e.jenis || "" });
+          if (Array.isArray(j.plgBaru)) {
+            for (const e of j.plgBaru) {
+              if (!mine(e)) continue;
+              serverMirror.push({ id: String(e.id), type: "reg", ts: e.ts, tgl: e.tgl, yl_id: ylId, telp: e.telp || "", nama: e.nama || "", jenis: e.jenis || "", impor: e.impor });
+            }
           }
+        });
+        if (syncedMonths.length > 0) {
+          const rec = reconcileBkTbState({
+            currentTb: Array.isArray(normalized.tb) ? normalized.tb : [],
+            currentTbReg: Array.isArray((normalized as any).tbReg) ? (normalized as any).tbReg : [],
+            mirrorEntries: serverMirror,
+            syncedMonths,
+            pendingDeleteIds: [],
+            ylId,
+          });
+          normalized.tb = rec.tb;
+          (normalized as any).tbReg = rec.tbReg;
         }
-        (normalized as any).tbReg = curReg;
         const jd = lists.find((j) => j && j.ok && Array.isArray(j.plgDaftar));
         (normalized as any).tbDaftar = jd ? jd.plgDaftar.filter(mine).map((x: any) => ({ id: String(x.id), tgl: x.tgl, nama: x.nama || "" })) : [];
       } catch {
@@ -389,6 +397,26 @@ export function BkAdminEmbed({
     [authHeaders, ylId, rev, onDataSaved]
   );
 
+  const handleDeleteTb = useCallback(
+    async (id: string) => {
+      try {
+        const res = await fetch("/api/tbDelete", {
+          method: "POST",
+          headers: {
+            ...authHeaders(),
+            "Content-Type": "application/json",
+          },
+          body: JSON.stringify({ id }),
+        });
+        const json = await res.json().catch(() => null);
+        return { ok: Boolean(res.ok && json?.ok) };
+      } catch {
+        return { ok: false };
+      }
+    },
+    [authHeaders]
+  );
+
   if (loading) {
     return (
       <div className={shellMin}>
@@ -483,6 +511,7 @@ export function BkAdminEmbed({
         viewerState={viewerState}
         onBackToAdmin={onBackToAdmin}
         onSaveCloud={handleSaveCloud}
+        onDeleteTb={handleDeleteTb}
         cloudSaving={saving}
         dirtyRef={dirtyRef}
       />

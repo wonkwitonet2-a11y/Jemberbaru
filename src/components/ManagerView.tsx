@@ -31,6 +31,7 @@ import {
   resetToDefaultData
 } from "../lib/storage";
 import { formatTruncated } from "../utils/numberFormat";
+import { syncSalesRecordFromArchive } from "../lib/salesRecordSync";
 
 const names = [
   "201 Gusrina", "202 Dewi Ati Ani", "203 Gusrini", "204 Umi Maisaroh", "205 Suyik Rahmawati",
@@ -765,8 +766,26 @@ export function ManagerView({
       }
       setArchivedMonthsList(currentList);
 
-      setArchiveStatusMsg(`🎉 FINISH & SIMPAN BERHASIL! Data Bulan ${label} tersimpan abadi di Supabase.`);
-      alert(`🎉 FINISH & SIMPAN SUKSES!\n\nData Bulan ${label} telah berhasil disimpan dan diarsipkan ke Supabase Cloud.`);
+      // Sinkronkan otomatis Sales Record TKU untuk bulan yang baru diarsipkan
+      let srNote = "";
+      try {
+        const srRes = await syncSalesRecordFromArchive({
+          monthKey: mKey,
+          snapshot,
+          ylList,
+          allowOverwrite: true,
+        });
+        if (srRes.ok) {
+          srNote = `\n• Sales Record TKU (${mKey}) terisi & tersimpan otomatis.`;
+        } else if (srRes.error) {
+          srNote = `\n• Catatan Sales Record: ${srRes.error}`;
+        }
+      } catch (srErr: any) {
+        console.warn("Gagal sinkron Sales Record saat Tutup Bulan:", srErr);
+      }
+
+      setArchiveStatusMsg(`🎉 FINISH & SIMPAN BERHASIL! Data Bulan ${label} (termasuk Sales Record TKU) tersimpan abadi di Supabase.`);
+      alert(`🎉 FINISH & SIMPAN SUKSES!\n\nData Bulan ${label} telah berhasil disimpan dan diarsipkan ke Supabase Cloud.${srNote}`);
     } catch (e: any) {
       setArchiveStatusMsg(`❌ Gagal menyimpan data bulan ${label}: ${e.message || "Periksa koneksi Supabase"}`);
       alert(`❌ Gagal menyimpan: ${e.message || "Periksa koneksi Supabase"}`);

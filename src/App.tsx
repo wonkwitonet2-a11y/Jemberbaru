@@ -15,7 +15,7 @@ import {
   getFallbackEvaluasiData,
 } from "./lib/fallbackData";
 import { resetSupabaseClient } from "./lib/supabaseClient";
-import { useTbQueueSync } from "./lib/tbQueueSync";
+import { useTbQueueSync, clearLegacyTbGlobalCache } from "./lib/tbQueueSync";
 
 const ManagerView = lazyWithRetry(() =>
   import("./components/ManagerView").then((m) => ({ default: m.ManagerView }))
@@ -186,8 +186,11 @@ async function findOfflineYl(pin: string): Promise<YlSession | null> {
 
 
 export default function App() {
-  useTbQueueSync(); // antrean Tukar Botol dari aplikasi Android -> server Joss
   const [session, setSession] = useState<AppSession | null>(() => readSavedSession());
+  useTbQueueSync(
+    session?.role === "yl" ? session.yl_id : "",
+    session?.role === "yl" ? session.sessionToken : ""
+  ); // antrean Tukar Botol dari aplikasi Android -> server Joss
   const [embedBkYl, setEmbedBkYl] = useState<BkYlSummary | null>(null);
   const [pinInput, setPinInput] = useState<string>("");
   const [loginError, setLoginError] = useState<string>("");
@@ -816,6 +819,7 @@ export default function App() {
     setSession(null);
     setEmbedBkYl(null);
     localStorage.removeItem("yakult_session");
+    clearLegacyTbGlobalCache();
     setDashboardData(getFallbackDashboardData());
     setEvaluasiData(getFallbackEvaluasiData());
     lastPayloadRef.current = {};

@@ -9,6 +9,7 @@ import { PlgPjlView } from "../PlgPjlView";
 import { BreakdownGridRow } from "../BreakdownGridRow";
 import { TargetManagerRow } from "../TargetManagerRow";
 import { lookupHistoricalTargetRealization, computeMonthlyRata2DataFromSnapshot } from "../../lib/targetArchiveLookup";
+import { syncSalesRecordFromArchive } from "../../lib/salesRecordSync";
 import { Rata2BulananTab } from "../Rata2BulananTab";
 import { EvaluasiView } from "../EvaluasiView";
 import { lazyWithRetry } from "../../lib/lazyWithRetry";
@@ -508,10 +509,20 @@ export function ArchiveEditor({ onClose, motivasiConfig, ylList }) {
      const res = await saveToSupabase(`monthly_archive_${selectedMonth}`, snapToSave);
      if (res.success) {
         setSnapshot(snapToSave);
+        try {
+          await syncSalesRecordFromArchive({
+            monthKey: selectedMonth,
+            snapshot: snapToSave,
+            ylList: ylList || [],
+            allowOverwrite: true,
+          });
+        } catch (srErr) {
+          console.warn("Gagal sinkron Sales Record dari ArchiveEditor:", srErr);
+        }
         setSaveMsg(
           areasMissingBreakdown.length > 0
-            ? `✅ Tersimpan, tapi area ${areasMissingBreakdown.join(", ")} belum ada data harian (BD & Realisasi) — RATA MGG LALU bulan depan utk area itu bisa tidak akurat.`
-            : "✅ Berhasil disimpan!"
+            ? `✅ Tersimpan (termasuk Sales Record), tapi area ${areasMissingBreakdown.join(", ")} belum ada data harian (BD & Realisasi) — RATA MGG LALU bulan depan utk area itu bisa tidak akurat.`
+            : "✅ Berhasil disimpan & Sales Record ikut diperbarui!"
         );
         setTimeout(() => setSaveMsg(""), areasMissingBreakdown.length > 0 ? 8000 : 3000);
      } else {

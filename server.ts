@@ -16,6 +16,7 @@ import { bkNotifyYlAll } from "./bkRealtime.js";
 import { mountBkAdminApi, resolveYlAreaFromJossDb, resolveYlNameFromJossDb, hashToken, generateYlToken, constantTimePinEqual, createFailRateLimiter, getClientIp } from "./bkAdminApi.js";
 import { foldBkPlanIntoJossDb, nextScheduledVisitDate } from "./bkBreakdown.js";
 import { DEFAULT_JADWAL_CFG, jadwalFromState } from "./bkJadwal.js";
+import { tbNormNama, tbWibDate, tbMatchYl, findDuplicateTbEntry, cleanTbServerData } from "./tbSyncUtils.js";
 import { pathToFileURL } from "node:url";
 import crypto from "node:crypto";
 
@@ -704,6 +705,14 @@ async function verifyYlAccess(ylId: string, token: string): Promise<boolean> {
   } catch { /* lanjut cek daftar lokal */ }
   const list: any[] = Array.isArray(loadData().ylList) ? loadData().ylList : INITIAL_YL_LIST;
   return list.some((y: any) => y && String(y.status || "").toLowerCase() !== "off" && [y.kodeYl, y.nik, y.yl_id].some((v: any) => v && String(v) === ylId));
+}
+
+function isManagerReq(req: express.Request, db: any): boolean {
+  const roleRaw = String(req.headers["x-joss-role"] || "").trim().toLowerCase();
+  if (roleRaw !== "manager" && roleRaw !== "a") return false;
+  const pinHeader = String(req.headers["x-joss-pin"] || "").trim();
+  const expectedPin = String(db?.managerPin || "1111").trim();
+  return Boolean(pinHeader && expectedPin && constantTimePinEqual(pinHeader, expectedPin));
 }
 
 const BK_SERAGAM_LABELS: Record<string, string> = {
@@ -6133,7 +6142,7 @@ app.post("/api/tbPush", async (req, res) => {
   const id = String((e && e.id) || "").slice(0, 60);
   if (!e || !id) return res.status(400).json({ ok: false, error: "Data Tukar Botol tidak valid." });
   const ts = Number(e.ts) > 0 ? Number(e.ts) : Date.now();
-  const tgl = new Date(ts + WIB_MS).toISOString().slice(0, 10);
+  const tgl = tbWibDate(ts);
   const ylNama = cleanYlName(String(body.name || ylId)).slice(0, 80);
   const db = loadData();
 
@@ -6154,34 +6163,48 @@ app.post("/api/tbPush", async (req, res) => {
       db.tbPlgBaru = reg.slice(-20000);
       await saveData(db);
     }
-    return res.json({ ok: true });
+    return res.json({ ok: true, id });
   }
 
   const jml = Math.round(Number(e.jml));
   if (!(jml > 0 && jml < 100000)) return res.status(400).json({ ok: false, error: "Data Tukar Botol tidak valid." });
   const list: any[] = Array.isArray(db.tukarBotol) ? db.tukarBotol : [];
-  const oldTb = list.find((x: any) => x && x.id === id);
-  if (oldTb) {
-    // Catatan lama tanpa pemilik (dikirim versi lama): lengkapi supaya masuk ke total YL yang benar
+  const yls = await tbYlLookup(db);
+  const namaClean = String(e.nama || "").trim().slice(0, 120);
+  const dup = findDuplicateTbEntry(
+    list,
+    { id, ts, tgl, yl_id: ylId, yl_nama: ylNama, nama: namaClean, jml },
+    yls
+  );
+  if (dup) {
+    const existing = dup.entry;
     let changed = false;
-    if (!oldTb.yl_id) { oldTb.yl_id = ylId; changed = true; }
-    if (!oldTb.yl_nama) { oldTb.yl_nama = ylNama; changed = true; }
-    if (!oldTb.jenis && e.jenis) { oldTb.jenis = String(e.jenis).slice(0, 10); changed = true; }
-    if (!oldTb.telp && e.telp) { oldTb.telp = String(e.telp).slice(0, 30); changed = true; }
+    if (!existing.yl_id) { existing.yl_id = ylId; changed = true; }
+    if (!existing.yl_nama) { existing.yl_nama = ylNama; changed = true; }
+    if (!existing.jenis && e.jenis) { existing.jenis = String(e.jenis).slice(0, 10); changed = true; }
+    if (!existing.telp && e.telp) { existing.telp = String(e.telp).slice(0, 30); changed = true; }
+    if (!existing.alamat && e.alamat) { existing.alamat = String(e.alamat).slice(0, 120); changed = true; }
+    if (dup.kind === "semantic" && (existing.scan || existing.impor)) {
+      if (ts > 0) existing.ts = ts;
+      delete existing.scan;
+      delete existing.impor;
+      changed = true;
+    }
     if (changed) { db.tukarBotol = list; await saveData(db); }
-  } else {
-    list.push({
-      id, ts, tgl, yl_id: ylId, yl_nama: ylNama,
-      telp: String(e.telp || "").slice(0, 30),
-      nama: String(e.nama || "").slice(0, 120),
-      alamat: String(e.alamat || "").slice(0, 120),
-      jenis: String(e.jenis || "").slice(0, 10),
-      jml,
-    });
-    db.tukarBotol = list.slice(-20000);
-    await saveData(db);
+    return res.json({ ok: true, id: existing.id, deduped: dup.kind === "semantic" });
   }
-  res.json({ ok: true });
+
+  list.push({
+    id, ts, tgl, yl_id: ylId, yl_nama: ylNama,
+    telp: String(e.telp || "").slice(0, 30),
+    nama: namaClean,
+    alamat: String(e.alamat || "").slice(0, 120),
+    jenis: String(e.jenis || "").slice(0, 10),
+    jml,
+  });
+  db.tukarBotol = list.slice(-20000);
+  await saveData(db);
+  res.json({ ok: true, id });
 });
 
 // Admin: tanpa yl_id = semua YL + total per YL. YL: yl_id + token = hanya miliknya sendiri.
@@ -6265,20 +6288,11 @@ async function importTbDesember(db: any): Promise<void> {
 // Aturan: nama + tanggal + jumlah botol yang SAMA PERSIS dengan data TB yang sudah ada (aplikasi / impor / scan sebelumnya) dilewati.
 // Kalau salah satunya beda (mis. jumlah botol), data tetap masuk.
 // Data yang masuk tersimpan di db.tukarBotol dengan yl_id, jadi otomatis ikut tersinkron ke BK tiap YL (syncDown).
-const tbNormNama = (s: any) => String(s || "").toLowerCase().replace(/[^a-z0-9]+/g, "");
 async function tbYlLookup(db: any): Promise<Array<{ yl_id: string; nama: string }>> {
   let yls: any[] = [];
   try { yls = (await bkAdminHandle?.repo?.listYl?.({})) || []; } catch { /* pakai daftar lokal */ }
   if (!yls.length) yls = (db.ylList || INITIAL_YL_LIST).map((y: any) => ({ yl_id: y.kodeYl || y.nik || y.yl_id || "", nama: y.nama }));
   return yls.map((y: any) => ({ yl_id: String(y.yl_id || ""), nama: cleanYlName(y.nama || "") })).filter((y) => y.nama);
-}
-function tbMatchYl(list: Array<{ yl_id: string; nama: string }>, teks: string): { yl_id: string; nama: string } | null {
-  const t = cleanYlName(String(teks || "")).trim().toUpperCase();
-  if (!t) return null;
-  const ex = list.find((y) => y.nama.toUpperCase() === t);
-  if (ex) return ex;
-  const pre = list.filter((y) => y.nama.toUpperCase().startsWith(t) || t.startsWith(y.nama.toUpperCase().split(/\s+/)[0] + " ") || t === y.nama.toUpperCase().split(/\s+/)[0]);
-  return pre.length === 1 ? pre[0] : null;
 }
 const tbKey3 = (nama: any, tgl: string, jml: number) => tbNormNama(nama) + "|" + tgl + "|" + Math.round(Number(jml));
 // Hitung berapa kali tiap kombinasi (nama|tgl|jml) sudah ada. Tiap baris foto yang cocok memakai satu jatah,
@@ -6390,14 +6404,18 @@ async function resolveTbOrphans(db: any): Promise<void> {
       const nama = cleanYlName(y.nama || "") || String(y.yl_id);
       const fill = (list: any[], src: any) => {
         if (!Array.isArray(src)) return;
-        const ids = new Set(src.map((e: any) => e && String(e.id)));
+        const srcById = new Map(
+          src
+            .filter((e: any) => e && e.id && (!e.yl_id || String(e.yl_id) === String(y.yl_id)))
+            .map((e: any) => [String(e.id), e])
+        );
         list.forEach((x: any) => {
-          if (!noOwner(x) || !ids.has(String(x.id))) return;
+          const e = srcById.get(String(x.id));
+          if (!noOwner(x) || !e) return;
           if (!x.yl_id) x.yl_id = y.yl_id;
           if (!x.yl_nama) x.yl_nama = nama;
-          const e = src.find((r: any) => r && String(r.id) === String(x.id));
-          if (e && !x.jenis && e.jenis) x.jenis = String(e.jenis).slice(0, 10);
-          if (e && !x.telp && e.telp) x.telp = String(e.telp).slice(0, 30);
+          if (!x.jenis && e.jenis) x.jenis = String(e.jenis).slice(0, 10);
+          if (!x.telp && e.telp) x.telp = String(e.telp).slice(0, 30);
           changed = true;
         });
       };
@@ -6630,6 +6648,9 @@ app.get("/api/getTukarBotol", async (req, res) => {
   const db = loadData();
   await importTbDesember(db);
   await importPlgApk(db);
+  const ylsLookup = await tbYlLookup(db);
+  const cleanRes = cleanTbServerData(db, ylsLookup);
+  if (cleanRes.changed) await saveData(db);
   await resolveTbOrphans(db);
   const month = typeof req.query.month === "string" && /^\d{4}-\d{2}$/.test(req.query.month) ? req.query.month : wibYm();
   const ylId = typeof req.query.yl_id === "string" ? req.query.yl_id.trim() : "";
@@ -6637,8 +6658,13 @@ app.get("/api/getTukarBotol", async (req, res) => {
     return res.status(401).json({ ok: false, error: "Login YL tidak valid." });
   }
   const d = tbMonthData(db, month);
-  const mine = (x: any) => !ylId || x.yl_id === ylId;
   const ylListAll: any[] = db.ylList || INITIAL_YL_LIST;
+  const resolvedIdOf = (x: any): string => {
+    if (x.yl_id) return String(x.yl_id);
+    const m = x.yl_nama ? tbMatchYl(ylsLookup, x.yl_nama) : null;
+    return m ? String(m.yl_id || "") : "";
+  };
+  const mine = (x: any) => !ylId || resolvedIdOf(x) === ylId;
   const nameOf = (x: any): string => {
     if (x.yl_nama) return x.yl_nama;
     const id = String(x.yl_id || "");
@@ -6646,7 +6672,11 @@ app.get("/api/getTukarBotol", async (req, res) => {
     const y = ylListAll.find((r: any) => r && (r.kodeYl === id || r.nik === id || r.yl_id === id));
     return y ? cleanYlName(y.nama || "") : "";
   };
-  const entries = d.entries.filter(mine).map((x: any) => (x.yl_nama ? x : { ...x, yl_nama: nameOf(x) }));
+  const entries = d.entries.filter(mine).map((x: any) => ({
+    ...x,
+    yl_id: resolvedIdOf(x),
+    yl_nama: x.yl_nama || nameOf(x),
+  }));
   const perYl: Record<string, { nama: string; jml: number }> = {};
   entries.forEach((x: any) => {
     const k = x.yl_nama || "";
@@ -6660,8 +6690,15 @@ app.get("/api/getTukarBotol", async (req, res) => {
     .filter(Boolean);
   res.json({
     ok: true, month, arsip: d.arsip, entries,
-    plgBaru: d.plgBaru.filter(mine).map((x: any) => (x.yl_nama ? x : { ...x, yl_nama: nameOf(x) })),
-    plgDaftar: tbDaftarAll(db).filter(mine).map((x: any) => ({ id: x.id, tgl: x.tgl, nama: x.nama, telp4: x.telp4 || "", yl_id: x.yl_id, yl_nama: x.yl_nama || nameOf(x) })),
+    plgBaru: d.plgBaru.filter(mine).map((x: any) => ({
+      ...x,
+      yl_id: resolvedIdOf(x),
+      yl_nama: x.yl_nama || nameOf(x),
+    })),
+    plgDaftar: tbDaftarAll(db).filter(mine).map((x: any) => ({
+      id: x.id, tgl: x.tgl, nama: x.nama, telp4: x.telp4 || "",
+      yl_id: resolvedIdOf(x), yl_nama: x.yl_nama || nameOf(x),
+    })),
     perYl: Object.values(perYl),
     yls: ylId ? [] : yls,
     total: entries.reduce((a: number, x: any) => a + (Number(x.jml) || 0), 0),
@@ -6670,19 +6707,20 @@ app.get("/api/getTukarBotol", async (req, res) => {
 
 // Admin: tetapkan YL secara manual untuk catatan TB yang pemiliknya belum diketahui
 app.post("/api/tbAssign", async (req, res) => {
-  const id = String((req.body && req.body.id) || "");
+  const db = loadData();
+  if (!isManagerReq(req, db)) {
+    return res.status(401).json({ ok: false, error: "Otentikasi admin diperlukan." });
+  }
+  const id = String((req.body && req.body.id) || "").trim();
   const nama = cleanYlName(String((req.body && req.body.yl_nama) || "")).slice(0, 80);
   if (!id || !nama) return res.status(400).json({ ok: false, error: "Data tidak lengkap." });
-  const db = loadData();
-  let ylId = "";
-  try {
-    const yls: any[] = (await bkAdminHandle?.repo?.listYl?.({})) || [];
-    const m = yls.find((y: any) => cleanYlName(y.nama || "") === nama);
-    if (m) ylId = String(m.yl_id);
-  } catch { /* tanpa yl_id: cukup nama */ }
+  const ylsLookup = await tbYlLookup(db);
+  const matched = tbMatchYl(ylsLookup, nama);
+  const ylId = matched ? String(matched.yl_id || "") : "";
+  const resolvedName = matched ? matched.nama : nama;
   let hit = 0;
   const apply = (arr: any) => (Array.isArray(arr) ? arr : []).forEach((x: any) => {
-    if (x && x.id === id) { x.yl_nama = nama; if (ylId) x.yl_id = ylId; hit++; }
+    if (x && x.id === id) { x.yl_nama = resolvedName; if (ylId) x.yl_id = ylId; hit++; }
   });
   apply(db.tukarBotol); apply(db.tbPlgBaru);
   if (!hit) return res.status(404).json({ ok: false, error: "Catatan tidak ditemukan." });
@@ -6691,12 +6729,35 @@ app.post("/api/tbAssign", async (req, res) => {
 });
 
 app.post("/api/tbDelete", async (req, res) => {
-  const id = String((req.body && req.body.id) || "");
+  const body = req.body || {};
+  const id = String(body.id || "").trim();
   if (!id) return res.status(400).json({ ok: false, error: "ID kosong." });
   const db = loadData();
-  db.tukarBotol = (Array.isArray(db.tukarBotol) ? db.tukarBotol : []).filter((x: any) => x && x.id !== id);
+  const isMgr = isManagerReq(req, db);
+  const ylId = String(body.yl_id || "").trim();
+  const token = String(body.token || body.sessionToken || "");
+  if (!isMgr && (!ylId || !(await verifyYlAccess(ylId, token)))) {
+    return res.status(401).json({ ok: false, error: "Otentikasi diperlukan untuk menghapus Tukar Botol." });
+  }
+
+  const ylsLookup = await tbYlLookup(db);
+  const list: any[] = Array.isArray(db.tukarBotol) ? db.tukarBotol : [];
+  const target = list.find((x: any) => x && String(x.id) === id);
+  if (!target) {
+    return res.json({ ok: true, missing: true });
+  }
+  if (!isMgr) {
+    const resolvedOwner = target.yl_id
+      ? String(target.yl_id)
+      : String((target.yl_nama && tbMatchYl(ylsLookup, target.yl_nama)?.yl_id) || "");
+    if (resolvedOwner !== ylId) {
+      return res.status(403).json({ ok: false, error: "Catatan ini bukan milik akun YL yang aktif." });
+    }
+  }
+
+  db.tukarBotol = list.filter((x: any) => x && String(x.id) !== id);
   await saveData(db);
-  res.json({ ok: true });
+  res.json({ ok: true, deleted: true });
 });
 
 app.get("/api/getPlgPjlData", async (req, res) => {

@@ -15,6 +15,8 @@ const KonvensiBk=lazyWithRetry(()=>import("./KonvensiBk").then(m=>({default:m.Ko
 import {createKpCanvas} from "./kpCanvas";
 import {NotificationBell} from "../components/NotificationBell";
 import {snapRoute} from "../lib/snapRoute";
+import {tbMirrorKey,tbDaftarKey,tbPendingDelKey,tbSyncedMonthsKey,queueTbPendingDelete} from "../lib/tbQueueSync";
+import {reconcileBkTbState,tbWibDate} from "../../tbSyncUtils.js";
 const loadPdfLib=async()=>{if(window.jspdf)return window.jspdf;const[{jsPDF},{applyPlugin}]=await Promise.all([import("jspdf"),import("jspdf-autotable")]);applyPlugin(jsPDF);window.jspdf={jsPDF};return window.jspdf};
 
 const P=["OM","OS","YO","YT"],CATS=["Rumah","Pasar","Sekolah","Kantor","Ruko","Toko"],GRPC={Pasar:{n:"pasar",j:"Pedagang, Penjaga Kios"},Sekolah:{n:"sekolah",j:"Kepala Sekolah, Guru, Penjaga Kantin"},Kantor:{n:"kantor",j:"Satpam, Staf, Penjaga Kantin"},Ruko:{n:"ruko",j:"Pemilik, Karyawan"}},KLN={Pasar:"pasar",Sekolah:"sekolah",Kantor:"kantor",Ruko:"ruko"},KLS={Pasar:["Kios","Lapak"],Sekolah:["PAUD","TK","SD/MI","SMP/MTs","SMA/SMK/MA","Univ"],Kantor:["Pemerintah/BUMN","Swasta"],Ruko:["Swasta","Pemerintah/BUMN"]},KLP={Pasar:"Contoh: Pasar Tanjung",Sekolah:"Contoh: SMP Negeri 1 Ambulu",Kantor:"Contoh: Kantor Kecamatan Ambulu",Ruko:"Contoh: Ruko Mangli Square"},HARI=["Minggu","Senin","Selasa","Rabu","Kamis","Jumat","Sabtu"],SLOTS=HARI.slice(1).concat(HARI[0]).flatMap(h=>[h+" Pagi",h+" Sore"]),KEY="bk-yakult-v3";
@@ -105,7 +107,7 @@ const clipStr=(v,max=240)=>typeof v==="string"?v.slice(0,max):v;
 const TB_BLN=["Januari","Februari","Maret","April","Mei","Juni","Juli","Agustus","September","Oktober","November","Desember"];
 const tbNorm=s=>String(s||"").toLowerCase().replace(/\b(bu|ibu|bpk|bapak|pak|mbak|mas|kak|hj|haji|hajjah|dr|drs|ny|nyonya)\b\.?/g," ").replace(/[^a-z0-9 ]/g," ").replace(/\s+/g," ").trim();
 const tbTgl=d=>new Date(d+"T00:00:00").toLocaleDateString("id-ID",{day:"numeric",month:"short",year:"numeric"});
-const readTbDaftar=()=>{try{const a=JSON.parse(localStorage.getItem("tb_daftar_v1")||"[]");return Array.isArray(a)?a:[]}catch(_){return[]}};
+const readTbDaftar=ylId=>{try{const a=JSON.parse(localStorage.getItem(tbDaftarKey(ylId))||"[]");return Array.isArray(a)?a:[]}catch(_){return[]}};
 const tbKey=e=>{const t=String(e.telp||"").replace(/\D/g,"");return t.length>=8?t:"n:"+tbNorm(e.nama)};
 const tbNk=e=>"n:"+tbNorm(e&&e.nama);
 const tbToks=s=>tbNorm(s).split(" ").filter(w=>w&&w!=="b"&&w!=="bun"&&w!=="bunda");
@@ -1130,13 +1132,13 @@ const ocrPrep=async(f,up,bin)=>{const bm=await createImageBitmap(f);try{const sc
 const ocrRead=async(f,onP,up,bin)=>{const T=await ocrLoadLib(),lg={logger:m=>{if(onP&&m.status==="recognizing text")onP(m.progress)}};let w;try{w=await T.createWorker("ind",1,lg)}catch(e){w=await T.createWorker("eng",1,lg)}try{if(bin){try{await w.setParameters({tessedit_pageseg_mode:"6"})}catch(e){}}let cv=await ocrPrep(f,up,bin),r=await w.recognize(cv);if(!up&&ocrIsTable(r.data.words)&&cv.width<1500){cv=await ocrPrep(f,true);r=await w.recognize(cv)}return{text:r.data.text||"",words:r.data.words||[]}}finally{try{await w.terminate()}catch(e){}}};
 const applyViewerKoreksi=(base,kList)=>{if(!base||!Array.isArray(kList)||!kList.length)return base;const pend=kList.filter(k=>k&&k.status==="menunggu").sort((a,b)=>Number(a.id||0)-Number(b.id||0));if(!pend.length)return base;const n=JSON.parse(JSON.stringify(base));pend.forEach(k=>{const d=n.days&&n.days[k.tgl];if(!d||typeof d!=="object")return;const applyCell=t=>{const cur={...(t||{})};if(k.field==="st"){cur.st=String(k.value||"");if(cur.st==="X"||cur.st==="-"||cur.st==="N")P.forEach(p=>{cur[p]=0})}else if(typeof k.field==="string"&&k.field.startsWith("tx.")){const p=k.field.slice(3);if(P.includes(p)){cur[p]=Math.max(0,Number(k.value)||0);if(cur[p]>0)cur.st=""}}return cur};if(d.sv&&d.sv[k.sesi]&&d.sv[k.sesi].data){d.sv[k.sesi].data.tx=d.sv[k.sesi].data.tx||{};d.sv[k.sesi].data.tx[k.cust_id]=applyCell(d.sv[k.sesi].data.tx[k.cust_id])}if(d.tx&&typeof d.tx==="object"&&(k.sesi+"|"+k.cust_id) in d.tx){d.tx[k.sesi+"|"+k.cust_id]=applyCell(d.tx[k.sesi+"|"+k.cust_id])}});return n};
 const EMPTY_KOREKSI=[];
-function App({viewerState=null,readOnly=false,embedMode=false,initialPage="Beranda",ylHeaderLabel="",ylArea="",onBackToAdmin=null,onSaveCloud=null,cloudSaving=false,initialRev=0,allowKoreksi=false,koreksiList=EMPTY_KOREKSI,onTapKoreksi=null,ylAccount=null,onYlLogout=null,onReauth=null,lockPage=null,initialDate=null,dirtyRef=null}={}){
+function App({viewerState=null,readOnly=false,embedMode=false,initialPage="Beranda",ylHeaderLabel="",ylArea="",onBackToAdmin=null,onSaveCloud=null,onDeleteTb=null,cloudSaving=false,initialRev=0,allowKoreksi=false,koreksiList=EMPTY_KOREKSI,onTapKoreksi=null,ylAccount=null,onYlLogout=null,onReauth=null,lockPage=null,initialDate=null,dirtyRef=null}={}){
  const noLocal=Boolean(readOnly||embedMode);
  const ylId=(ylAccount&&ylAccount.yl_id)?String(ylAccount.yl_id).trim():"";
  const bkKey=ylId?(KEY+"-"+ylId):KEY;
  const fotoKey=ylId?(FOTO_KEY+"-"+ylId):FOTO_KEY;
  const jossKey=ylId?jKeyFor(ylId):JKEY;
- const[vw,setVw]=useState(typeof window!=="undefined"?window.innerWidth:400);useEffect(()=>{const f=()=>setVw(window.innerWidth);window.addEventListener("resize",f);window.addEventListener("orientationchange",f);return()=>{window.removeEventListener("resize",f);window.removeEventListener("orientationchange",f)}},[]);const wide=vw>=768,desk=vw>=1024;const[moreOpen,setMoreOpen]=useState(false),[tbYm,setTbYm]=useState(()=>today().slice(0,7)),[tbPick,setTbPick]=useState(null),[tbQ,setTbQ]=useState(""),[tbDq,setTbDq]=useState(""),[tbSub,setTbSub]=useState("btl"),[tbDn,setTbDn]=useState(30),[tbDl,setTbDl]=useState(readTbDaftar);
+ const[vw,setVw]=useState(typeof window!=="undefined"?window.innerWidth:400);useEffect(()=>{const f=()=>setVw(window.innerWidth);window.addEventListener("resize",f);window.addEventListener("orientationchange",f);return()=>{window.removeEventListener("resize",f);window.removeEventListener("orientationchange",f)}},[]);const wide=vw>=768,desk=vw>=1024;const[moreOpen,setMoreOpen]=useState(false),[tbYm,setTbYm]=useState(()=>today().slice(0,7)),[tbPick,setTbPick]=useState(null),[tbQ,setTbQ]=useState(""),[tbDq,setTbDq]=useState(""),[tbSub,setTbSub]=useState("btl"),[tbDn,setTbDn]=useState(30),[tbDl,setTbDl]=useState(()=>readTbDaftar(ylId));
  const bkBoxRef=React.useRef(null),rbBoxRef=React.useRef(null),rbTouch=React.useRef(null);const[bkW,setBkW]=useState(0);
  const[S,setS]=useState(()=>{if(noLocal)return applyViewerKoreksi(normalizeViewerState(viewerState),koreksiList);try{const j=localStorage.getItem(bkKey);if(j){const o=JSON.parse(j);if(!o.noDummyV1){const ref=new Set();Object.values(o.days||{}).forEach(d=>{Object.keys(d.tx||{}).forEach(k=>ref.add(k.split("|")[1]));Object.values(d.sv||{}).forEach(v=>Object.keys((v&&v.data&&v.data.tx)||{}).forEach(k=>ref.add(k)))});o.customers=(o.customers||[]).filter(c=>!(/^(c[1-8]|d\d+)$/.test(c.id)&&!ref.has(c.id)));Object.entries(o.pdms||{}).forEach(([k,r])=>{const q=r.pdm||{},b=r.bb||{};if(q.YO===100&&q.OM===60&&q.OS===40&&q.YT===30&&b.YO===30&&b.OM===10&&b.OS===5&&b.YT===5&&r.fromSesi==="Sore"&&r.toSesi==="Pagi"&&!Object.keys(o.days||{}).some(d=>d>=r.fromDate&&d<=r.toDate&&Object.keys((o.days[d]||{}).sv||{}).length))delete o.pdms[k]});o.noDummyV1=1}if(!o.radV2){if(!o.radius||o.radius<=3)o.radius=15;o.radV2=1}if(!o.capV1){const U=v=>typeof v==="string"?v.toUpperCase():v;(o.customers||[]).forEach(c=>{c.name=U(c.name);c.grp=U(c.grp);c.street=U(c.street)});o.capV1=1}if(!o.noInstIbV1)stripInstIb(o);return o}}catch(e){}const base=seedFull();if(ylId){base.kp={...KPDEF,nama:(ylAccount&&ylAccount.name)||KPDEF.nama,kode:ylId,area:(ylAccount&&ylAccount.area)||KPDEF.area}}return base});
  const[cloudRev,setCloudRev]=useState(initialRev||0);
@@ -1212,19 +1214,34 @@ function App({viewerState=null,readOnly=false,embedMode=false,initialPage="Beran
  useEffect(()=>{if(!noLocal)return;const nx=applyViewerKoreksi(normalizeViewerState(viewerState),koreksiList);setS(nx);sRef.current=nx;},[noLocal,viewerState,koreksiList]);
  const koreksiLookup=useMemo(()=>{const mp=new Map();(koreksiList||[]).forEach(k=>{if(!k||!k.tgl||!k.sesi||!k.cust_id)return;const key=`${k.tgl}|${k.sesi}|${k.cust_id}`;let rec=mp.get(key);if(!rec){rec={pending:[],applied:[],fields:{}};mp.set(key,rec)}if(k.status==="menunggu"){rec.pending.push(k);rec.fields[k.field]="menunggu"}else if(k.status==="diterapkan"){rec.applied.push(k);if(rec.fields[k.field]!=="menunggu")rec.fields[k.field]="diterapkan"}});return mp},[koreksiList]);
  const say=(m,ok=true)=>{setToast({m,ok});setTimeout(()=>setToast(null),3000)};
- // Tukar Botol: data dari aplikasi Android (TbQueue). Hanya di HP YL (bukan tampilan admin/baca-saja).
- useEffect(()=>{if(noLocal||readOnly||embedMode)return;
-  const take=js=>{try{const e=typeof js==="string"?JSON.parse(js):js;if(!e||!e.id)return false;if(e.yl_id&&ylId&&e.yl_id!==ylId)return false;const ts=+e.ts||Date.now(),cut=iso(new Date(new Date().getFullYear(),new Date().getMonth()-4,1));let added=false;
-   if(e.type==="reg"){upd(n=>{const a=Array.isArray(n.tbReg)?n.tbReg:[];if(a.some(x=>x.id===String(e.id)))return;a.push({id:String(e.id).slice(0,40),ts,tgl:iso(new Date(ts)),telp:String(e.telp||"").slice(0,30),nama:String(e.nama||"").slice(0,120),jenis:e.jenis==="FS"?"FS":(e.impor?"":"Biasa")});n.tbReg=a.filter(x=>x.tgl>=cut).slice(-500);added=true});
-    if(added)say("Pelanggan baru dari Register TB: "+String(e.nama||"-")+" tersimpan");return true}
-   if(!(+e.jml>0))return false;
-   upd(n=>{const a=Array.isArray(n.tb)?n.tb:[];if(a.some(x=>x.id===String(e.id)))return;a.push({id:String(e.id).slice(0,40),ts,tgl:iso(new Date(ts)),telp:String(e.telp||"").slice(0,30),nama:String(e.nama||"").slice(0,120),alamat:String(e.alamat||"").slice(0,120),jenis:String(e.jenis||"").slice(0,10),jml:Math.round(+e.jml)});n.tb=a.filter(x=>x.tgl>=cut).slice(-1500);added=true});
-   if(added)say("Tukar Botol: "+Math.round(+e.jml)+" botol a.n. "+String(e.nama||"-")+" tersimpan");return true}catch(_){return false}};
-  // Sumber data: salinan lokal "tb_entries_v1" yang diisi Joss (useTbQueueSync) setelah data terkirim ke server
-  const pull=()=>{try{const arr=JSON.parse(localStorage.getItem("tb_entries_v1")||"[]");if(Array.isArray(arr))arr.forEach(e=>take(e))}catch(_){}};
+ // Tukar Botol: data dari aplikasi Android (TbQueue) & server, terisolasi per ylId dan direkonsiliasi penuh per bulan tersinkron.
+ useEffect(()=>{if(noLocal||readOnly||embedMode||!ylId)return;
+  const pull=()=>{try{
+   const arr=JSON.parse(localStorage.getItem(tbMirrorKey(ylId))||"[]");
+   const syncedMonths=JSON.parse(localStorage.getItem(tbSyncedMonthsKey(ylId))||"[]");
+   const pendingDeleteIds=JSON.parse(localStorage.getItem(tbPendingDelKey(ylId))||"[]");
+   if(!Array.isArray(arr))return;
+   const cut=tbWibDate(Date.UTC(new Date().getFullYear(),new Date().getMonth()-4,1));
+   const curS=sRef.current||S;
+   const pre=reconcileBkTbState({currentTb:curS.tb,currentTbReg:curS.tbReg,mirrorEntries:arr,syncedMonths,pendingDeleteIds,ylId,cutDate:cut});
+   if(!pre.changed)return;
+   const oldTbIds=new Set((Array.isArray(curS.tb)?curS.tb:[]).map(x=>x&&String(x.id)));
+   const oldRegIds=new Set((Array.isArray(curS.tbReg)?curS.tbReg:[]).map(x=>x&&String(x.id)));
+   const nowMs=Date.now();
+   const freshTb=pre.tb.find(x=>!oldTbIds.has(String(x.id))&&nowMs-Number(x.ts||0)<10*60*1000);
+   const freshReg=pre.tbReg.find(x=>!oldRegIds.has(String(x.id))&&nowMs-Number(x.ts||0)<10*60*1000);
+   upd(n=>{
+    const res=reconcileBkTbState({currentTb:n.tb,currentTbReg:n.tbReg,mirrorEntries:arr,syncedMonths,pendingDeleteIds,ylId,cutDate:cut});
+    if(res.tbChanged)n.tb=res.tb;
+    if(res.tbRegChanged)n.tbReg=res.tbReg;
+   });
+   if(freshTb)say("Tukar Botol: "+Math.round(+freshTb.jml)+" botol a.n. "+String(freshTb.nama||"-")+" tersimpan");
+   else if(freshReg)say("Pelanggan baru dari Register TB: "+String(freshReg.nama||"-")+" tersimpan");
+  }catch(_){}};
   pull();window.addEventListener("tb-mirror",pull);window.addEventListener("storage",pull);const iv=setInterval(()=>{if(!document.hidden)pull()},10000);
-  return()=>{clearInterval(iv);window.removeEventListener("tb-mirror",pull);window.removeEventListener("storage",pull)}},[noLocal,readOnly,embedMode]);
- useEffect(()=>{if(readOnly||embedMode)return;const f=()=>setTbDl(readTbDaftar());f();window.addEventListener("tb-mirror",f);window.addEventListener("storage",f);return()=>{window.removeEventListener("tb-mirror",f);window.removeEventListener("storage",f)}},[readOnly,embedMode]);
+  return()=>{clearInterval(iv);window.removeEventListener("tb-mirror",pull);window.removeEventListener("storage",pull)}},[noLocal,readOnly,embedMode,ylId]);
+ useEffect(()=>{if(readOnly||embedMode||!ylId)return;const f=()=>setTbDl(readTbDaftar(ylId));f();window.addEventListener("tb-mirror",f);window.addEventListener("storage",f);return()=>{window.removeEventListener("tb-mirror",f);window.removeEventListener("storage",f)}},[readOnly,embedMode,ylId]);
+ useEffect(()=>{if(noLocal||readOnly||embedMode||!ylId||pg!=="TB")return;try{window.dispatchEvent(new CustomEvent("tb-sync-month",{detail:{month:tbYm}}))}catch(_){}},[pg,tbYm,noLocal,readOnly,embedMode,ylId]);
  const tbIds=useMemo(()=>{const st=new Set();(Array.isArray(S.tb)?S.tb:[]).forEach(e=>{const c=tbMatch(S,e);if(c)st.add(c.id)});return st},[S.tb,S.tbLink,S.customers]);
  const upd=fn=>{if(readOnly)return;if(embedMode&&dirtyRef)dirtyRef.current=true;setS(s=>{const n=cloneBkState(s);fn(n);sRef.current=n;return n})};
  const TD=today(),actYm=S.activeYm||TD.slice(0,7),D=getD(S,date),run=!!(S.days[TD]&&S.days[TD].session&&S.days[TD].session.on),blk=slot,sesi=slot.split(" ")[1],allPdms=manualPdmList(S),cy=cyc(S,sk(date,sesi)),CS=cycSales(S,cy,true),SV=cycSales(S,cy),pdmInfo=lhppPdmOf(S,cy,date,actYm,jossOn),pdmAcuan=pdmInfo.pdm,pdmFromLhpp=pdmInfo.src==="lhpp_sebelum"||pdmInfo.src==="lhpp_hari_ini",RC={reg:SV.reg,ib:SV.ib,pdm:pdmAcuan,bb:cy?cy.rec.bb:z()},RL={...RC,reg:CS.reg,ib:CS.ib},
@@ -1624,13 +1641,13 @@ function App({viewerState=null,readOnly=false,embedMode=false,initialPage="Beran
   {tbSub==="btl"&&<div className={cardCls+" !p-0 overflow-hidden"}>
    <div className="px-3 py-2 text-[13px] font-bold uppercase tracking-wide text-slate-500 border-b border-slate-200">Apk botol {TB_BLN[mo-1]} {yy} · {mm.length} penukaran</div>
    {mm.length===0?<div className="p-3 text-[14px] text-slate-700">Belum ada penukaran Tukar Botol di bulan ini. Data masuk otomatis setelah kamu menekan Submit di tab TB dan botol berhasil diserahkan.</div>:
-   <div className="overflow-x-auto"><table className="w-full text-left border-collapse"><thead><tr><th className={thc}>Nama plg</th><th className={thc+" whitespace-nowrap"}>Tgl kumpul</th><th className={thc+" text-right"}>Botol</th><th className={thc+" w-12"}/></tr></thead>
+   <div className="overflow-x-auto"><table className="w-full text-left border-collapse"><thead><tr><th className={thc}>Nama plg</th><th className={thc+" whitespace-nowrap"}>Tgl kumpul</th><th className={thc+" text-right"}>Botol</th>{!readOnly&&<th className={thc+" w-12"}/>}</tr></thead>
    <tbody>{mm.map((x,i)=>{return<tr key={x.id} className={i%2?"bg-slate-50":"bg-white"}>
     <td className={tdc}><div className="text-[15px] font-semibold text-slate-900 break-words">{nmCell(x)}</div></td>
     <td className={tdc+" text-[13px] text-slate-700 whitespace-nowrap tabular-nums"}>{tbTgl(x.tgl)}</td>
     <td className={tdc+" text-right text-[16px] font-bold text-slate-900 tabular-nums"}>{x.jml}</td>
-    <td className={tdc+" text-center"}><button type="button" onClick={()=>setAsk({t:"Hapus penukaran "+x.jml+" botol a.n. "+(x.nama||"-")+" ("+ds(x.tgl)+")?",okLabel:"Hapus",ok:()=>{upd(n=>{n.tb=(n.tb||[]).filter(y=>y.id!==x.id)});try{const d0=JSON.parse(localStorage.getItem("tb_deleted_v1")||"[]");d0.push(String(x.id));localStorage.setItem("tb_deleted_v1",JSON.stringify(d0.slice(-1500)));const mr=JSON.parse(localStorage.getItem("tb_entries_v1")||"[]");localStorage.setItem("tb_entries_v1",JSON.stringify(mr.filter(y=>y&&String(y.id)!==String(x.id))))}catch(_){}say("Penukaran dihapus")}})} className="text-[12px] text-red-700 underline">Hapus</button></td></tr>})}</tbody>
-   <tfoot><tr className="bg-slate-200"><td className="px-2 py-2 font-bold text-slate-900" colSpan={2}>Total</td><td className="px-2 py-2 text-right font-black text-red-700 tabular-nums text-[16px]">{tot}</td><td/></tr></tfoot></table></div>}</div>}
+    {!readOnly&&<td className={tdc+" text-center"}><button type="button" onClick={()=>setAsk({t:"Hapus penukaran "+x.jml+" botol a.n. "+(x.nama||"-")+" ("+ds(x.tgl)+")?",okLabel:"Hapus",ok:async()=>{const delId=String(x.id);upd(n=>{n.tb=(n.tb||[]).filter(y=>String(y.id)!==delId)});if(embedMode&&onDeleteTb){const r=await onDeleteTb(delId);pushAfterSave();say(r&&r.ok?"Penukaran dihapus":"Dihapus di BK, gagal sinkron hapus di server TB",!!(r&&r.ok));return}try{const mr=JSON.parse(localStorage.getItem(tbMirrorKey(ylId))||"[]");localStorage.setItem(tbMirrorKey(ylId),JSON.stringify(mr.filter(y=>y&&String(y.id)!==delId)))}catch(_){}let okServer=false;try{const tok=(ylAccount&&ylAccount.sessionToken)||(getJ()&&getJ().sessionToken)||"";const r=await fetch("/api/tbDelete",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({id:delId,yl_id:ylId,token:tok})});okServer=r.ok||r.status===404}catch(_){}if(!okServer&&ylId)queueTbPendingDelete(ylId,delId);pushAfterSave();try{if(window.__tbPing)window.__tbPing()}catch(_){}say("Penukaran dihapus")}})} className="text-[12px] text-red-700 underline">Hapus</button></td>}</tr>})}</tbody>
+   <tfoot><tr className="bg-slate-200"><td className="px-2 py-2 font-bold text-slate-900" colSpan={2}>Total</td><td className="px-2 py-2 text-right font-black text-red-700 tabular-nums text-[16px]">{tot}</td>{!readOnly&&<td/>}</tr></tfoot></table></div>}</div>}
   {tbSub==="plg"&&<div className={cardCls+" !p-0 overflow-hidden"}>
    <div className="p-2.5 border-b border-slate-200"><div className="text-[13px] font-bold uppercase tracking-wide text-slate-500 mb-1.5">Total plg apk botol · {dl.length}</div><input value={tbDq} onChange={e=>{setTbDq(e.target.value);setTbDn(30)}} placeholder="Cari nama pelanggan" className="w-full rounded-lg border border-slate-300 px-3 py-2 text-[15px]"/></div>
    {dr.length===0?<div className="p-3 text-[14px] text-slate-600">{dl.length===0?"Belum ada data daftar plg apk botol.":"Tidak ada nama yang cocok."}</div>:<div className="overflow-x-auto"><table className="w-full text-left border-collapse"><thead><tr><th className={thc+" w-10 text-center"}>No</th><th className={thc}>Nama plg</th><th className={thc+" text-right whitespace-nowrap"}>Tgl daftar</th></tr></thead><tbody>{dr.slice(0,tbDn).map((x,i)=><tr key={x.id} className={i%2?"bg-slate-50":"bg-white"}><td className={tdc+" text-center text-[13px] text-slate-500 tabular-nums"}>{i+1}</td><td className={tdc+" text-[15px] font-semibold text-slate-900 break-words"}>{nmCell(x,true)}</td><td className={tdc+" text-right text-[13px] text-slate-700 whitespace-nowrap tabular-nums"}>{tbTgl(x.tgl)}</td></tr>)}</tbody></table></div>}
