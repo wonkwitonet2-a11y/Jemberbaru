@@ -878,9 +878,6 @@ export default function SalesRecordTKU({ defaultYear, defaultMonthIndex }: { def
                   <div className="w-full sm:w-1/3">
                     <InputBox label="KOLOM PEMBAGI" val={currentMonthData?.kolomPembagi} isEditing={isEditing} onChange={(v) => handleFieldChange('kolomPembagi', v)} className="bg-white dark:bg-neutral-900 border-emerald-300 dark:border-emerald-700 shadow-sm font-bold text-emerald-700 dark:text-emerald-300" />
                   </div>
-                  <div className="text-xs text-emerald-800 dark:text-emerald-300 flex-1">
-                    <span className="font-bold">Info:</span> Angka pada Kolom Pembagi ini digunakan sebagai dasar untuk menghitung Rata-rata, Akm Target, JWP secara otomatis.
-                  </div>
                 </div>
               </div>
 

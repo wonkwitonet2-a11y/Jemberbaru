@@ -1,11 +1,9 @@
 // @ts-nocheck
-// Menu KONVENSI di apk BK (per YL, tampilan vertikal, tema BK).
-// Data mentah (penjualan harian, botol, arsipBulan, syarat) datang dari Joss lewat sinkron (S.kontes.konvensi);
-// hitungannya memakai mesin yang sama dengan admin (src/lib/konvensi.ts). Menu hanya tampil bila admin menyalakan saklar dan memilih YL ini.
+// Menu KONVENSI di apk BK (per YL, tampilan tabel bulanan, tema BK).
 import React from "react";
 import { hitungKonvensi } from "../lib/konvensi";
 
-const card = "bg-white rounded-xl border border-slate-200 shadow-[0_1px_2px_rgba(15,23,42,0.04)] p-4";
+const card = "bg-white rounded-xl border border-slate-200 shadow-[0_1px_2px_rgba(15,23,42,0.04)] p-2.5 sm:p-3";
 const fmtN = (n, d = 0) => Number(n || 0).toLocaleString("id-ID", { maximumFractionDigits: d });
 
 const STATUS = {
@@ -17,22 +15,13 @@ const STATUS = {
 };
 const Chip = ({ s }) => {
   const [t, c] = STATUS[s] || STATUS.BELUM;
-  return <span className={"inline-block rounded-md border px-2 py-0.5 text-[12px] sm:text-[13px] font-bold whitespace-nowrap " + c}>{t}</span>;
-};
-const Bar = ({ nilai, syarat, ok }) => {
-  const p = syarat > 0 ? Math.max(0, Math.min(100, (nilai / syarat) * 100)) : 0;
-  return (
-    <div className="h-2 rounded-full bg-slate-100 overflow-hidden mt-1.5">
-      <div className={"h-full rounded-full " + (ok ? "bg-emerald-500" : "bg-red-500")} style={{ width: p + "%" }} />
-    </div>
-  );
+  return <span className={"inline-block rounded-md border px-2 py-0.5 text-[11px] sm:text-[12px] font-bold whitespace-nowrap " + c}>{t}</span>;
 };
 function Pesan({ children }) {
   return <div className={card + " text-[15px] text-slate-700"}>{children}</div>;
 }
 
 export function KonvensiBk({ S, embedArea = "" }) {
-  // Saat admin membuka BK milik YL dari Joss, data tidak ikut state BK: ambil langsung dari Joss per kode area.
   const [live, setLive] = React.useState(null);
   const [liveErr, setLiveErr] = React.useState("");
   React.useEffect(() => {
@@ -74,101 +63,181 @@ export function KonvensiBk({ S, embedArea = "" }) {
   const cfg = kv.config;
   const rata = h.sisaHari === 0 ? h.rataFinal : h.rataSementara;
   const rataOk = rata >= h.syarat;
-  const botolRuleOff = !cfg.botol.bulan.on && !cfg.botol.tahun.on;
-  const botolOk = botolRuleOff || h.bulanBotol === 0 || !cfg.botol.tahun.on || h.botolRata >= cfg.botol.tahun.min;
+  const botolOn = !!cfg.botol?.bulan?.on || !!cfg.botol?.tahun?.on;
+  const botolOk = !botolOn || h.bulanBotol === 0 || !cfg.botol.tahun.on || h.botolRata >= cfg.botol.tahun.min;
   const absOk = !cfg.absen.on || h.absenTotal <= h.absenCfg.maks;
-
-  const ketUtama = h.gugur[0] || h.evaluasi[0] || "";
+  const selisih = rata - h.syarat;
 
   return (
-    <div className="space-y-2.5">
+    <div className="space-y-2">
+      {/* RINGKASAN STATUS KONVENSI */}
       <div className={card}>
-        <div className="flex flex-wrap items-start justify-between gap-2">
+        <div className="flex flex-wrap items-center justify-between gap-2">
           <div className="min-w-0">
-            <div className="text-[17px] sm:text-[18px] font-extrabold text-slate-900 leading-tight">{cfg.judul} {kv.tahun}</div>
-            <div className="text-[13px] text-slate-500 mt-0.5">Penilaian bulan {cfg.bulanMulai}–{cfg.bulanSelesai} · data s/d {kv.hariIni}</div>
+            <div className="text-[15px] sm:text-[16px] font-extrabold text-slate-900 leading-tight">{cfg.judul} {kv.tahun}</div>
+            <div className="text-[12px] text-slate-500 mt-0.5">Bln {cfg.bulanMulai}–{cfg.bulanSelesai} · s/d {kv.hariIni}</div>
           </div>
           <Chip s={h.status} />
         </div>
-        {ketUtama && (
-          <div className={"mt-2 rounded-lg border px-3 py-2 text-[13px] font-semibold " + (h.gugur.length > 0 || h.status === "TIDAK LULUS" ? "bg-red-50 border-red-200 text-red-700" : h.status === "LULUS" || h.status === "SEMENTARA" ? "bg-emerald-50 border-emerald-200 text-emerald-800" : "bg-amber-50 border-amber-200 text-amber-900")}>
-            Keterangan: {ketUtama}
-          </div>
-        )}
-        <div className="grid grid-cols-1 gap-3 mt-3">
+
+        <div className="mt-2 grid grid-cols-3 gap-1.5 text-center border border-slate-100 rounded-lg p-1.5 bg-slate-50 tabular-nums">
           <div>
-            <div className="flex flex-wrap items-baseline justify-between gap-2">
-              <span className="text-[14px] sm:text-[15px] font-semibold text-slate-700">{h.sisaHari === 0 ? "Rata-rata tahunan (akhir)" : "Rata-rata tahunan (bln berjalan)"}</span>
-              <span className={"text-[16px] sm:text-[17px] font-extrabold tabular-nums " + (rataOk ? "text-slate-900" : "text-red-700")}>{fmtN(rata)} <span className="text-[12px] sm:text-[13px] font-semibold text-slate-500">/ {fmtN(h.syarat)} btl/hr</span></span>
-            </div>
-            <Bar nilai={rata} syarat={h.syarat} ok={rataOk} />
+            <div className="text-[11px] font-bold uppercase text-slate-500">{h.sisaHari === 0 ? "Rata2 Akhir" : "Rata2 Jalan"}</div>
+            <div className={"text-[15px] font-extrabold " + (rataOk ? "text-emerald-700" : "text-red-700")}>{fmtN(rata)}</div>
+            <div className="text-[11px] text-slate-500">syarat {fmtN(h.syarat)}</div>
           </div>
           <div>
-            <div className="flex flex-wrap items-baseline justify-between gap-2">
-              <span className="text-[14px] sm:text-[15px] font-semibold text-slate-700">Sampah botol (rata2 / bln)</span>
-              {botolRuleOff ? (
-                <span className="text-[15px] font-bold text-slate-500">Dimatikan <span className="text-[12px] font-semibold">(total {fmtN(h.botolTotal)})</span></span>
-              ) : h.bulanBotol === 0 ? (
-                <span className="text-[15px] font-bold text-slate-500">Dikecualikan <span className="text-[12px] font-semibold">(total {fmtN(h.botolTotal)})</span></span>
-              ) : (
-                <span className={"text-[16px] sm:text-[17px] font-extrabold tabular-nums " + (botolOk ? "text-slate-900" : "text-red-700")}>{fmtN(h.botolRata)} <span className="text-[12px] sm:text-[13px] font-semibold text-slate-500">/ {fmtN(cfg.botol.tahun.min)} (total {fmtN(h.botolTotal)})</span></span>
-              )}
+            <div className="text-[11px] font-bold uppercase text-slate-500">Selisih</div>
+            <div className={"text-[15px] font-extrabold " + (selisih >= 0 ? "text-emerald-700" : "text-red-700")}>
+              {selisih >= 0 ? `+${fmtN(selisih)}` : fmtN(selisih)}
             </div>
-            {!botolRuleOff && h.bulanBotol > 0 && <Bar nilai={h.botolRata} syarat={cfg.botol.tahun.min} ok={botolOk} />}
+            <div className="text-[11px] text-slate-500">{h.butuhPerHari != null && h.butuhTotal > 0 ? `butuh ${fmtN(h.butuhPerHari)}/hr` : `${h.hariBerjalan}/${h.pembagi} hr`}</div>
           </div>
-          <div className="flex flex-wrap items-baseline justify-between gap-2">
-            <span className="text-[14px] sm:text-[15px] font-semibold text-slate-700">Absensi</span>
-            {!cfg.absen.on ? (
-              <span className="text-[15px] font-bold text-slate-500">Dimatikan</span>
-            ) : (
-              <span className={"text-[16px] sm:text-[17px] font-extrabold tabular-nums " + (absOk ? "text-slate-900" : "text-red-700")}>{h.absenTotal}x <span className="text-[12px] sm:text-[13px] font-semibold text-slate-500">/ maks {h.absenCfg.maks}x · sisa {h.sisaAbsen}x</span></span>
-            )}
+          <div>
+            <div className="text-[11px] font-bold uppercase text-slate-500">Akm</div>
+            <div className="text-[15px] font-extrabold text-slate-900">{fmtN(h.akm)}</div>
+            <div className="text-[11px] text-slate-500">{cfg.absen.on ? `absen ${h.absenTotal}/${h.absenCfg.maks}x` : "btl"}</div>
           </div>
         </div>
-        <div className="text-[12px] sm:text-[13px] text-slate-500 mt-3">Akm {fmtN(h.akm)} btl · {h.hariBerjalan} dari {h.hariPeriode} hari · batas absen &lt;{fmtN(h.absenCfg.batas)} btl · rata-rata setahun = akm ÷ {h.pembagi}.</div>
+
+        {h.gugur.length > 0 && (
+          <div className="mt-1.5 rounded-lg border border-red-200 bg-red-50 px-2.5 py-1.5 text-[12px] text-red-700 font-semibold space-y-0.5">
+            {h.gugur.map((g, i) => <div key={i}>• {g}</div>)}
+          </div>
+        )}
       </div>
 
-      {h.gugur.length > 0 && (
-        <div className={card + " !border-red-200 !bg-red-50"}>
-          <div className="text-[15px] font-bold text-red-700 mb-1">Penyebab gugur</div>
-          {h.gugur.map((g, i) => <div key={i} className="text-[14px] sm:text-[15px] text-red-700 font-semibold">• {g}</div>)}
+      {/* 1. TABEL RATA-RATA PENJUALAN BULANAN */}
+      <div className={card + " !p-0 overflow-hidden"}>
+        <div className="px-3 py-2 text-[14px] font-bold text-slate-900 border-b border-slate-100 flex items-center justify-between gap-2">
+          <span>Tabel Rata-Rata Penjualan</span>
+          {cfg.rataBulan?.on && <span className="text-[12px] font-semibold text-slate-500">Min bln {fmtN(cfg.rataBulan.min)}</span>}
+        </div>
+        <div className="overflow-x-auto">
+          <table className="w-full text-[13px] sm:text-[14px] tabular-nums">
+            <thead>
+              <tr className="bg-slate-50 text-slate-600 text-[12px] font-bold border-b border-slate-200">
+                <th className="px-3 py-2 text-left">Bulan</th>
+                <th className="px-3 py-2 text-right">Rata2/Hr</th>
+                <th className="px-3 py-2 text-right">s/d Kum</th>
+                <th className="px-3 py-2 text-right">Status</th>
+              </tr>
+            </thead>
+            <tbody className="divide-y divide-slate-100">
+              {h.bulan.map((b) => (
+                <tr key={b.bulan}>
+                  <td className="px-3 py-2 font-semibold text-slate-800 whitespace-nowrap">
+                    {b.nama}{b.mulai && !b.selesai ? <span className="text-[11px] text-slate-500"> (jalan)</span> : null}
+                  </td>
+                  <td className={"px-3 py-2 text-right font-semibold " + (!b.mulai ? "text-slate-400" : b.gagalRata ? "text-red-700 font-bold" : "text-slate-900")}>
+                    {b.mulai ? fmtN(b.rata) : "–"}
+                  </td>
+                  <td className={"px-3 py-2 text-right font-bold " + (!b.mulai ? "text-slate-400" : b.rataKum < h.syarat ? "text-red-700" : "text-slate-900")}>
+                    {b.mulai ? fmtN(b.rataKum) : "–"}
+                  </td>
+                  <td className="px-3 py-2 text-right">
+                    {b.mulai ? <Chip s={b.status} /> : <span className="text-[12px] text-slate-400">–</span>}
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+            <tfoot>
+              <tr className="bg-slate-50 font-bold border-t border-slate-200 text-slate-900">
+                <td className="px-3 py-2">{h.sisaHari === 0 ? "Akhir" : "Berjalan"}</td>
+                <td className="px-3 py-2 text-right">Akm {fmtN(h.akm)}</td>
+                <td className={"px-3 py-2 text-right " + (rataOk ? "text-emerald-700" : "text-red-700")}>{fmtN(rata)} / {fmtN(h.syarat)}</td>
+                <td className="px-3 py-2 text-right"><Chip s={h.status} /></td>
+              </tr>
+            </tfoot>
+          </table>
+        </div>
+      </div>
+
+      {/* 2. TABEL SAMPAH BOTOL BULANAN (SESUAI SAKLAR ADMIN) */}
+      {botolOn && (
+        <div className={card + " !p-0 overflow-hidden"}>
+          <div className="px-3 py-2 text-[14px] font-bold text-slate-900 border-b border-slate-100 flex items-center justify-between gap-2">
+            <span>Tabel Sampah Botol</span>
+            <span className="text-[12px] font-semibold text-slate-500">
+              {cfg.botol.tahun.on ? `Syarat ${fmtN(cfg.botol.tahun.min)}/bln` : `Min ${fmtN(cfg.botol.bulan.min)}/bln`}
+            </span>
+          </div>
+          <div className="overflow-x-auto">
+            <table className="w-full text-[13px] sm:text-[14px] tabular-nums">
+              <thead>
+                <tr className="bg-slate-50 text-slate-600 text-[12px] font-bold border-b border-slate-200">
+                  <th className="px-3 py-2 text-left">Bulan</th>
+                  <th className="px-3 py-2 text-right">Sampah Botol</th>
+                  <th className="px-3 py-2 text-right">Ket</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-slate-100">
+                {h.bulan.map((b) => (
+                  <tr key={b.bulan}>
+                    <td className="px-3 py-2 font-semibold text-slate-800 whitespace-nowrap">{b.nama}</td>
+                    <td className={"px-3 py-2 text-right font-semibold " + (!b.mulai ? "text-slate-400" : b.gagalBotol ? "text-red-700 font-bold" : b.botolDikecualikan ? "text-slate-400" : "text-slate-900")}>
+                      {!b.mulai ? "–" : fmtN(b.botol)}
+                    </td>
+                    <td className="px-3 py-2 text-right text-[12px]">
+                      {!b.mulai ? <span className="text-slate-400">–</span>
+                        : b.botolDikecualikan ? <span className="text-slate-400">kecuali</span>
+                        : b.gagalBotol ? <span className="font-bold text-red-700">kurang</span>
+                        : <span className="text-emerald-700 font-semibold">ok</span>}
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+              <tfoot>
+                <tr className="bg-slate-50 font-bold border-t border-slate-200 text-slate-900">
+                  <td className="px-3 py-2">Total / Rata2</td>
+                  <td className="px-3 py-2 text-right">{fmtN(h.botolTotal)}</td>
+                  <td className={"px-3 py-2 text-right " + (botolOk ? "text-emerald-700" : "text-red-700")}>
+                    {h.bulanBotol === 0 ? "kecuali" : `${fmtN(h.botolRata)}/bln`}
+                  </td>
+                </tr>
+              </tfoot>
+            </table>
+          </div>
         </div>
       )}
 
-      <div className={card}>
-        <div className="text-[15px] font-bold text-slate-900 mb-1">Keterangan &amp; yang perlu diperbaiki</div>
-        {h.evaluasi.map((e, i) => <div key={i} className="text-[14px] sm:text-[15px] text-slate-800">• {e}</div>)}
-        {h.butuhPerHari != null && h.butuhTotal > 0 && !h.gugur.length && (
-          <div className="text-[14px] sm:text-[15px] font-semibold text-slate-900 mt-1">• Kurang {fmtN(h.butuhTotal)} btl lagi dalam {h.sisaHari} hari ({fmtN(h.butuhPerHari)}/hari) untuk mencapai {fmtN(h.syarat)}.</div>
-        )}
-      </div>
-
-      <div className={card + " !p-0 overflow-hidden"}>
-        <div className="px-4 py-3 text-[15px] font-bold text-slate-900 border-b border-slate-100">Rekap per bulan berjalan</div>
-        <div className="grid grid-cols-[1fr_auto_auto_auto] gap-x-3 px-4 py-1.5 text-[12px] sm:text-[13px] font-bold text-slate-500 border-b border-slate-100">
-          <span>Bulan</span><span className="text-right">Rata2/hr</span><span className="text-right">Botol</span><span className="text-right">Absen</span>
+      {/* 3. TABEL ABSENSI BULANAN (SESUAI SAKLAR ADMIN) */}
+      {cfg.absen.on && (
+        <div className={card + " !p-0 overflow-hidden"}>
+          <div className="px-3 py-2 text-[14px] font-bold text-slate-900 border-b border-slate-100 flex items-center justify-between gap-2">
+            <span>Tabel Absensi</span>
+            <span className="text-[12px] font-semibold text-slate-500">Batas &lt;{fmtN(h.absenCfg.batas)} btl</span>
+          </div>
+          <div className="overflow-x-auto">
+            <table className="w-full text-[13px] sm:text-[14px] tabular-nums">
+              <thead>
+                <tr className="bg-slate-50 text-slate-600 text-[12px] font-bold border-b border-slate-200">
+                  <th className="px-3 py-2 text-left">Bulan</th>
+                  <th className="px-3 py-2 text-right">Absen</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-slate-100">
+                {h.bulan.map((b) => (
+                  <tr key={b.bulan}>
+                    <td className="px-3 py-2 font-semibold text-slate-800 whitespace-nowrap">{b.nama}</td>
+                    <td className={"px-3 py-2 text-right font-semibold " + (!b.mulai ? "text-slate-400" : b.absen > 0 ? "text-red-700 font-bold" : "text-slate-900")}>
+                      {b.mulai ? `${b.absen}x` : "–"}
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+              <tfoot>
+                <tr className="bg-slate-50 font-bold border-t border-slate-200 text-slate-900">
+                  <td className="px-3 py-2">Total Absen</td>
+                  <td className={"px-3 py-2 text-right " + (absOk ? "text-slate-900" : "text-red-700")}>
+                    {h.absenTotal}x / maks {h.absenCfg.maks}x (sisa {h.sisaAbsen}x)
+                  </td>
+                </tr>
+              </tfoot>
+            </table>
+          </div>
         </div>
-        <div className="divide-y divide-slate-100">
-          {h.bulan.map((b) => (
-            <div key={b.bulan} className="px-4 py-2">
-              <div className="grid grid-cols-[1fr_auto_auto_auto] gap-x-3 items-center text-[14px] sm:text-[15px] tabular-nums">
-                <span className="font-semibold text-slate-800 truncate">{b.nama}{b.mulai && !b.selesai ? <span className="text-[12px] text-slate-500"> (berjalan)</span> : null}</span>
-                <span className={"text-right " + (!b.mulai ? "text-slate-400" : b.gagalRata ? "text-red-700 font-bold" : "text-slate-900")}>{b.mulai ? fmtN(b.rata) : "–"}</span>
-                <span className={"text-right " + (!b.mulai ? "text-slate-400" : b.gagalBotol ? "text-red-700 font-bold" : b.botolDikecualikan ? "text-slate-400" : "text-slate-900")}>
-                  {!b.mulai ? "–" : b.botolDikecualikan ? (b.botol > 0 ? fmtN(b.botol) : "–") : fmtN(b.botol)}
-                </span>
-                <span className={"text-right " + (!b.mulai ? "text-slate-400" : b.absen > 0 ? "text-red-700 font-bold" : "text-slate-900")}>{b.mulai ? `${b.absen}x` : "–"}</span>
-              </div>
-              {b.mulai && (
-                <div className="flex flex-wrap items-center justify-between gap-2 mt-1">
-                  <span className="text-[12px] sm:text-[13px] text-slate-600 font-medium">Rata2 tahunan s/d bln ini: <b className={b.rataKum < h.syarat ? "text-red-700" : "text-slate-900"}>{fmtN(b.rataKum)}</b></span>
-                  <Chip s={b.status} />
-                </div>
-              )}
-            </div>
-          ))}
-        </div>
-      </div>
+      )}
     </div>
   );
 }

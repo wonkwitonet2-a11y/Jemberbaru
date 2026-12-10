@@ -41,16 +41,16 @@ export function PengaturanHub({ onOpen }: { onOpen: (id: PengaturanItemId) => vo
   }, [q]);
 
   return (
-    <div className="space-y-2 max-w-3xl mx-auto w-full">
+    <div className="space-y-1.5 max-w-3xl mx-auto w-full">
       <div className="relative">
-        <Search className="w-4 h-4 absolute left-3 top-1/2 -translate-y-1/2 text-neutral-400" />
+        <Search className="w-3.5 h-3.5 absolute left-2.5 top-1/2 -translate-y-1/2 text-neutral-400" />
         <input
           type="search"
           value={q}
           onChange={(e) => setQ(e.target.value)}
           placeholder="Cari pengaturan"
           aria-label="Cari pengaturan"
-          className="w-full pl-9 pr-3 py-2 text-sm rounded-xl bg-[var(--bg-inset)] border border-[var(--line)] text-neutral-900 dark:text-neutral-100 placeholder:text-neutral-400 focus:outline-none focus:ring-2 focus:ring-brand-500/40"
+          className="w-full pl-8 pr-3 py-1.5 text-xs rounded-lg bg-[var(--bg-inset)] border border-[var(--line)] text-neutral-900 dark:text-neutral-100 placeholder:text-neutral-400 focus:outline-none focus:ring-2 focus:ring-brand-500/40"
         />
       </div>
 
@@ -62,20 +62,19 @@ export function PengaturanHub({ onOpen }: { onOpen: (id: PengaturanItemId) => vo
               key={it.id}
               type="button"
               onClick={() => onOpen(it.id)}
-              className="w-full flex items-center gap-3 px-3 py-2.5 text-left cursor-pointer hover:bg-neutral-100 dark:hover:bg-neutral-800/70 transition-colors"
+              className="w-full flex items-center gap-2.5 px-2.5 py-2 text-left cursor-pointer hover:bg-neutral-100 dark:hover:bg-neutral-800/70 transition-colors"
             >
-              <span className="w-9 h-9 shrink-0 rounded-xl bg-brand-50 dark:bg-brand-950/50 flex items-center justify-center">
-                <Icon className="w-[18px] h-[18px] text-brand-600 dark:text-brand-400" />
+              <span className="w-7 h-7 shrink-0 rounded-lg bg-brand-50 dark:bg-brand-950/50 flex items-center justify-center">
+                <Icon className="w-4 h-4 text-brand-600 dark:text-brand-400" />
               </span>
               <span className="min-w-0 flex-1">
-                <span className="block text-sm font-bold text-neutral-900 dark:text-neutral-100 truncate">{it.label}</span>
-                <span className="block text-[11px] text-neutral-500 dark:text-neutral-400 truncate">{it.desc}</span>
+                <span className="block text-[13px] font-bold text-neutral-900 dark:text-neutral-100 truncate">{it.label}</span>
               </span>
               <ChevronRight className="w-4 h-4 shrink-0 text-neutral-400" />
             </button>
           );
         })}
-        {list.length === 0 && <div className="px-3 py-6 text-center text-xs text-neutral-500 dark:text-neutral-400">Tidak ada pengaturan yang cocok.</div>}
+        {list.length === 0 && <div className="px-3 py-5 text-center text-xs text-neutral-500 dark:text-neutral-400">Tidak ada pengaturan yang cocok.</div>}
       </div>
     </div>
   );

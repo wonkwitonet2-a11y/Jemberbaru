@@ -3066,7 +3066,7 @@ export default function PresentasiView({ globalMonth }: { globalMonth?: string }
   }
 
   return (
-    <div className="space-y-4 pb-16">
+    <div className="space-y-2.5 pb-14">
       {/* Toast Notification */}
       {toastMsg && (
         <div className="fixed bottom-5 right-5 z-[250] bg-slate-900 text-white text-xs font-bold px-4 py-3 rounded-2xl shadow-xl border border-slate-700 flex items-center gap-2 animate-in fade-in slide-in-from-bottom-2">
@@ -3090,18 +3090,18 @@ export default function PresentasiView({ globalMonth }: { globalMonth?: string }
         <div>
           <p className="text-xs text-slate-600 dark:text-slate-400 font-semibold">{data.tku || "DP JEMBER 1"} &middot; {data.cabang || "JEMBER"}</p>
         </div>
-        <div className="flex items-center gap-1 bg-slate-100 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl p-1">
+        <div className="flex items-center gap-1 bg-slate-100 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-lg p-0.5">
           <button
             onClick={() => setSelectedYear(String(parseInt(selectedYear) - 1))}
-            className="p-1.5 rounded-lg hover:bg-white dark:hover:bg-slate-700 text-slate-700 dark:text-slate-300 cursor-pointer"
+            className="p-1 rounded-md hover:bg-white dark:hover:bg-slate-700 text-slate-700 dark:text-slate-300 cursor-pointer"
             title="Tahun Sebelumnya"
           >
             <ChevronLeft className="w-4 h-4" />
           </button>
-          <span className="text-sm font-black text-slate-900 dark:text-white px-2">{selectedYear}</span>
+          <span className="text-xs font-black text-slate-900 dark:text-white px-2">{selectedYear}</span>
           <button
             onClick={() => setSelectedYear(String(parseInt(selectedYear) + 1))}
-            className="p-1.5 rounded-lg hover:bg-white dark:hover:bg-slate-700 text-slate-700 dark:text-slate-300 cursor-pointer"
+            className="p-1 rounded-md hover:bg-white dark:hover:bg-slate-700 text-slate-700 dark:text-slate-300 cursor-pointer"
             title="Tahun Berikutnya"
           >
             <ChevronRight className="w-4 h-4" />
@@ -3110,7 +3110,7 @@ export default function PresentasiView({ globalMonth }: { globalMonth?: string }
       </div>
 
       {/* Action Bar: Mode Presentasi & Kontrol Tambahan */}
-      <div className="space-y-2 no-print">
+      <div className="space-y-1.5 no-print">
         <button
           onClick={async () => {
             try {
@@ -3127,16 +3127,16 @@ export default function PresentasiView({ globalMonth }: { globalMonth?: string }
             setSlideMode(true);
           }}
           disabled={slides.length === 0}
-          className="w-full flex items-center justify-center gap-2 bg-gradient-to-r from-brand-700 to-brand-600 disabled:from-slate-300 disabled:to-slate-300 disabled:cursor-not-allowed text-white font-black text-xs sm:text-sm py-3 rounded-2xl shadow-md cursor-pointer transition-all active:scale-[0.98]"
+          className="w-full flex items-center justify-center gap-2 bg-gradient-to-r from-brand-700 to-brand-600 disabled:from-slate-300 disabled:to-slate-300 disabled:cursor-not-allowed text-white font-black text-xs sm:text-sm py-2 rounded-xl shadow-md cursor-pointer transition-all active:scale-[0.98]"
         >
-          <Play className="w-4 h-4 fill-white" /> Mode Presentasi (Layar Penuh · {slides.length} Slide)
+          <Play className="w-3.5 h-3.5 fill-white" /> Mode Presentasi (Layar Penuh · {slides.length} Slide)
         </button>
 
-        <div className="grid grid-cols-3 gap-2">
+        <div className="grid grid-cols-3 gap-1.5">
           <button
             onClick={handleSyncFromArchives}
             disabled={isSyncing}
-            className="flex items-center justify-center gap-1.5 bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 hover:border-brand-400 dark:hover:border-brand-500 text-slate-700 dark:text-slate-200 text-xs font-bold py-2 px-2 rounded-xl shadow-xs cursor-pointer transition-all active:scale-95 disabled:opacity-50"
+            className="flex items-center justify-center gap-1.5 bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 hover:border-brand-400 dark:hover:border-brand-500 text-slate-700 dark:text-slate-200 text-xs font-bold py-1.5 px-2 rounded-lg shadow-xs cursor-pointer transition-all active:scale-95 disabled:opacity-50"
             title="Tarik & Sinkronkan Data dari Arsip Supabase"
           >
             <RefreshCw className={`w-3.5 h-3.5 text-brand-600 dark:text-brand-400 shrink-0 ${isSyncing ? "animate-spin" : ""}`} />
@@ -3145,7 +3145,7 @@ export default function PresentasiView({ globalMonth }: { globalMonth?: string }
 
           <button
             onClick={handleCopyWhatsApp}
-            className="flex items-center justify-center gap-1.5 bg-emerald-50 dark:bg-emerald-950/30 border border-emerald-200 dark:border-emerald-800/60 hover:bg-emerald-100 dark:hover:bg-emerald-900/40 text-emerald-800 dark:text-emerald-300 text-xs font-bold py-2 px-2 rounded-xl shadow-xs cursor-pointer transition-all active:scale-95"
+            className="flex items-center justify-center gap-1.5 bg-emerald-50 dark:bg-emerald-950/30 border border-emerald-200 dark:border-emerald-800/60 hover:bg-emerald-100 dark:hover:bg-emerald-900/40 text-emerald-800 dark:text-emerald-300 text-xs font-bold py-1.5 px-2 rounded-lg shadow-xs cursor-pointer transition-all active:scale-95"
             title="Salin Ringkasan Eksekutif untuk WhatsApp"
           >
             {copiedWA ? (
@@ -3158,7 +3158,7 @@ export default function PresentasiView({ globalMonth }: { globalMonth?: string }
 
           <button
             onClick={handlePrint}
-            className="flex items-center justify-center gap-1.5 bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 hover:border-blue-400 dark:hover:border-blue-500 text-slate-700 dark:text-slate-200 text-xs font-bold py-2 px-2 rounded-xl shadow-xs cursor-pointer transition-all active:scale-95"
+            className="flex items-center justify-center gap-1.5 bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 hover:border-blue-400 dark:hover:border-blue-500 text-slate-700 dark:text-slate-200 text-xs font-bold py-1.5 px-2 rounded-lg shadow-xs cursor-pointer transition-all active:scale-95"
             title="Cetak atau Simpan sebagai PDF"
           >
             <Printer className="w-3.5 h-3.5 text-blue-600 dark:text-blue-400 shrink-0" />
@@ -3168,7 +3168,7 @@ export default function PresentasiView({ globalMonth }: { globalMonth?: string }
       </div>
 
       {/* Filter periode */}
-      <div className="grid grid-cols-4 gap-1.5 bg-slate-100 dark:bg-slate-800 p-1.5 rounded-2xl border border-slate-200 dark:border-slate-700 no-print">
+      <div className="grid grid-cols-4 gap-1 bg-slate-100 dark:bg-slate-800 p-1 rounded-xl border border-slate-200 dark:border-slate-700 no-print">
         {([
           { id: "bulanan", label: "Bulanan" },
           { id: "s1", label: "Semester 1" },
@@ -3178,9 +3178,9 @@ export default function PresentasiView({ globalMonth }: { globalMonth?: string }
           <button
             key={opt.id}
             onClick={() => setPeriode(opt.id)}
-            className={`text-[11px] sm:text-xs font-bold py-2 rounded-xl transition-all cursor-pointer ${
+            className={`text-[11px] sm:text-xs font-bold py-1.5 rounded-lg transition-all cursor-pointer ${
               periode === opt.id
-                ? "bg-brand-600 text-white shadow-md"
+                ? "bg-brand-600 text-white shadow-sm"
                 : "text-slate-700 dark:text-slate-300 hover:bg-white/80 dark:hover:bg-slate-700/70"
             }`}
           >
@@ -3190,11 +3190,11 @@ export default function PresentasiView({ globalMonth }: { globalMonth?: string }
       </div>
 
       {/* Pengaturan Presentasi Terpadu (Cover, Urutan Slide, YL of the Month, Slide Tambahan) */}
-      <div className="no-print bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-700 shadow-xs overflow-hidden">
+      <div className="no-print bg-white dark:bg-slate-900 rounded-xl border border-slate-200 dark:border-slate-700 shadow-xs overflow-hidden">
         <button
           type="button"
           onClick={() => setShowSettingsHub(!showSettingsHub)}
-          className="w-full flex items-center justify-between gap-2 p-3.5 text-left hover:bg-slate-50 dark:hover:bg-slate-800/60 transition-colors cursor-pointer"
+          className="w-full flex items-center justify-between gap-2 p-2.5 text-left hover:bg-slate-50 dark:hover:bg-slate-800/60 transition-colors cursor-pointer"
         >
           <div className="flex items-center gap-2.5 min-w-0">
             <div className="p-1.5 rounded-lg bg-brand-50 dark:bg-brand-950/50 text-brand-700 dark:text-brand-400 shrink-0">

@@ -283,9 +283,11 @@ export default function BkTeamEvalSection({ month }: { month?: string }) {
       <div className="flex items-start justify-between gap-2">
         <div className="min-w-0">
           <h2 className="text-sm font-bold text-neutral-900 dark:text-neutral-50">Rangkuman Evaluasi BK — Semua YL</h2>
-          <p className="text-[11px] text-neutral-500 dark:text-neutral-400">
-            Gabungan Evaluasi Harian &amp; Mingguan dari dashboard BK semua YL{data ? ` · ${data.yls.length} YL ber-BK` : ""}
-          </p>
+          {data && (
+            <p className="text-[11px] text-neutral-500 dark:text-neutral-400">
+              {data.yls.length} YL ber-BK
+            </p>
+          )}
         </div>
         <button
           type="button"

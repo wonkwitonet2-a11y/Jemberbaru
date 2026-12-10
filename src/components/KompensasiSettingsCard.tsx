@@ -62,12 +62,9 @@ export function KompensasiSettingsCard({ compConfig, setCompConfig, ylList, setY
   const jumlahIkut = aktif.filter((y) => y.ikutJht !== false).length;
 
   return (
-    <div className="bd-card p-3.5 sm:p-4 space-y-3">
-      <div className="border-b border-[var(--line)] pb-3">
-        <h3 className="bd-title uppercase">Pengaturan Kompensasi &amp; Laba Harian</h3>
-        <p className="bd-sub">
-          Satu-satunya tempat mengatur pengali, potongan, dan laba harian. Berlaku untuk Joss dan otomatis diterima BK semua YL.
-        </p>
+    <div className="bd-card p-2.5 sm:p-3 space-y-2">
+      <div className="border-b border-[var(--line)] pb-1.5">
+        <h3 className="text-xs sm:text-sm font-bold text-neutral-900 dark:text-neutral-100 uppercase">Pengaturan Kompensasi &amp; Laba Harian</h3>
       </div>
 
       {/* Laba harian */}
@@ -125,7 +122,7 @@ export function KompensasiSettingsCard({ compConfig, setCompConfig, ylList, setY
         <button
           type="button"
           onClick={tambahTier}
-          className="w-full py-1.5 rounded-lg bg-white dark:bg-neutral-800 border border-emerald-300 dark:border-emerald-800 text-emerald-800 dark:text-emerald-300 text-xs font-bold cursor-pointer"
+          className="w-full py-1 rounded-lg bg-white dark:bg-neutral-800 border border-emerald-300 dark:border-emerald-800 text-emerald-800 dark:text-emerald-300 text-xs font-bold cursor-pointer"
         >
           + Tambah baris
         </button>
@@ -163,7 +160,7 @@ export function KompensasiSettingsCard({ compConfig, setCompConfig, ylList, setY
             type="button"
             onClick={pilihSemua}
             className={
-              "w-full rounded-lg border px-2 py-2 text-xs font-bold cursor-pointer " +
+              "w-full rounded-lg border px-2 py-1.5 text-xs font-bold cursor-pointer " +
               (semuaIkut ? "bg-emerald-700 border-emerald-700 text-white" : "bg-white dark:bg-neutral-800 border-neutral-300 dark:border-neutral-700 text-neutral-800 dark:text-neutral-100")
             }
           >

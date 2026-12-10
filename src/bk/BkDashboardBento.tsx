@@ -788,11 +788,7 @@ export function BkDashboardBento(props: BkDashboardBentoProps) {
                   </div>
                 )}
               </div>
-            ) : (
-              <div className="text-[13px] text-[#64748b] pt-1 border-t border-[#f1f5f9]">
-                Ketuk salah satu batang tanggal di grafik untuk melihat rincian penjualan per potensi.
-              </div>
-            )}
+            ) : null}
           </div>
 
           {/* Card 4: Kunjungan Rumah — Inverted Conversion Funnel (PLG -> RK -> RA -> RB) */}
@@ -1215,7 +1211,6 @@ export function BkDashboardBento(props: BkDashboardBentoProps) {
                               <span className="text-[13px] font-bold text-[#334155]">
                                 Yang belum beli, per jenis tempat
                               </span>
-                              <span className="text-[13px] text-[#64748b]">Ketuk untuk lihat nama</span>
                             </div>
                             <div className="space-y-1">
                               {missRows.map(({ cat: mc, g, nTot }: any) => {
@@ -1519,7 +1514,7 @@ export function BkDashboardBento(props: BkDashboardBentoProps) {
 
                     <div className="space-y-1.5">
                       <div className="flex flex-wrap items-center justify-between gap-2 text-[13px] text-[#475569]">
-                        <span>Perbandingan per Hari (ketuk hari untuk rincian)</span>
+                        <span>Perbandingan per Hari</span>
                         <span className="inline-flex items-center gap-2.5">
                           <span className="inline-flex items-center gap-1">
                             <span className="w-2 h-2 rounded-sm bg-[#dc2626]" />

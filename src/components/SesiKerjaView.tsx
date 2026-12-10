@@ -378,21 +378,21 @@ export function SesiKerjaView({ managerPin }: SesiKerjaViewProps) {
   const sedangKerja = items.filter((i) => i.status === "bekerja").map((i) => i.yl_id);
 
   return (
-    <div className="space-y-4">
-      <div className="rounded-2xl border border-neutral-200 dark:border-neutral-800 bg-white dark:bg-neutral-900 p-4 space-y-3">
+    <div className="space-y-2.5">
+      <div className="rounded-xl border border-neutral-200 dark:border-neutral-800 bg-white dark:bg-neutral-900 p-2.5 sm:p-3 space-y-2">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <div>
-            <h2 className="text-base font-bold text-neutral-900 dark:text-neutral-100">Sesi Kerja Hari Ini</h2>
-            <p className="text-xs text-neutral-500">
+            <h2 className="text-sm font-bold text-neutral-900 dark:text-neutral-100">Sesi Kerja Hari Ini</h2>
+            <p className="text-[11px] text-neutral-500">
               {hariIni ? tglLabel(hariIni) : ""} · {aktif} dari {items.length} YL sedang bekerja
             </p>
           </div>
-          <div className="flex flex-wrap gap-2">
+          <div className="flex flex-wrap gap-1.5">
             <button
               type="button"
               disabled={!!busy || !belum.length}
               onClick={() => konfirmasi(belum, "mulai", `${belum.length} YL yang belum bekerja`)}
-              className="h-9 px-3 rounded-lg bg-emerald-700 hover:bg-emerald-800 text-white text-xs font-bold disabled:opacity-40 cursor-pointer disabled:cursor-not-allowed"
+              className="h-8 px-2.5 rounded-lg bg-emerald-700 hover:bg-emerald-800 text-white text-[11px] font-bold disabled:opacity-40 cursor-pointer disabled:cursor-not-allowed"
             >
               Mulai semua
             </button>
@@ -400,11 +400,11 @@ export function SesiKerjaView({ managerPin }: SesiKerjaViewProps) {
               type="button"
               disabled={!!busy || !sedangKerja.length}
               onClick={() => konfirmasi(sedangKerja, "berhenti", `${sedangKerja.length} YL yang sedang bekerja`)}
-              className="h-9 px-3 rounded-lg bg-red-700 hover:bg-red-800 text-white text-xs font-bold disabled:opacity-40 cursor-pointer disabled:cursor-not-allowed"
+              className="h-8 px-2.5 rounded-lg bg-red-700 hover:bg-red-800 text-white text-[11px] font-bold disabled:opacity-40 cursor-pointer disabled:cursor-not-allowed"
             >
               Berhenti semua
             </button>
-            <button type="button" onClick={() => void muat()} className="h-9 px-3 rounded-lg border border-neutral-300 dark:border-neutral-700 text-xs font-semibold text-neutral-700 dark:text-neutral-200 cursor-pointer">
+            <button type="button" onClick={() => void muat()} className="h-8 px-2.5 rounded-lg border border-neutral-300 dark:border-neutral-700 text-[11px] font-semibold text-neutral-700 dark:text-neutral-200 cursor-pointer">
               Muat ulang
             </button>
           </div>
@@ -417,11 +417,11 @@ export function SesiKerjaView({ managerPin }: SesiKerjaViewProps) {
       {loading && !items.length ? (
         <div className="text-sm text-neutral-500 p-4">Memuat…</div>
       ) : (
-        <div className="grid gap-3 sm:grid-cols-2">
+        <div className="grid gap-2.5 sm:grid-cols-2">
           {items.map((it) => {
             const b = BADGE[it.status];
             return (
-              <div key={it.yl_id} className="rounded-2xl border border-neutral-200 dark:border-neutral-800 bg-white dark:bg-neutral-900 p-3.5 space-y-2">
+              <div key={it.yl_id} className="rounded-xl border border-neutral-200 dark:border-neutral-800 bg-white dark:bg-neutral-900 p-2.5 space-y-1.5">
                 <div className="flex items-start justify-between gap-2">
                   <div className="min-w-0">
                     <div className="font-bold text-sm text-neutral-900 dark:text-neutral-100 truncate">{it.nama}</div>
@@ -435,12 +435,12 @@ export function SesiKerjaView({ managerPin }: SesiKerjaViewProps) {
                   {it.status === "selesai" && `Mulai ${jam(it.mulai_ms)} · selesai ${jam(it.berhenti_ms)}`}
                 </div>
                 {keterangan(it) && <div className="text-[11px] text-neutral-500">{keterangan(it)}</div>}
-                <div className="grid grid-cols-3 gap-2 pt-1">
+                <div className="grid grid-cols-3 gap-1.5 pt-0.5">
                   <button
                     type="button"
                     disabled={!!busy || it.status === "bekerja"}
                     onClick={() => konfirmasi([it.yl_id], "mulai", it.nama)}
-                    className="h-9 rounded-lg bg-emerald-700 hover:bg-emerald-800 text-white text-xs font-bold disabled:opacity-40 cursor-pointer disabled:cursor-not-allowed"
+                    className="h-8 rounded-lg bg-emerald-700 hover:bg-emerald-800 text-white text-xs font-bold disabled:opacity-40 cursor-pointer disabled:cursor-not-allowed"
                   >
                     {it.status === "selesai" ? "Mulai lagi" : "Mulai"}
                   </button>
@@ -448,7 +448,7 @@ export function SesiKerjaView({ managerPin }: SesiKerjaViewProps) {
                     type="button"
                     disabled={!!busy || it.status !== "bekerja"}
                     onClick={() => konfirmasi([it.yl_id], "berhenti", it.nama)}
-                    className="h-9 rounded-lg bg-red-700 hover:bg-red-800 text-white text-xs font-bold disabled:opacity-40 cursor-pointer disabled:cursor-not-allowed"
+                    className="h-8 rounded-lg bg-red-700 hover:bg-red-800 text-white text-xs font-bold disabled:opacity-40 cursor-pointer disabled:cursor-not-allowed"
                   >
                     Berhenti
                   </button>
@@ -460,7 +460,7 @@ export function SesiKerjaView({ managerPin }: SesiKerjaViewProps) {
                       void bukaRiwayat(it.yl_id);
                       setTimeout(() => document.getElementById("riwayat-jejak")?.scrollIntoView({ behavior: "smooth" }), 100);
                     }}
-                    className="h-9 rounded-lg border border-neutral-300 dark:border-neutral-700 text-xs font-semibold text-neutral-700 dark:text-neutral-200 cursor-pointer"
+                    className="h-8 rounded-lg border border-neutral-300 dark:border-neutral-700 text-xs font-semibold text-neutral-700 dark:text-neutral-200 cursor-pointer"
                   >
                     Jejak
                   </button>
@@ -472,13 +472,13 @@ export function SesiKerjaView({ managerPin }: SesiKerjaViewProps) {
         </div>
       )}
 
-      <div id="riwayat-jejak" className="rounded-2xl border border-neutral-200 dark:border-neutral-800 bg-white dark:bg-neutral-900 p-4 space-y-3">
-        <h2 className="text-base font-bold text-neutral-900 dark:text-neutral-100">Perjalanan &amp; Peta</h2>
+      <div id="riwayat-jejak" className="rounded-xl border border-neutral-200 dark:border-neutral-800 bg-white dark:bg-neutral-900 p-2.5 sm:p-3 space-y-2">
+        <h2 className="text-sm font-bold text-neutral-900 dark:text-neutral-100">Perjalanan &amp; Peta</h2>
         <div className="grid gap-2 sm:grid-cols-2">
           <select
             value={ylPilih}
             onChange={(e) => void bukaRiwayat(e.target.value)}
-            className="h-10 rounded-lg border border-neutral-300 dark:border-neutral-700 bg-white dark:bg-neutral-950 text-sm px-2"
+            className="h-9 rounded-lg border border-neutral-300 dark:border-neutral-700 bg-white dark:bg-neutral-950 text-xs sm:text-sm px-2"
           >
             <option value="">Pilih YL…</option>
             {items.map((it) => (
@@ -492,7 +492,7 @@ export function SesiKerjaView({ managerPin }: SesiKerjaViewProps) {
             value={tgl}
             max={hariIni || undefined}
             onChange={(e) => setTgl(e.target.value)}
-            className="h-10 rounded-lg border border-neutral-300 dark:border-neutral-700 bg-white dark:bg-neutral-950 text-sm px-2"
+            className="h-9 rounded-lg border border-neutral-300 dark:border-neutral-700 bg-white dark:bg-neutral-950 text-xs sm:text-sm px-2"
           />
         </div>
         {riwayat.length > 0 && (

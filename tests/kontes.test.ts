@@ -97,3 +97,28 @@ test("kontesRentang setahun penuh tidak terpotong di 120 hari", () => {
   assert.equal(days[0], "2026-01-01");
   assert.equal(days[days.length - 1], "2026-12-31");
 });
+
+test("normalisasi breakdown serta totalBonus terpisah dan pb/botol harian", () => {
+  const norm = kontesNormalisasi({
+    breakdown: { "01": { "2027-01-04": 350, "2027-01-05": 0, invalid: 100 } },
+  });
+  assert.deepEqual(norm.breakdown, { "01": { "2027-01-04": 350 } });
+
+  const r = kontesRuleBawaan("center");
+  const s = { ...kontesYlBawaan(), basic: 300 };
+  const tg = kontesRentang(r.mulai, r.selesai).filter(t => r.hari.includes(new Date(t + "T00:00:00Z").getUTCDay()));
+  const sales: Record<string, number> = {};
+  tg.forEach(t => { sales[t] = 350; });
+  const h = hitungKontes(
+    r,
+    s,
+    { sales, pb: { "2027-01-04": 12 }, botol: { "2027-01-04": 1200 } },
+    buka(r, tg),
+  );
+  const row = h.hari.find(x => x.tgl === "2027-01-04")!;
+  assert.equal(row.pb, 12);
+  assert.equal(row.botol, 1200);
+  assert.equal(h.totalBonus, h.poinKenaikan + h.poinBotol + h.poinExtra);
+  assert.equal(h.totalPoin, h.poinHarian + h.totalBonus);
+});
+

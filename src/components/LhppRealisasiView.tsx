@@ -1000,9 +1000,9 @@ function LhppRealisasiViewInner({
   };
 
   return (
-    <div className="space-y-4 font-sans select-none">
+    <div className="space-y-2 font-sans select-none">
       {/* Top Action Bar & Date Controls */}
-      <div className="bg-white dark:bg-neutral-900 text-neutral-900 dark:text-neutral-100 p-2 sm:p-2.5 rounded-xl shadow-2xs border border-neutral-200 dark:border-neutral-800 flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+      <div className="bg-white dark:bg-neutral-900 text-neutral-900 dark:text-neutral-100 p-1.5 sm:p-2 rounded-xl shadow-2xs border border-neutral-200 dark:border-neutral-800 flex flex-col sm:flex-row sm:items-center justify-between gap-1.5">
         <div className="flex items-center gap-2">
           <div className="p-1.5 bg-brand-100 dark:bg-brand-900/50 text-brand-800 dark:text-brand-300 border border-brand-300 dark:border-brand-700 rounded-lg shrink-0">
             <FileSpreadsheet className="w-4 h-4 text-brand-700 dark:text-brand-300" />
@@ -1057,8 +1057,8 @@ function LhppRealisasiViewInner({
       {/* Top Banner & Side Tables Layout */}
       <div className="flex flex-col gap-2">
         {/* Left Side Header Banner Info */}
-        <div className="w-full bg-white dark:bg-neutral-900 text-neutral-900 dark:text-neutral-100 px-2.5 py-2 rounded-xl border border-neutral-200 dark:border-neutral-800 shadow-xs space-y-1.5 flex flex-col">
-          <div className="flex items-center justify-between border-b border-neutral-100 dark:border-neutral-800 pb-1.5">
+        <div className="w-full bg-white dark:bg-neutral-900 text-neutral-900 dark:text-neutral-100 px-2.5 py-1.5 rounded-xl border border-neutral-200 dark:border-neutral-800 shadow-xs space-y-1 flex flex-col">
+          <div className="flex items-center justify-between border-b border-neutral-100 dark:border-neutral-800 pb-1">
             <span className="text-[11px] sm:text-xs font-bold uppercase text-brand-800 dark:text-brand-200 tracking-wider flex items-center gap-1.5">
               <ShieldCheck className="w-3.5 h-3.5 sm:w-4 sm:h-4 text-brand-600 dark:text-brand-400 shrink-0" />
               <span>REKAP PENJUALAN HARI INI</span>

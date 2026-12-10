@@ -80,13 +80,9 @@ export function SetoranHargaCard({ compConfig, setCompConfig, onSave }: SetoranH
   };
 
   return (
-    <div className="bd-card p-3.5 sm:p-4 space-y-3">
-      <div className="border-b border-[var(--line)] pb-3">
-        <h3 className="bd-title uppercase">Harga Setoran Yakult</h3>
-        <p className="bd-sub">
-          Harga setoran per botol. Kalau harga naik/turun, tambah baris baru dengan tanggal mulai berlaku. Tanggal sebelumnya tetap
-          memakai harga lama, jadi arsip dan LHPP lama tidak berubah.
-        </p>
+    <div className="bd-card p-2.5 sm:p-3 space-y-2">
+      <div className="border-b border-[var(--line)] pb-1.5">
+        <h3 className="text-xs sm:text-sm font-bold text-neutral-900 dark:text-neutral-100 uppercase">Harga Setoran Yakult</h3>
       </div>
 
       <div className="rounded-xl bg-violet-50/70 dark:bg-violet-950/20 border border-violet-200 dark:border-violet-900/50 p-2.5 space-y-1">
@@ -158,19 +154,17 @@ export function SetoranHargaCard({ compConfig, setCompConfig, onSave }: SetoranH
       <button
         type="button"
         onClick={tambah}
-        className="w-full py-1.5 rounded-lg bg-white dark:bg-neutral-800 border border-violet-300 dark:border-violet-800 text-violet-800 dark:text-violet-300 text-xs font-bold cursor-pointer"
+        className="w-full py-1 rounded-lg bg-white dark:bg-neutral-800 border border-violet-300 dark:border-violet-800 text-violet-800 dark:text-violet-300 text-xs font-bold cursor-pointer"
       >
         + Tambah perubahan harga
       </button>
 
-      
-
-      <div className="flex items-center gap-3">
+      <div className="flex items-center gap-2.5">
         <button
           type="button"
           onClick={simpan}
           disabled={menyimpan}
-          className="px-4 py-2 rounded-lg bg-violet-700 hover:bg-violet-800 text-white text-xs font-bold cursor-pointer disabled:opacity-60"
+          className="px-3 py-1.5 rounded-lg bg-violet-700 hover:bg-violet-800 text-white text-xs font-bold cursor-pointer disabled:opacity-60"
         >
           {menyimpan ? "Menyimpan..." : "Simpan Harga Setoran"}
         </button>

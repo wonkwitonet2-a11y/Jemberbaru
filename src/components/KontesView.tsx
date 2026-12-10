@@ -6,11 +6,6 @@ import {
 } from "../lib/kontes";
 type KontesYlEntry = { nama: string; area?: string; status?: string };
 
-// ---------------------------------------------------------------------------
-// Menu KONTES (admin Joss). Hasil ditarik otomatis dari BD & Realisasi admin,
-// PB dan sampah botol dari BK, sesuai periode kontes. Aturan diatur di tombol Pengaturan.
-// ---------------------------------------------------------------------------
-
 const HARI = ["Min", "Sen", "Sel", "Rab", "Kam", "Jum", "Sab"];
 const TKU_LABEL: Record<KontesTku, string> = { center: "TKU Center", ganjil: "Dropping Ganjil", genap: "Dropping Genap" };
 const PROF_LABEL: Record<KontesProfil, string> = { lama: "YL Lama", baruA: "YL Baru A", baruB: "YL Baru B", helper: "Helper" };
@@ -27,11 +22,10 @@ const fmtTgl = (t: string) => `${HARI[kontesDow(t)]} ${+t.slice(8)}/${+t.slice(5
 const fmtN = (n: number, d = 0) => n.toLocaleString("id-ID", { maximumFractionDigits: d });
 
 const fieldCls =
-  "min-w-0 text-sm font-semibold py-1.5 px-2 rounded-lg border border-neutral-300 dark:border-neutral-700 bg-white dark:bg-neutral-800 text-neutral-900 dark:text-neutral-100 outline-none focus:ring-2 focus:ring-red-500/40";
+  "min-w-0 text-xs font-semibold py-1 px-2 rounded-lg border border-neutral-300 dark:border-neutral-700 bg-white dark:bg-neutral-800 text-neutral-900 dark:text-neutral-100 outline-none focus:ring-2 focus:ring-red-500/40";
 const btnGhost =
-  "px-2.5 py-1.5 rounded-lg text-xs font-semibold border border-neutral-300 dark:border-neutral-700 bg-white dark:bg-neutral-800 text-neutral-700 dark:text-neutral-200 hover:bg-neutral-50 dark:hover:bg-neutral-700";
+  "px-2 py-1 rounded-lg text-[11px] font-semibold border border-neutral-300 dark:border-neutral-700 bg-white dark:bg-neutral-800 text-neutral-700 dark:text-neutral-200 hover:bg-neutral-50 dark:hover:bg-neutral-700 cursor-pointer";
 
-// ---------- kontrol kecil (di luar komponen utama supaya input tidak kehilangan fokus) ----------
 function Num({ v, on, w = "w-20" }: { v: number; on: (n: number) => void; w?: string }) {
   const [t, setT] = React.useState(String(v));
   React.useEffect(() => { if (Number(t) !== v) setT(String(v)); }, [v]);
@@ -56,16 +50,16 @@ function Tgl({ v, on }: { v: string; on: (s: string) => void }) {
 function Cek({ v, on, children }: { v: boolean; on: (b: boolean) => void; children?: React.ReactNode }) {
   return (
     <label className="inline-flex items-center gap-1.5 text-xs font-semibold text-neutral-700 dark:text-neutral-200 cursor-pointer">
-      <input type="checkbox" checked={v} onChange={(e) => on(e.target.checked)} className="w-4 h-4 accent-red-600" />
+      <input type="checkbox" checked={v} onChange={(e) => on(e.target.checked)} className="w-3.5 h-3.5 accent-red-600" />
       {children}
     </label>
   );
 }
 function Kartu({ judul, sub, children }: { judul: string; sub?: string; children: React.ReactNode }) {
   return (
-    <div className="bd-card p-4 space-y-3">
+    <div className="bd-card p-3 space-y-2">
       <div>
-        <div className="bd-title">{judul}</div>
+        <div className="text-xs font-bold uppercase tracking-wide text-neutral-900 dark:text-neutral-100">{judul}</div>
         {sub && <div className="bd-sub">{sub}</div>}
       </div>
       {children}
@@ -73,7 +67,6 @@ function Kartu({ judul, sub, children }: { judul: string; sub?: string; children
   );
 }
 
-// ---------- tabel baris (poin harian / tier) ----------
 function TabelPoin({ rows, a, b, onChange }: { rows: KontesPoinRow[]; a: string; b: string; onChange: (r: KontesPoinRow[]) => void }) {
   const set = (i: number, k: keyof KontesPoinRow, n: number) => onChange(rows.map((r, j) => (j === i ? { ...r, [k]: n } : r)));
   return (
@@ -96,7 +89,6 @@ function TabelPoin({ rows, a, b, onChange }: { rows: KontesPoinRow[]; a: string;
         </table>
       </div>
       <button className={btnGhost} onClick={() => onChange([...rows, { a: 0, b: 0, p: 0 }])}>+ Tambah baris</button>
-      <div className="bd-sub">Poin diambil dari baris tertinggi yang batasnya tercapai.</div>
     </div>
   );
 }
@@ -121,7 +113,6 @@ function TabelTier({ rows, kepala, onChange }: { rows: KontesTier[]; kepala: str
   );
 }
 
-// ---------- kalender double poin ----------
 function KalenderDouble({ r, onChange }: { r: KontesRule; onChange: (dbl: string[], dbl2: string[]) => void }) {
   const ds = kontesRentang(r.mulai, r.selesai);
   if (!ds.length) return <div className="bd-sub">Isi periode kontes dulu.</div>;
@@ -150,7 +141,6 @@ function KalenderDouble({ r, onChange }: { r: KontesRule; onChange: (dbl: string
           );
         })}
       </div>
-      <div className="bd-sub">Ketuk tanggal: pengali 1 (merah) → pengali 2 (oranye) → kosong.</div>
     </div>
   );
 }
@@ -182,7 +172,6 @@ function Pengaturan({ cfg, update, ylList, tkuJadwal, simpan, menyimpan, pesan, 
     update((c) => {
       const rr = c.rules[tku];
       rr.lulus.splice(i, 1);
-      // geser indeks isian manual YL yang memakai aturan ini
       Object.values(c.yl).forEach((s) => {
         if (s.tku !== tku) return;
         const baru: Record<string, boolean> = {};
@@ -207,16 +196,13 @@ function Pengaturan({ cfg, update, ylList, tkuJadwal, simpan, menyimpan, pesan, 
     update((c) => { if (!c.yl[a]) c.yl[a] = kontesYlBawaan(); fn(c.yl[a]); });
 
   return (
-    <div className="space-y-4">
-      <div className="flex flex-wrap items-center gap-2 justify-between">
-        <div>
-          <div className="bd-title">Pengaturan Kontes</div>
-          <div className="bd-sub">Semua syarat dan poin bisa diubah tiap kontes. Klik Simpan setelah selesai.</div>
-        </div>
-        <div className="flex items-center gap-2">
-          {pesan && <span className="bd-sub">{pesan}</span>}
-          <button className={btnGhost} onClick={tutup}>Kembali ke hasil</button>
-          <button className="bd-btn" onClick={simpan} disabled={menyimpan}>{menyimpan ? "Menyimpan..." : "Simpan"}</button>
+    <div className="space-y-2.5">
+      <div className="bd-card px-3 py-2 flex flex-wrap items-center gap-2 justify-between">
+        <div className="text-sm font-bold text-neutral-900 dark:text-neutral-100">Pengaturan Kontes</div>
+        <div className="flex items-center gap-1.5">
+          {pesan && <span className="bd-sub font-semibold">{pesan}</span>}
+          <button className={btnGhost} onClick={tutup}>Kembali</button>
+          <button className="bd-btn !min-h-0 !py-1 !px-2.5 !text-[11px]" onClick={simpan} disabled={menyimpan}>{menyimpan ? "Menyimpan..." : "Simpan"}</button>
         </div>
       </div>
 
@@ -227,7 +213,7 @@ function Pengaturan({ cfg, update, ylList, tkuJadwal, simpan, menyimpan, pesan, 
         </div>
       </Kartu>
 
-      <Kartu judul="Peserta (tiap YL)" sub="Kelompok (Center / Dropping Ganjil / Dropping Genap) otomatis ikut Jadwal Kunjungan di menu Target. Pilih manual hanya bila jadwalnya belum diatur atau berpola manual. Basic dipakai YL Lama dan Helper.">
+      <Kartu judul="Peserta (tiap YL)">
         <div className="overflow-x-auto">
           <table className="text-xs w-full">
             <thead><tr className="text-left bd-label"><th className="pr-2">YL</th><th className="pr-2">Kelompok</th><th className="pr-2">Profil</th><th className="pr-2">Basic</th><th /></tr></thead>
@@ -246,11 +232,11 @@ function Pengaturan({ cfg, update, ylList, tkuJadwal, simpan, menyimpan, pesan, 
                       <td className="pr-2 py-1 font-semibold whitespace-nowrap text-neutral-900 dark:text-neutral-100">{y.nama}</td>
                       <td className="pr-2 py-1">
                         {dariJadwal ? (
-                          <span className="bd-sub whitespace-nowrap">{TKU_LABEL[dariJadwal]} <span className="opacity-70">(dari Jadwal Kunjungan)</span></span>
+                          <span className="bd-sub whitespace-nowrap">{TKU_LABEL[dariJadwal]}</span>
                         ) : (
                           <select className={fieldCls} value={s.tku} onChange={(e) => setYl(a, (x) => { x.tku = e.target.value as KontesTku; })}>
-                          {(Object.keys(TKU_LABEL) as KontesTku[]).map((k) => <option key={k} value={k}>{TKU_LABEL[k]}</option>)}
-                        </select>
+                            {(Object.keys(TKU_LABEL) as KontesTku[]).map((k) => <option key={k} value={k}>{TKU_LABEL[k]}</option>)}
+                          </select>
                         )}
                       </td>
                       <td className="pr-2 py-1">
@@ -266,7 +252,7 @@ function Pengaturan({ cfg, update, ylList, tkuJadwal, simpan, menyimpan, pesan, 
                         <td colSpan={5} className="pb-3">
                           <div className="bd-subcard p-3 space-y-3">
                             <div>
-                              <div className="bd-label mb-1">Syarat manual (dicentang bila terpenuhi)</div>
+                              <div className="bd-label mb-1">Syarat manual</div>
                               <div className="flex flex-col gap-1">
                                 {rr.lulus.map((x, i) => x.k === "cek" && x.on ? (
                                   <Cek key={i} v={!!s.cek?.[String(i)]} on={(b) => setYl(a, (z) => { z.cek = { ...z.cek, [String(i)]: b }; })}>{x.l}</Cek>
@@ -312,14 +298,14 @@ function Pengaturan({ cfg, update, ylList, tkuJadwal, simpan, menyimpan, pesan, 
             <button key={k} data-active={tku === k} onClick={() => setTku(k)}>{TKU_LABEL[k]}</button>
           ))}
         </div>
-        <button className={btnGhost} onClick={() => { if (window.confirm(`Kembalikan semua aturan ${TKU_LABEL[tku]} ke aturan awal Lebaran 2027? Perubahan Anda di kelompok ini akan hilang.`)) update((c) => { c.rules[tku] = kontesRuleBawaan(tku); }); }}>Kembalikan aturan awal</button>
+        <button className={btnGhost} onClick={() => { if (window.confirm(`Kembalikan semua aturan ${TKU_LABEL[tku]} ke aturan awal?`)) update((c) => { c.rules[tku] = kontesRuleBawaan(tku); }); }}>Kembalikan aturan awal</button>
       </div>
 
       <Kartu judul={`Periode & absen · ${TKU_LABEL[tku]}`}>
         <div className="flex flex-wrap items-center gap-3">
           <label className="text-xs font-semibold">Mulai <Tgl v={r.mulai} on={(s) => setR((x) => { x.mulai = s; })} /></label>
           <label className="text-xs font-semibold">Selesai <Tgl v={r.selesai} on={(s) => setR((x) => { x.selesai = s; })} /></label>
-          <label className="text-xs font-semibold">Pembagi rata-rata <Num v={Number(r.pembagi) || 0} on={(n) => setR((x) => { x.pembagi = n > 0 ? n : ""; })} /> <span className="bd-sub">(0 = jumlah hari kalender periode: {kontesRentang(r.mulai, r.selesai).length})</span></label>
+          <label className="text-xs font-semibold">Pembagi rata-rata <Num v={Number(r.pembagi) || 0} on={(n) => setR((x) => { x.pembagi = n > 0 ? n : ""; })} /> <span className="bd-sub">(0 = {kontesRentang(r.mulai, r.selesai).length} hari)</span></label>
         </div>
         <div>
           <div className="bd-label mb-1">Hari kunjungan</div>
@@ -331,7 +317,7 @@ function Pengaturan({ cfg, update, ylList, tkuJadwal, simpan, menyimpan, pesan, 
           </div>
         </div>
         <div>
-          <div className="bd-label mb-1">Hari yang memakai kolom “Mulai B” di tabel poin</div>
+          <div className="bd-label mb-1">Hari kolom Mulai B</div>
           <div className="flex flex-wrap gap-1">
             {r.hari.map((d) => (
               <button key={d} onClick={() => setR((x) => { x.grpB = toggleHari(x.grpB, d); })}
@@ -341,22 +327,22 @@ function Pengaturan({ cfg, update, ylList, tkuJadwal, simpan, menyimpan, pesan, 
         </div>
         <div className="flex flex-wrap items-center gap-3">
           <Cek v={r.absen.on} on={(b) => setR((x) => { x.absen.on = b; })}>Batasi absen</Cek>
-          <label className="text-xs font-semibold">Absen bila di bawah <Num v={r.absen.batas} on={(n) => setR((x) => { x.absen.batas = n; })} /> btl</label>
-          <label className="text-xs font-semibold">Maksimal <Num v={r.absen.maks} on={(n) => setR((x) => { x.absen.maks = n; })} /> kali</label>
+          <label className="text-xs font-semibold">Batas &lt; <Num v={r.absen.batas} on={(n) => setR((x) => { x.absen.batas = n; })} /> btl</label>
+          <label className="text-xs font-semibold">Maks <Num v={r.absen.maks} on={(n) => setR((x) => { x.absen.maks = n; })} /> kali</label>
         </div>
         <div className="flex flex-wrap items-center gap-3">
-          <label className="text-xs font-semibold">Syarat lulus YL Baru (basic) <Num v={r.basicBaru} on={(n) => setR((x) => { x.basicBaru = n; })} /> btl</label>
+          <label className="text-xs font-semibold">Basic YL Baru <Num v={r.basicBaru} on={(n) => setR((x) => { x.basicBaru = n; })} /> btl</label>
         </div>
       </Kartu>
 
-      <Kartu judul="Poin harian · YL Lama dan Helper">
+      <Kartu judul="Poin harian · YL Lama & Helper">
         <TabelPoin rows={r.poin.lama} a={grpA} b={grpB} onChange={(rows) => setR((x) => { x.poin.lama = rows; })} />
       </Kartu>
-      <Kartu judul="Poin harian · YL Baru A dan B">
+      <Kartu judul="Poin harian · YL Baru A & B">
         <TabelPoin rows={r.poin.baru} a={grpA} b={grpB} onChange={(rows) => setR((x) => { x.poin.baru = rows; })} />
       </Kartu>
 
-      <Kartu judul="Double poin" sub="Dua pengali. Tiap tanggal bisa memakai pengali 1, pengali 2, atau tidak ada.">
+      <Kartu judul="Double poin">
         <div className="flex flex-wrap items-center gap-3">
           <label className="text-xs font-semibold inline-flex items-center gap-1.5"><span className="inline-block w-3 h-3 rounded bg-red-600" /> Pengali 1 <Num v={r.dblX} on={(n) => setR((x) => { x.dblX = n; })} /></label>
           <label className="text-xs font-semibold inline-flex items-center gap-1.5"><span className="inline-block w-3 h-3 rounded bg-[#ea580c]" /> Pengali 2 <Num v={r.dblY} on={(n) => setR((x) => { x.dblY = n; })} /></label>
@@ -366,27 +352,27 @@ function Pengaturan({ cfg, update, ylList, tkuJadwal, simpan, menyimpan, pesan, 
         <KalenderDouble r={r} onChange={(dbl, dbl2) => setR((x) => { x.dbl = dbl; x.dbl2 = dbl2; })} />
       </Kartu>
 
-      <Kartu judul="Poin kenaikan rata-rata" sub="Selisih rata-rata kontes terhadap basic (dibulatkan ke bawah).">
+      <Kartu judul="Bonus kenaikan rata-rata">
         <TabelTier rows={r.naik.t} kepala="Naik dari basic (btl) mulai" onChange={(rows) => setR((x) => { x.naik.t = rows; })} />
         <div className="flex flex-wrap items-center gap-3">
           <span className="bd-label">Berlaku untuk</span>
           <Cek v={r.naik.lama} on={(b) => setR((x) => { x.naik.lama = b; })}>Lama & Helper</Cek>
           <Cek v={r.naik.baruA} on={(b) => setR((x) => { x.naik.baruA = b; })}>Baru A</Cek>
           <Cek v={r.naik.baruB} on={(b) => setR((x) => { x.naik.baruB = b; })}>Baru B</Cek>
-          <label className="text-xs font-semibold">Basis hitung Baru A <Num v={r.naik.baseBaru} on={(n) => setR((x) => { x.naik.baseBaru = n; })} /> btl</label>
+          <label className="text-xs font-semibold">Basis Baru A <Num v={r.naik.baseBaru} on={(n) => setR((x) => { x.naik.baseBaru = n; })} /> btl</label>
         </div>
       </Kartu>
 
-      <Kartu judul="Poin bonus sampah botol" sub="Jumlah botol diambil dari BK pada rentang tanggal di bawah.">
+      <Kartu judul="Bonus sampah botol">
         <div className="flex flex-wrap items-center gap-3">
           <label className="text-xs font-semibold">Dari <Tgl v={r.botol.dari} on={(s) => setR((x) => { x.botol.dari = s; })} /></label>
           <label className="text-xs font-semibold">Sampai <Tgl v={r.botol.sampai} on={(s) => setR((x) => { x.botol.sampai = s; })} /></label>
-          <Cek v={r.botol.baruB} on={(b) => setR((x) => { x.botol.baruB = b; })}>Berlaku juga untuk YL Baru B</Cek>
+          <Cek v={r.botol.baruB} on={(b) => setR((x) => { x.botol.baruB = b; })}>Berlaku untuk YL Baru B</Cek>
         </div>
         <TabelTier rows={r.botol.t} kepala="Botol terkumpul mulai" onChange={(rows) => setR((x) => { x.botol.t = rows; })} />
       </Kartu>
 
-      <Kartu judul="Syarat lulus" sub="Rata-rata dan absen selalu wajib. Syarat lain bisa dijadikan wajib.">
+      <Kartu judul="Syarat lulus">
         <div className="space-y-2">
           {r.lulus.map((x, i) => (
             <div key={i} className="flex flex-wrap items-center gap-2">
@@ -422,12 +408,12 @@ function Pengaturan({ cfg, update, ylList, tkuJadwal, simpan, menyimpan, pesan, 
 }
 
 // ---------------------------------------------------------------------------
-// Tampilan Hasil (admin): semua YL, tanggal ke samping
+// Tampilan 4 Tabel Kontes (Admin)
 // ---------------------------------------------------------------------------
 interface KontesDataServer {
   ok: boolean;
   hariBuka: Record<string, boolean>;
-  yl: Record<string, KontesYlData & { nama: string; area: string }>;
+  yl: Record<string, KontesYlData & { nama: string; area: string; plan?: Record<string, number> }>;
 }
 
 export function KontesView({ ylList }: { ylList: KontesYlEntry[] }) {
@@ -437,18 +423,21 @@ export function KontesView({ ylList }: { ylList: KontesYlEntry[] }) {
   const [memuat, setMemuat] = React.useState(true);
   const [galat, setGalat] = React.useState("");
   const [mode, setMode] = React.useState<"hasil" | "setting">("hasil");
-  // Tampilan hasil selalu semua YL: TKU tiap YL sudah mengikuti Jadwal Kunjungan, jadi tidak ada lagi pilihan TKU di sini.
-  const [filter] = React.useState<"semua" | KontesTku>("semua");
   const [menyimpan, setMenyimpan] = React.useState(false);
   const [pesan, setPesan] = React.useState("");
+  const [bdDirty, setBdDirty] = React.useState(false);
 
   const muat = React.useCallback(async () => {
     setMemuat(true);
     setGalat("");
     const c = await safeFetchJson<{ ok: boolean; config: any; tkuJadwal?: Record<string, KontesTku> }>("/api/getKontesConfig");
     const d = await safeFetchJson<KontesDataServer>("/api/getKontesData");
-    if (c?.ok) { setCfg(kontesNormalisasi(c.config)); setTkuJadwal(c.tkuJadwal || {}); } else setGalat("Pengaturan kontes gagal dimuat.");
-    if (d?.ok) setData(d); else if (c?.ok) setGalat("Data penjualan kontes gagal dimuat.");
+    if (c?.ok) {
+      setCfg(kontesNormalisasi(c.config));
+      setTkuJadwal(c.tkuJadwal || {});
+      setBdDirty(false);
+    } else setGalat("Pengaturan kontes gagal dimuat.");
+    if (d?.ok) setData(d); else if (c?.ok) setGalat("Data kontes gagal dimuat.");
     setMemuat(false);
   }, []);
   React.useEffect(() => { muat(); }, [muat]);
@@ -471,38 +460,106 @@ export function KontesView({ ylList }: { ylList: KontesYlEntry[] }) {
     });
     if (res?.ok) {
       setCfg(kontesNormalisasi(res.config));
+      setBdDirty(false);
       setPesan("Tersimpan.");
-      // periode bisa berubah, tarik data lagi
       const d = await safeFetchJson<KontesDataServer>("/api/getKontesData");
       if (d?.ok) setData(d);
       setTimeout(() => setPesan(""), 3000);
-    } else setPesan("Gagal menyimpan. Coba lagi.");
+    } else setPesan("Gagal menyimpan.");
     setMenyimpan(false);
   };
 
-  const baris = React.useMemo(() => {
-    if (!cfg || !data) return [];
-    const kosong: KontesYlData = { sales: {}, pb: {}, botol: {} };
+  const barisBase = React.useMemo(() => {
+    if (!cfg) return [];
     return ylList
       .filter((y) => String(y.status || "").toLowerCase() !== "resign")
       .map((y) => {
         const a = areaYl(y);
         const s0 = cfg.yl[a] || kontesYlBawaan();
         const s: KontesYlSetting = { ...s0, tku: tkuJadwal[a] || s0.tku };
-        const hasil: KontesHasil = hitungKontes(cfg.rules[s.tku], s, data.yl[a] || kosong, data.hariBuka);
-        return { y, a, s, hasil, perluBasic: (s.prof === "lama" || s.prof === "helper") && !(Number(s.basic) > 0) };
+        const rule = cfg.rules[s.tku];
+        return { y, a, s, rule };
       })
-      .filter((x) => !!x.a && (filter === "semua" || x.s.tku === filter))
-      .sort((p, q) => q.hasil.poinDiakui - p.hasil.poinDiakui || q.hasil.totalPoin - p.hasil.totalPoin);
-  }, [cfg, data, ylList, filter, tkuJadwal]);
+      .filter((x) => !!x.a);
+  }, [cfg, ylList, tkuJadwal]);
 
   const kolom = React.useMemo(() => {
     if (!cfg) return [] as string[];
-    const rs = (filter === "semua" ? (Object.values(cfg.rules) as KontesRule[]) : [cfg.rules[filter]]);
-    const mulai = rs.map((r) => r.mulai).sort()[0];
-    const selesai = rs.map((r) => r.selesai).sort().reverse()[0];
-    return kontesRentang(mulai, selesai);
-  }, [cfg, filter]);
+    const rules = barisBase.length > 0 ? barisBase.map((x) => x.rule) : (Object.values(cfg.rules) as KontesRule[]);
+    const visitDates = new Set<string>();
+    rules.forEach((r) => {
+      const allowed = new Set(r.hari || []);
+      kontesRentang(r.mulai, r.selesai).forEach((t) => {
+        if (allowed.has(kontesDow(t))) visitDates.add(t);
+      });
+    });
+    return Array.from(visitDates).sort();
+  }, [cfg, barisBase]);
+
+  const baris = React.useMemo(() => {
+    if (!cfg || !data) return [];
+    const kosong: KontesYlData & { plan?: Record<string, number> } = { sales: {}, pb: {}, botol: {}, plan: {} };
+    const allOpen: Record<string, boolean> = {};
+    kolom.forEach((t) => { allOpen[t] = true; });
+    return barisBase
+      .map(({ y, a, s, rule }) => {
+        const yd = data.yl[a] || kosong;
+        const hasil: KontesHasil = hitungKontes(rule, s, yd, data.hariBuka);
+        const savedBd = cfg.breakdown?.[a];
+        const planMap = savedBd && Object.keys(savedBd).length > 0 ? savedBd : (yd.plan || {});
+        const openPlan: Record<string, boolean> = { ...allOpen };
+        kontesRentang(rule.mulai, rule.selesai).forEach((t) => { openPlan[t] = true; });
+        const planHasil = hitungKontes(rule, s, { sales: planMap, pb: {}, botol: {} }, openPlan);
+        const botolRule = rule.lulus.find((x) => x.k === "botol" && x.on);
+        const pbRule = rule.lulus.find((x) => x.k === "pb" && x.on);
+        return {
+          y, a, s, rule, hasil, planMap, planHasil,
+          syaratBotol: botolRule?.v || 0,
+          syaratPb: pbRule?.v || 0,
+          perluBasic: (s.prof === "lama" || s.prof === "helper") && !(Number(s.basic) > 0),
+        };
+      })
+      .sort((p, q) => q.hasil.poinDiakui - p.hasil.poinDiakui || q.hasil.totalPoin - p.hasil.totalPoin || p.y.nama.localeCompare(q.y.nama));
+  }, [cfg, data, barisBase, kolom]);
+
+  const setBdCell = (area: string, tgl: string, rawVal: string, fallbackPlan: Record<string, number>) => {
+    const n = Math.max(0, Number(rawVal) || 0);
+    setBdDirty(true);
+    update((c) => {
+      if (!c.breakdown) c.breakdown = {};
+      if (!c.breakdown[area]) c.breakdown[area] = { ...fallbackPlan };
+      if (n > 0) c.breakdown[area][tgl] = n;
+      else delete c.breakdown[area][tgl];
+    });
+  };
+
+  const tarikBdPlan = () => {
+    if (!data) return;
+    setBdDirty(true);
+    update((c) => {
+      if (!c.breakdown) c.breakdown = {};
+      baris.forEach(({ a }) => {
+        const src = data.yl[a]?.plan || {};
+        c.breakdown![a] = { ...src };
+      });
+    });
+  };
+
+  const isiPlanBasic = () => {
+    setBdDirty(true);
+    update((c) => {
+      if (!c.breakdown) c.breakdown = {};
+      baris.forEach(({ a, rule, planHasil }) => {
+        const tgt = Math.round(planHasil.basic);
+        if (!(tgt > 0)) return;
+        const map: Record<string, number> = { ...(c.breakdown![a] || {}) };
+        kontesRentang(rule.mulai, rule.selesai).forEach((t) => {
+          if (rule.hari.includes(kontesDow(t))) map[t] = tgt;
+        });
+        c.breakdown![a] = map;
+      });
+    });
+  };
 
   const [savingSwitch, setSavingSwitch] = React.useState(false);
   const toggleEnabled = async () => {
@@ -513,11 +570,8 @@ export function KontesView({ ylList }: { ylList: KontesYlEntry[] }) {
     const res = await safeFetchJson<{ ok: boolean; config: any }>("/api/saveKontesConfig", {
       method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ config: next }),
     });
-    if (res?.ok) {
-      setCfg(kontesNormalisasi(res.config));
-    } else {
-      setGalat("Gagal mengubah saklar Kontes. Coba lagi.");
-    }
+    if (res?.ok) setCfg(kontesNormalisasi(res.config));
+    else setGalat("Gagal mengubah saklar Kontes.");
     setSavingSwitch(false);
   };
 
@@ -529,64 +583,149 @@ export function KontesView({ ylList }: { ylList: KontesYlEntry[] }) {
   }
 
   const lulus = baris.filter((b) => b.hasil.status === "LULUS").length;
+
   return (
-    <div className="space-y-3">
-      <div className="flex flex-wrap items-center gap-2 justify-between">
-        <div>
-          <div className="bd-title">{cfg.judul}</div>
-          <div className="bd-sub">{baris.length} YL · {lulus} lulus · penjualan dari BD & Realisasi, PB dan botol dari BK</div>
+    <div className="space-y-2.5">
+      <div className="bd-card px-3 py-2 flex flex-wrap items-center gap-2 justify-between">
+        <div className="min-w-0">
+          <div className="text-sm font-bold text-neutral-900 dark:text-neutral-100 leading-tight">{cfg.judul}</div>
+          <div className="bd-sub">{baris.length} YL · {lulus} lulus</div>
         </div>
-        <div className="flex flex-wrap items-center gap-2">
+        <div className="flex flex-wrap items-center gap-1.5">
           <button
             type="button"
             onClick={toggleEnabled}
             disabled={savingSwitch}
-            className={`px-3 py-1.5 rounded-lg text-xs font-bold border transition-colors cursor-pointer ${
+            className={`px-2 py-1 rounded-lg text-[11px] font-bold border transition-colors cursor-pointer ${
               cfg.enabled
                 ? "bg-emerald-600 text-white border-emerald-700 hover:bg-emerald-700"
                 : "bg-neutral-100 dark:bg-neutral-800 text-neutral-700 dark:text-neutral-200 border-neutral-300 dark:border-neutral-700 hover:bg-neutral-200 dark:hover:bg-neutral-700"
             } disabled:opacity-50`}
-            title="Atur apakah menu Kontes tampil di aplikasi BK milik YL"
           >
-            {savingSwitch ? "Menyimpan..." : cfg.enabled ? "Menu di BK: ON" : "Menu di BK: OFF"}
+            {savingSwitch ? "..." : cfg.enabled ? "BK: ON" : "BK: OFF"}
           </button>
-          <button className={btnGhost} onClick={muat} disabled={memuat}>{memuat ? "Memuat..." : "Segarkan"}</button>
-          <button className="bd-btn" onClick={() => setMode("setting")}>Pengaturan</button>
+          <button className={btnGhost} onClick={muat} disabled={memuat}>{memuat ? "..." : "Segarkan"}</button>
+          <button className="bd-btn !min-h-0 !py-1 !px-2.5 !text-[11px]" onClick={() => setMode("setting")}>Pengaturan</button>
         </div>
       </div>
-      {galat && <div className="bd-card p-3 bd-bad-text text-xs font-semibold">{galat}</div>}
+
+      {galat && <div className="bd-card p-2.5 bd-bad-text text-xs font-semibold">{galat}</div>}
       {baris.some((b) => b.perluBasic) && (
-        <div className="bd-card p-3 text-xs font-semibold bd-warn-text">Ada YL Lama/Helper yang basic-nya belum diisi. Isi di Pengaturan, bagian Peserta.</div>
+        <div className="bd-card px-3 py-2 text-xs font-semibold bd-warn-text">Basic YL belum lengkap di Pengaturan.</div>
       )}
 
+      {/* 1. TABEL BREAKDOWN KONTES */}
       <div className="bd-card overflow-hidden">
-        <div className="bd-table-wrap max-h-[72vh]">
+        <div className="flex flex-wrap items-center justify-between gap-2 px-3 py-1.5 border-b border-[var(--line)]">
+          <div className="text-xs sm:text-sm font-bold text-neutral-900 dark:text-neutral-100">1. Breakdown Kontes</div>
+          <div className="flex flex-wrap items-center gap-1.5">
+            {pesan && <span className="bd-sub font-semibold">{pesan}</span>}
+            <button type="button" className={btnGhost} onClick={tarikBdPlan}>Tarik BD Plan</button>
+            <button type="button" className={btnGhost} onClick={isiPlanBasic}>Isi Basic</button>
+            <button type="button" className="bd-btn !min-h-0 !py-1 !px-2.5 !text-[11px]" onClick={simpan} disabled={menyimpan}>
+              {menyimpan ? "Menyimpan..." : bdDirty ? "Simpan*" : "Simpan"}
+            </button>
+          </div>
+        </div>
+        <div className="bd-table-wrap max-h-[60vh]">
+          <table className="bd-table">
+            <thead className="sticky top-0 z-20" style={{ background: "var(--bg-card)" }}>
+              <tr>
+                <th className="sticky left-0 z-30 px-2 py-2 text-left bd-label" style={{ background: "var(--bg-card)" }}>YL</th>
+                {kolom.map((t) => <th key={t} className="px-1.5 py-2 bd-label">{fmtTgl(t)}</th>)}
+                <th className="px-2 py-2 bd-label">Total Plan</th>
+                <th className="px-2 py-2 bd-label">÷</th>
+                <th className="px-2 py-2 bd-label">Rata2 Plan</th>
+                <th className="px-2 py-2 bd-label">Basic</th>
+                <th className="px-2 py-2 bd-label">Est. Poin Harian</th>
+              </tr>
+            </thead>
+            <tbody>
+              {baris.map(({ y, a, s, planMap, planHasil, perluBasic }) => {
+                const per = new Map(planHasil.hari.map((x) => [x.tgl, x]));
+                const avgPlan = Math.floor(planHasil.rata2);
+                const okPlan = !perluBasic && planHasil.rata2 >= planHasil.basic;
+                const isBaru = s.prof === "baruA" || s.prof === "baruB";
+                return (
+                  <tr key={a}>
+                    <td className="sticky left-0 z-10 px-2 py-1 text-left font-semibold whitespace-nowrap text-neutral-900 dark:text-neutral-100" style={{ background: "var(--bg-card)" }}>
+                      {y.nama}
+                      {isBaru && <div className="text-[10px] font-bold text-amber-700 dark:text-amber-300">{PROF_LABEL[s.prof]}</div>}
+                    </td>
+                      {kolom.map((t) => {
+                        const x = per.get(t);
+                        if (!x || !x.kunjungan) return <td key={t} className="px-1.5 py-1 bd-sub">·</td>;
+                        const val = planMap[t] ?? "";
+                        return (
+                          <td key={t} className="px-1 py-1">
+                            <input
+                              type="number"
+                              inputMode="numeric"
+                              value={val}
+                              placeholder="0"
+                              onChange={(e) => setBdCell(a, t, e.target.value, planMap)}
+                              className="w-14 px-1 py-0.5 text-xs font-semibold text-center rounded border border-neutral-300 dark:border-neutral-700 bg-white dark:bg-neutral-800 text-neutral-900 dark:text-neutral-100 bd-num outline-none focus:ring-1 focus:ring-red-500"
+                            />
+                          </td>
+                        );
+                      })}
+                      <td className="px-2 py-1 bd-num font-semibold">{fmtN(planHasil.totalPenjualan)}</td>
+                      <td className="px-2 py-1 bd-num bd-sub">{planHasil.pembagi}</td>
+                      <td className={`px-2 py-1 bd-num font-bold ${okPlan ? "bd-ok-text" : "bd-bad-text"}`}>{fmtN(avgPlan)}</td>
+                      <td className="px-2 py-1 bd-num">{perluBasic ? "–" : fmtN(planHasil.basic)}</td>
+                      <td className="px-2 py-1 bd-num font-bold bd-info-text">{fmtN(planHasil.poinHarian, 1)}</td>
+                    </tr>
+                  );
+                })}
+                {baris.length > 0 && (
+                  <tr className="font-bold border-t border-[var(--line)]" style={{ background: "var(--bg-inset)" }}>
+                    <td className="sticky left-0 z-10 px-2 py-1.5 text-left" style={{ background: "var(--bg-inset)" }}>Total</td>
+                    {kolom.map((t) => {
+                      const sumT = baris.reduce((acc, b) => acc + (b.planMap[t] || 0), 0);
+                      return <td key={t} className="px-1.5 py-1.5 bd-num">{sumT > 0 ? fmtN(sumT) : "·"}</td>;
+                    })}
+                    <td className="px-2 py-1.5 bd-num">{fmtN(baris.reduce((acc, b) => acc + b.planHasil.totalPenjualan, 0))}</td>
+                    <td className="px-2 py-1.5 bd-sub">–</td>
+                    <td className="px-2 py-1.5 bd-num">{fmtN(baris.reduce((acc, b) => acc + b.planHasil.rata2, 0))}</td>
+                    <td className="px-2 py-1.5 bd-num">{fmtN(baris.reduce((acc, b) => acc + b.planHasil.basic, 0))}</td>
+                    <td className="px-2 py-1.5 bd-num">{fmtN(baris.reduce((acc, b) => acc + b.planHasil.poinHarian, 0), 1)}</td>
+                  </tr>
+                )}
+              </tbody>
+            </table>
+          </div>
+        </div>
+
+      {/* 2. TABEL REALISASI PENJUALAN HARIAN SESUAI KUNJUNGAN */}
+      <div className="bd-card overflow-hidden">
+        <div className="px-3 py-1.5 border-b border-[var(--line)] text-xs sm:text-sm font-bold text-neutral-900 dark:text-neutral-100">
+          2. Realisasi Penjualan Harian (Sesuai Kunjungan)
+        </div>
+        <div className="bd-table-wrap max-h-[60vh]">
           <table className="bd-table">
             <thead className="sticky top-0 z-20" style={{ background: "var(--bg-card)" }}>
               <tr>
                 <th className="sticky left-0 z-30 px-2 py-2 text-left bd-label" style={{ background: "var(--bg-card)" }}>YL</th>
                 {kolom.map((t) => <th key={t} className="px-2 py-2 bd-label">{fmtTgl(t)}</th>)}
-                <th className="px-2 py-2 bd-label">Total jual</th>
+                <th className="px-2 py-2 bd-label">Total Jual</th>
+                <th className="px-2 py-2 bd-label">÷</th>
                 <th className="px-2 py-2 bd-label">Rata2</th>
-                <th className="px-2 py-2 bd-label">Poin harian</th>
-                <th className="px-2 py-2 bd-label">Bonus rata2</th>
-                <th className="px-2 py-2 bd-label">Bonus botol</th>
-                <th className="px-2 py-2 bd-label">Bonus lain</th>
-                <th className="px-2 py-2 bd-label">Total poin</th>
+                <th className="px-2 py-2 bd-label">Basic</th>
+                <th className="px-2 py-2 bd-label">Absen</th>
                 <th className="px-2 py-2 bd-label">Status</th>
               </tr>
             </thead>
             <tbody>
-              {baris.map(({ y, a, hasil: h, perluBasic }) => {
+              {baris.map(({ y, a, s, rule, hasil: h, perluBasic }) => {
                 const per = new Map(h.hari.map((x) => [x.tgl, x]));
-                const ok = h.status === "LULUS";
+                const avgOk = !perluBasic && h.rata2 >= h.basic;
+                const isBaru = s.prof === "baruA" || s.prof === "baruB";
                 return (
-                  <React.Fragment key={a}>
-                    <tr>
-                      <td rowSpan={2} className="sticky left-0 z-10 px-2 py-1 text-left font-semibold whitespace-nowrap text-neutral-900 dark:text-neutral-100" style={{ background: "var(--bg-card)" }}>
-                        {y.nama}
-                        <div className="bd-sub">{PROF_LABEL[(cfg.yl[a] || kontesYlBawaan()).prof]}</div>
-                      </td>
+                  <tr key={a}>
+                    <td className="sticky left-0 z-10 px-2 py-1 text-left font-semibold whitespace-nowrap text-neutral-900 dark:text-neutral-100" style={{ background: "var(--bg-card)" }}>
+                      {y.nama}
+                      {isBaru && <div className="text-[10px] font-bold text-amber-700 dark:text-amber-300">{PROF_LABEL[s.prof]}</div>}
+                    </td>
                       {kolom.map((t) => {
                         const x = per.get(t);
                         if (!x || !x.kunjungan) return <td key={t} className="px-2 py-1 bd-sub">·</td>;
@@ -596,42 +735,234 @@ export function KontesView({ ylList }: { ylList: KontesYlEntry[] }) {
                           </td>
                         );
                       })}
-                      <td rowSpan={2} className="px-2 py-1 bd-num font-semibold">{fmtN(h.totalPenjualan)}</td>
-                      <td rowSpan={2} className="px-2 py-1 bd-num font-semibold">{perluBasic ? "–" : fmtN(Math.floor(h.rata2))}<div className="bd-sub">basic {fmtN(h.basic)}</div></td>
-                      <td rowSpan={2} className="px-2 py-1 bd-num font-semibold">{fmtN(h.poinHarian, 1)}</td>
-                      <td rowSpan={2} className="px-2 py-1 bd-num font-semibold">{fmtN(h.poinKenaikan)}</td>
-                      <td rowSpan={2} className="px-2 py-1 bd-num font-semibold">{fmtN(h.poinBotol)}<div className="bd-sub">{fmtN(h.totalBotol)} btl</div></td>
-                      <td rowSpan={2} className="px-2 py-1 bd-num font-semibold">{fmtN(h.poinExtra)}<div className="bd-sub">PB {fmtN(h.totalPb)}</div></td>
-                      <td rowSpan={2} className="px-2 py-1 bd-num font-bold">{fmtN(h.totalPoin, 1)}</td>
-                      <td rowSpan={2} className="px-2 py-1">
+                      <td className="px-2 py-1 bd-num font-semibold">{fmtN(h.totalPenjualan)}</td>
+                      <td className="px-2 py-1 bd-num bd-sub">{h.pembagi}</td>
+                      <td className={`px-2 py-1 bd-num font-bold ${avgOk ? "bd-ok-text" : "bd-bad-text"}`}>{perluBasic ? "–" : fmtN(Math.floor(h.rata2))}</td>
+                      <td className="px-2 py-1 bd-num">{perluBasic ? "–" : fmtN(h.basic)}</td>
+                      <td className={`px-2 py-1 bd-num font-semibold ${rule.absen.on && h.absenKali > rule.absen.maks ? "bd-bad-text" : ""}`}>
+                        {rule.absen.on ? `${h.absenKali}/${rule.absen.maks}` : "OFF"}
+                      </td>
+                      <td className="px-2 py-1">
                         {perluBasic ? <span className="bd-chip bd-chip-bad">Isi basic</span>
-                          : <span className={`bd-chip ${ok ? "bd-chip-ok" : "bd-chip-bad"}`}>{h.status}</span>}
+                          : <span className={`bd-chip ${h.status === "LULUS" ? "bd-chip-ok" : "bd-chip-bad"}`}>{h.status}</span>}
                       </td>
                     </tr>
+                  );
+                })}
+                {baris.length > 0 && (
+                  <tr className="font-bold border-t border-[var(--line)]" style={{ background: "var(--bg-inset)" }}>
+                    <td className="sticky left-0 z-10 px-2 py-1.5 text-left" style={{ background: "var(--bg-inset)" }}>Total</td>
+                    {kolom.map((t) => {
+                      let sumT = 0, ada = false;
+                      baris.forEach((b) => {
+                        const x = b.hasil.hari.find((d) => d.tgl === t && d.kunjungan && d.sales !== null);
+                        if (x) { sumT += Number(x.sales || 0); ada = true; }
+                      });
+                      return <td key={t} className="px-2 py-1.5 bd-num">{ada ? fmtN(sumT) : "·"}</td>;
+                    })}
+                    <td className="px-2 py-1.5 bd-num">{fmtN(baris.reduce((acc, b) => acc + b.hasil.totalPenjualan, 0))}</td>
+                    <td className="px-2 py-1.5 bd-sub">–</td>
+                    <td className="px-2 py-1.5 bd-num">{fmtN(baris.reduce((acc, b) => acc + Math.floor(b.hasil.rata2), 0))}</td>
+                    <td className="px-2 py-1.5 bd-num">{fmtN(baris.reduce((acc, b) => acc + b.hasil.basic, 0))}</td>
+                    <td className="px-2 py-1.5 bd-num">{baris.reduce((acc, b) => acc + b.hasil.absenKali, 0)}x</td>
+                    <td className="px-2 py-1.5" />
+                  </tr>
+                )}
+              </tbody>
+            </table>
+          </div>
+        </div>
+
+      {/* 3. TABEL SAMPAH BOTOL + PB HARIAN SESUAI KUNJUNGAN */}
+      <div className="bd-card overflow-hidden">
+        <div className="px-3 py-1.5 border-b border-[var(--line)] text-xs sm:text-sm font-bold text-neutral-900 dark:text-neutral-100">
+          3. Sampah Botol &amp; PB Harian (Sesuai Kunjungan)
+        </div>
+        <div className="bd-table-wrap max-h-[60vh]">
+          <table className="bd-table">
+            <thead className="sticky top-0 z-20" style={{ background: "var(--bg-card)" }}>
+              <tr>
+                <th className="sticky left-0 z-30 px-2 py-2 text-left bd-label" style={{ background: "var(--bg-card)" }}>YL</th>
+                <th className="px-2 py-2 text-left bd-label">Jenis</th>
+                {kolom.map((t) => <th key={t} className="px-2 py-2 bd-label">{fmtTgl(t)}</th>)}
+                <th className="px-2 py-2 bd-label">Total</th>
+                <th className="px-2 py-2 bd-label">Syarat</th>
+              </tr>
+            </thead>
+            <tbody>
+              {baris.map(({ y, a, s, hasil: h, syaratBotol, syaratPb }) => {
+                const per = new Map(h.hari.map((x) => [x.tgl, x]));
+                const okBotol = !syaratBotol || h.totalBotol >= syaratBotol;
+                const okPb = !syaratPb || h.totalPb >= syaratPb;
+                const isBaru = s.prof === "baruA" || s.prof === "baruB";
+                return (
+                  <React.Fragment key={a}>
                     <tr>
+                      <td rowSpan={2} className="sticky left-0 z-10 px-2 py-1 text-left font-semibold whitespace-nowrap text-neutral-900 dark:text-neutral-100" style={{ background: "var(--bg-card)" }}>
+                        {y.nama}
+                        {isBaru && <div className="text-[10px] font-bold text-amber-700 dark:text-amber-300">{PROF_LABEL[s.prof]}</div>}
+                      </td>
+                        <td className="px-2 py-1 text-left text-xs font-bold text-emerald-700 dark:text-emerald-400">Botol</td>
+                        {kolom.map((t) => {
+                          const x = per.get(t);
+                          if (!x || !x.kunjungan) return <td key={t} className="px-2 py-1 bd-sub">·</td>;
+                          return <td key={t} className={`px-2 py-1 bd-num ${x.botol > 0 ? "text-neutral-900 dark:text-neutral-100" : "bd-sub"}`}>{x.botol > 0 ? fmtN(x.botol) : "0"}</td>;
+                        })}
+                        <td className={`px-2 py-1 bd-num font-bold ${okBotol ? "bd-ok-text" : "bd-bad-text"}`}>{fmtN(h.totalBotol)}</td>
+                        <td className="px-2 py-1 bd-num text-xs">{syaratBotol ? `${fmtN(syaratBotol)} ${okBotol ? "✓" : "✗"}` : "–"}</td>
+                      </tr>
+                      <tr>
+                        <td className="px-2 py-1 text-left text-xs font-bold text-blue-700 dark:text-blue-400">PB</td>
+                        {kolom.map((t) => {
+                          const x = per.get(t);
+                          if (!x || !x.kunjungan) return <td key={t} className="px-2 py-1 bd-sub">·</td>;
+                          return <td key={t} className={`px-2 py-1 bd-num ${x.pb > 0 ? "text-neutral-900 dark:text-neutral-100" : "bd-sub"}`}>{x.pb > 0 ? fmtN(x.pb) : "0"}</td>;
+                        })}
+                        <td className={`px-2 py-1 bd-num font-bold ${okPb ? "bd-ok-text" : "bd-bad-text"}`}>{fmtN(h.totalPb)}</td>
+                        <td className="px-2 py-1 bd-num text-xs">{syaratPb ? `${fmtN(syaratPb)} ${okPb ? "✓" : "✗"}` : "–"}</td>
+                      </tr>
+                    </React.Fragment>
+                  );
+                })}
+                {baris.length > 0 && (
+                  <>
+                    <tr className="font-bold border-t border-[var(--line)]" style={{ background: "var(--bg-inset)" }}>
+                      <td rowSpan={2} className="sticky left-0 z-10 px-2 py-1.5 text-left" style={{ background: "var(--bg-inset)" }}>Total</td>
+                      <td className="px-2 py-1.5 text-left text-xs">Botol</td>
+                      {kolom.map((t) => {
+                        let sumB = 0, ada = false;
+                        baris.forEach((b) => {
+                          const x = b.hasil.hari.find((d) => d.tgl === t && d.kunjungan);
+                          if (x) { sumB += x.botol; ada = true; }
+                        });
+                        return <td key={t} className="px-2 py-1.5 bd-num">{ada ? fmtN(sumB) : "·"}</td>;
+                      })}
+                      <td className="px-2 py-1.5 bd-num">{fmtN(baris.reduce((acc, b) => acc + b.hasil.totalBotol, 0))}</td>
+                      <td className="px-2 py-1.5" />
+                    </tr>
+                    <tr className="font-bold" style={{ background: "var(--bg-inset)" }}>
+                      <td className="px-2 py-1.5 text-left text-xs">PB</td>
+                      {kolom.map((t) => {
+                        let sumP = 0, ada = false;
+                        baris.forEach((b) => {
+                          const x = b.hasil.hari.find((d) => d.tgl === t && d.kunjungan);
+                          if (x) { sumP += x.pb; ada = true; }
+                        });
+                        return <td key={t} className="px-2 py-1.5 bd-num">{ada ? fmtN(sumP) : "·"}</td>;
+                      })}
+                      <td className="px-2 py-1.5 bd-num">{fmtN(baris.reduce((acc, b) => acc + b.hasil.totalPb, 0))}</td>
+                      <td className="px-2 py-1.5" />
+                    </tr>
+                  </>
+                )}
+              </tbody>
+            </table>
+          </div>
+        </div>
+
+      {/* 4. TABEL POIN HARIAN + BONUS TERPISAH + GRAND TOTAL POIN */}
+      <div className="bd-card overflow-hidden">
+        <div className="px-3 py-1.5 border-b border-[var(--line)] text-xs sm:text-sm font-bold text-neutral-900 dark:text-neutral-100">
+          4. Poin Harian, Poin Bonus &amp; Grand Total Poin
+        </div>
+        <div className="bd-table-wrap max-h-[60vh]">
+          <table className="bd-table">
+            <thead className="sticky top-0 z-20" style={{ background: "var(--bg-card)" }}>
+              <tr>
+                <th className="sticky left-0 z-30 px-2 py-2 text-left bd-label" style={{ background: "var(--bg-card)" }}>YL</th>
+                {kolom.map((t) => <th key={t} className="px-2 py-2 bd-label">{fmtTgl(t)}</th>)}
+                <th className="px-2 py-2 bd-label">Total Poin Harian</th>
+                <th className="px-2 py-2 bd-label">Bonus Kenaikan</th>
+                <th className="px-2 py-2 bd-label">Bonus Botol</th>
+                <th className="px-2 py-2 bd-label">Bonus Lain</th>
+                <th className="px-2 py-2 bd-label">Total Bonus</th>
+                <th className="px-2 py-2 bd-label">Grand Total Poin</th>
+                <th className="px-2 py-2 bd-label">Status</th>
+              </tr>
+            </thead>
+            <tbody>
+              {baris.map(({ y, a, s, rule, hasil: h, perluBasic }) => {
+                const per = new Map(h.hari.map((x) => [x.tgl, x]));
+                const ok = h.status === "LULUS";
+                const naikDiff = Math.floor(h.rata2 - (s.prof === "baruA" ? rule.naik.baseBaru : h.basic));
+                const extraAktif = s.prof === "baruB"
+                  ? rule.extra.filter((_, i) => s.ex?.[String(i)]).map((x) => `${x.l} (+${x.p})`)
+                  : [];
+                const isBaru = s.prof === "baruA" || s.prof === "baruB";
+                return (
+                  <tr key={a}>
+                    <td className="sticky left-0 z-10 px-2 py-1 text-left font-semibold whitespace-nowrap text-neutral-900 dark:text-neutral-100" style={{ background: "var(--bg-card)" }}>
+                      {y.nama}
+                      {isBaru && <div className="text-[10px] font-bold text-amber-700 dark:text-amber-300">{PROF_LABEL[s.prof]}</div>}
+                    </td>
                       {kolom.map((t) => {
                         const x = per.get(t);
-                        if (!x || !x.kunjungan) return <td key={t} className="px-2 py-1" />;
+                        if (!x || !x.kunjungan) return <td key={t} className="px-2 py-1 bd-sub">·</td>;
                         return (
-                          <td key={t} className="px-2 py-1 bd-num text-[11px]">
+                          <td key={t} className="px-2 py-1 bd-num text-xs">
                             {x.tanpaPoin ? <span className="bd-sub">tanpa</span>
                               : x.poin > 0 ? <span className={x.kali > 1 ? "bd-warn-text font-bold" : "bd-info-text font-semibold"}>{fmtN(x.poin, 1)}{x.kali > 1 ? ` ×${x.kali}` : ""}</span>
                               : <span className="bd-sub">0</span>}
                           </td>
                         );
                       })}
+                      <td className="px-2 py-1 bd-num font-semibold">{fmtN(h.poinHarian, 1)}</td>
+                      <td className="px-2 py-1 bd-num font-semibold">
+                        {fmtN(h.poinKenaikan)}
+                        {naikDiff > 0 && <div className="bd-sub">+{fmtN(naikDiff)}</div>}
+                      </td>
+                      <td className="px-2 py-1 bd-num font-semibold">
+                        {fmtN(h.poinBotol)}
+                        <div className="bd-sub">{fmtN(h.totalBotol)} btl</div>
+                      </td>
+                      <td className="px-2 py-1 bd-num font-semibold">
+                        {s.prof === "baruB" ? (
+                          <>
+                            {fmtN(h.poinExtra)}
+                            {extraAktif.length > 0 && <div className="bd-sub max-w-[10rem] truncate" title={extraAktif.join(", ")}>{extraAktif.join(", ")}</div>}
+                          </>
+                        ) : <span className="bd-sub">–</span>}
+                      </td>
+                      <td className="px-2 py-1 bd-num font-bold">{fmtN(h.totalBonus, 1)}</td>
+                      <td className={`px-2 py-1 bd-num font-bold text-sm ${ok ? "bd-ok-text" : ""}`}>
+                        {fmtN(h.totalPoin, 1)}
+                        {!ok && <div className="bd-sub">diakui 0</div>}
+                      </td>
+                      <td className="px-2 py-1">
+                        {perluBasic ? <span className="bd-chip bd-chip-bad">Isi basic</span>
+                          : <span className={`bd-chip ${ok ? "bd-chip-ok" : "bd-chip-bad"}`}>{h.status}</span>}
+                      </td>
                     </tr>
-                  </React.Fragment>
-                );
-              })}
-              {baris.length === 0 && (
-                <tr><td colSpan={kolom.length + 9} className="p-6 bd-sub">Belum ada YL yang cocok dengan filter ini.</td></tr>
-              )}
-            </tbody>
-          </table>
+                  );
+                })}
+                {baris.length > 0 && (
+                  <tr className="font-bold border-t border-[var(--line)]" style={{ background: "var(--bg-inset)" }}>
+                    <td className="sticky left-0 z-10 px-2 py-1.5 text-left" style={{ background: "var(--bg-inset)" }}>Total</td>
+                    {kolom.map((t) => {
+                      let sumP = 0, ada = false;
+                      baris.forEach((b) => {
+                        const x = b.hasil.hari.find((d) => d.tgl === t && d.kunjungan);
+                        if (x) { sumP += x.poin; ada = true; }
+                      });
+                      return <td key={t} className="px-2 py-1.5 bd-num">{ada ? fmtN(sumP, 1) : "·"}</td>;
+                    })}
+                    <td className="px-2 py-1.5 bd-num">{fmtN(baris.reduce((acc, b) => acc + b.hasil.poinHarian, 0), 1)}</td>
+                    <td className="px-2 py-1.5 bd-num">{fmtN(baris.reduce((acc, b) => acc + b.hasil.poinKenaikan, 0))}</td>
+                    <td className="px-2 py-1.5 bd-num">{fmtN(baris.reduce((acc, b) => acc + b.hasil.poinBotol, 0))}</td>
+                    <td className="px-2 py-1.5 bd-num">{fmtN(baris.reduce((acc, b) => acc + b.hasil.poinExtra, 0))}</td>
+                    <td className="px-2 py-1.5 bd-num">{fmtN(baris.reduce((acc, b) => acc + b.hasil.totalBonus, 0), 1)}</td>
+                    <td className="px-2 py-1.5 bd-num">{fmtN(baris.reduce((acc, b) => acc + b.hasil.totalPoin, 0), 1)}</td>
+                    <td className="px-2 py-1.5" />
+                  </tr>
+                )}
+              </tbody>
+            </table>
+          </div>
         </div>
-      </div>
-      <div className="bd-sub">Baris atas = penjualan hari itu (merah = absen). Baris bawah = poin harian, sudah dikali pengali double (×). Total poin baru diakui bila status LULUS.</div>
+
+      {baris.length === 0 && (
+        <div className="bd-card p-4 text-center bd-sub">Belum ada peserta kontes aktif.</div>
+      )}
     </div>
   );
 }

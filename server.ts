@@ -3414,6 +3414,7 @@ async function kontesTarikData(db: any, cfg: any, qMulai?: any, qSelesai?: any):
         sales: Record<string, number>;
         pb: Record<string, number>;
         botol: Record<string, number>;
+        plan?: Record<string, number>;
         arsipBulan: Record<string, { akm?: number; rata2?: number; hari?: number; botol?: number }>;
       }>;
     }
@@ -3438,12 +3439,13 @@ async function kontesTarikData(db: any, cfg: any, qMulai?: any, qSelesai?: any):
     sales: Record<string, number>;
     pb: Record<string, number>;
     botol: Record<string, number>;
+    plan: Record<string, number>;
     arsipBulan: Record<string, { akm?: number; rata2?: number; hari?: number; botol?: number }>;
   }> = {};
   ylList.forEach((y: any) => {
     const a = normArea(y.area || areaPrefix(y.nama));
     if (!a) return;
-    out[a] = { nama: y.nama, area: a, sales: {}, pb: {}, botol: {}, arsipBulan: {} };
+    out[a] = { nama: y.nama, area: a, sales: {}, pb: {}, botol: {}, plan: {}, arsipBulan: {} };
   });
 
   const syaratArsip: Record<string, number> = {};
@@ -3507,6 +3509,24 @@ async function kontesTarikData(db: any, cfg: any, qMulai?: any, qSelesai?: any):
         const v = (Number(d.yo) || 0) + (Number(d.om) || 0) + (Number(d.os) || 0) + (Number(d.yt) || 0);
         if (v > 0) hariBuka[tgl] = true;
         if (a && out[a]) out[a].sales[tgl] = v;
+      });
+    });
+
+    const planMonth = (db.breakdownPlan && db.breakdownPlan[ym]) || {};
+    Object.keys(planMonth).forEach((k) => {
+      let a = normArea(k);
+      if (!a) {
+        const kClean = cleanYlName(k).toLowerCase();
+        const found = ylList.find((y: any) => y.nama === k || (kClean && cleanYlName(String(y.nama || "")).toLowerCase() === kClean));
+        if (found) a = normArea(found.area || areaPrefix(found.nama));
+      }
+      const days = planMonth[k]?.days || {};
+      Object.keys(days).forEach((dn) => {
+        const tgl = `${ym}-${String(Number(dn)).padStart(2, "0")}`;
+        if (!tglAda.has(tgl)) return;
+        const d = days[dn] || {};
+        const v = (Number(d.yo) || 0) + (Number(d.om) || 0) + (Number(d.os) || 0) + (Number(d.yt) || 0);
+        if (a && out[a] && v > 0) out[a].plan[tgl] = v;
       });
     });
 
@@ -3814,12 +3834,14 @@ async function getKontesForBk(ylRow: any): Promise<any | null> {
   const rule = cfg.rules[s.tku];
   const hariBuka: Record<string, boolean> = {};
   Object.keys(all.hariBuka || {}).forEach((t) => { if (t >= rule.mulai && t <= rule.selesai) hariBuka[t] = true; });
+  const breakdown = cfg.breakdown?.[area] && Object.keys(cfg.breakdown[area]).length > 0 ? cfg.breakdown[area] : (mine.plan || {});
   return withV({
     on: true,
     judul: cfg.judul,
     nama: mine.nama || "",
     setting: s,
     rule,
+    breakdown,
     data: { sales: mine.sales || {}, pb: mine.pb || {}, botol: mine.botol || {} },
     hariBuka,
   });

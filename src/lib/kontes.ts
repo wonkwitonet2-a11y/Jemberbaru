@@ -63,6 +63,8 @@ export interface KontesConfig {
   judul: string;
   rules: Record<KontesTku, KontesRule>;
   yl: Record<string, KontesYlSetting>;
+  /** Breakdown (target penjualan harian) kontes per area -> { YYYY-MM-DD: jumlah }. */
+  breakdown?: Record<string, Record<string, number>>;
 }
 
 /** Data hasil tarik dari server (BD Realisasi + BK) untuk satu YL. */
@@ -82,6 +84,8 @@ export interface KontesHariRow {
   /** true bila hari ini sudah ada transaksi tim (bukan libur/belum terjadi). */
   buka: boolean;
   sales: number | null;
+  pb: number;
+  botol: number;
   poin: number;
   kali: number; // pengali yang dipakai (1 = tanpa pengali)
   absen: boolean;
@@ -105,7 +109,9 @@ export interface KontesHasil {
   poinKenaikan: number;
   poinBotol: number;
   poinExtra: number;
-  /** Total poin bila lulus. */
+  /** Total semua poin bonus (kenaikan + botol + bonus lain). */
+  totalBonus: number;
+  /** Grand total poin bila lulus (poin harian + total bonus). */
   totalPoin: number;
   /** Total poin yang dihitung (0 bila belum lulus/gugur). */
   poinDiakui: number;
@@ -157,8 +163,10 @@ export function hitungKontes(
     const buka = !!hariBuka[tgl];
     const raw = d.sales[tgl];
     const sales = raw === undefined ? null : Number(raw) || 0;
+    const pbVal = Number(d.pb?.[tgl]) || 0;
+    const botolVal = Number(d.botol?.[tgl]) || 0;
     const v = sales ?? 0;
-    const row: KontesHariRow = { tgl, kunjungan, buka, sales, poin: 0, kali: 1, absen: false, tanpaPoin: false };
+    const row: KontesHariRow = { tgl, kunjungan, buka, sales, pb: pbVal, botol: botolVal, poin: 0, kali: 1, absen: false, tanpaPoin: false };
     if (!kunjungan) return row;
     totalPenjualan += v;
     row.absen = buka && r.absen.on !== false && v < r.absen.batas;
@@ -223,10 +231,11 @@ export function hitungKontes(
   let poinExtra = 0;
   if (pr === "baruB") r.extra.forEach((x, i) => { if (s.ex?.[String(i)]) poinExtra += Number(x.p) || 0; });
 
-  const totalPoin = poinHarian + poinKenaikan + poinBotol + poinExtra;
+  const totalBonus = poinKenaikan + poinBotol + poinExtra;
+  const totalPoin = poinHarian + totalBonus;
   return {
     hari, totalPenjualan, pembagi, rata2, basic, absenKali, totalPb, totalBotol,
-    poinHarian, poinKenaikan, poinBotol, poinExtra, totalPoin,
+    poinHarian, poinKenaikan, poinBotol, poinExtra, totalBonus, totalPoin,
     poinDiakui: status === "LULUS" ? totalPoin : 0,
     status, syarat,
   };
@@ -312,6 +321,20 @@ export function kontesNormalisasi(raw: any): KontesConfig {
   });
   if (raw.yl && typeof raw.yl === "object") {
     Object.keys(raw.yl).forEach(a => { out.yl[a] = { ...kontesYlBawaan(), ...raw.yl[a] }; });
+  }
+  if (raw.breakdown && typeof raw.breakdown === "object") {
+    const bd: Record<string, Record<string, number>> = {};
+    Object.keys(raw.breakdown).forEach((a) => {
+      const src = raw.breakdown[a];
+      if (!src || typeof src !== "object") return;
+      const clean: Record<string, number> = {};
+      Object.entries(src).forEach(([t, v]) => {
+        const n = Number(v);
+        if (/^\d{4}-\d{2}-\d{2}$/.test(t) && Number.isFinite(n) && n > 0) clean[t] = n;
+      });
+      if (Object.keys(clean).length) bd[a] = clean;
+    });
+    if (Object.keys(bd).length) out.breakdown = bd;
   }
   return out;
 }

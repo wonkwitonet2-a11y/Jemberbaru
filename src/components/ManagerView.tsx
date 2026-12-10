@@ -3985,7 +3985,7 @@ export function ManagerView({
         />
 
         {/* Main Content Area */}
-        <main ref={mainContentRef} className="order-first md:order-none flex-1 min-h-0 min-w-0 overflow-y-auto overscroll-y-contain p-2 sm:p-3 pb-3 sm:pb-4 md:overflow-visible md:pb-8">
+        <main ref={mainContentRef} className="order-first md:order-none flex-1 min-h-0 min-w-0 overflow-y-auto overscroll-y-contain p-1.5 sm:p-2.5 pb-3 sm:pb-4 md:overflow-visible md:pb-8">
         {/* Notifikasi Ulang Tahun */}
         {(() => {
           const today = new Date();
@@ -4052,7 +4052,7 @@ export function ManagerView({
           <button
             type="button"
             onClick={() => { setPengSub(null); setActiveTab("pengaturan"); scrollManagerContentToTop(); }}
-            className="inline-flex items-center gap-1 text-xs font-bold text-brand-700 dark:text-brand-300 hover:underline cursor-pointer mb-2"
+            className="inline-flex items-center gap-1 text-xs font-bold text-brand-700 dark:text-brand-300 hover:underline cursor-pointer mb-1.5"
           >
             <ArrowLeft className="w-3.5 h-3.5" /> Pengaturan
           </button>
@@ -4107,8 +4107,8 @@ export function ManagerView({
         {activeTab === "breakdown" && (
           <div className="space-y-2 -mx-2 sm:mx-0">
             {/* Kontrol ringkas: mode, periode (dropdown), pembagi, simpan */}
-            <div className="bd-card p-2 flex flex-col gap-2">
-              <div className="flex items-center gap-2 flex-wrap">
+            <div className="bd-card p-1.5 flex flex-col gap-1.5">
+              <div className="flex items-center gap-1.5 flex-wrap">
                 <div className="bd-seg" role="tablist">
                   <button role="tab" data-active={gridSubMode === "Realisasi"} onClick={() => setGridSubMode("Realisasi")}>Realisasi</button>
                   <button role="tab" data-active={gridSubMode === "BD"} onClick={() => setGridSubMode("BD")}>Breakdown</button>
@@ -4204,7 +4204,7 @@ export function ManagerView({
             {/* Tabel */}
             <div className="bd-card overflow-hidden">
               {gridSubMode === "Realisasi" && (
-                <div className="flex items-center gap-2 px-2 pt-2 pb-1">
+                <div className="flex items-center gap-2 px-2 pt-1.5 pb-1">
                   <button
                     type="button"
                     onClick={() => setBdVarianOpen((v) => !v)}
@@ -4213,7 +4213,6 @@ export function ManagerView({
                   >
                     {bdVarianOpen ? "▾ Tutup varian" : "▸ Buka varian"}
                   </button>
-                  {!bdVarianOpen && <span className="bd-sub" style={{ fontSize: "0.6875rem" }}>Buka varian untuk mengedit</span>}
                 </div>
               )}
               <div className="bd-table-wrap">
@@ -4520,24 +4519,18 @@ export function ManagerView({
 
         {/* Tab Target & Kompensasi */}
         {activeTab === "target_kompensasi" && (
-          <div className="space-y-4">
+          <div className="space-y-2.5">
             {showPengPart("target") && (<>
             {/* Target TKU Card */}
-            <div className="bd-card p-3.5 sm:p-4 space-y-3">
-              <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[var(--line)] pb-3">
-                <div className="flex items-center gap-2">
-                  <span className="bd-icon"><MenuTitleIcon id="target_kompensasi" /></span>
-                  <div>
-                    <h2 className="bd-title uppercase">Target TKU Bulan Ini</h2>
-                    <p className="bd-sub">Pengaturan target penjualan harian untuk TKU (Tanpa desimal, angka bulat/trunc)</p>
-                  </div>
-                </div>
-                <div className="flex flex-wrap items-center gap-2">
+            <div className="bd-card p-2.5 sm:p-3 space-y-2">
+              <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[var(--line)] pb-2">
+                <h2 className="text-xs sm:text-sm font-bold text-neutral-900 dark:text-neutral-100 uppercase">Target TKU Bulan Ini</h2>
+                <div className="flex flex-wrap items-center gap-1.5">
                   <button
                     type="button"
                     onClick={handleFetchTargetFromArchive}
                     disabled={isFetchingArchiveTarget}
-                    className="bg-amber-600 hover:bg-amber-700 text-white font-bold text-xs px-3.5 py-2 rounded-xl transition-all shadow cursor-pointer disabled:opacity-60 flex items-center gap-1.5"
+                    className="bg-amber-600 hover:bg-amber-700 text-white font-bold text-[11px] px-2.5 py-1 rounded-lg transition-all shadow-xs cursor-pointer disabled:opacity-60 flex items-center gap-1"
                   >
                     {isFetchingArchiveTarget ? (
                       <>
@@ -4547,14 +4540,14 @@ export function ManagerView({
                     ) : (
                       <>
                         <span>📥</span>
-                        <span>Tarik Realisasi dari Arsip</span>
+                        <span>Tarik Realisasi Arsip</span>
                       </>
                     )}
                   </button>
                   <button
                     onClick={() => handleSaveSettingTargets(false)}
                     disabled={isSavingTarget}
-                    className="bd-btn"
+                    className="bd-btn !min-h-0 !py-1 !px-2.5 !text-[11px]"
                   >
                     {isSavingTarget ? (
                       <>
@@ -4564,7 +4557,7 @@ export function ManagerView({
                     ) : (
                       <>
                         <span>💾</span>
-                        <span>Simpan All Target & Kompensasi</span>
+                        <span>Simpan All Target</span>
                       </>
                     )}
                   </button>
@@ -4661,28 +4654,25 @@ export function ManagerView({
             </div>
 
             {/* Target YL Table Card */}
-            <div className="bd-card p-3.5 sm:p-4 space-y-3">
-              <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[var(--line)] pb-3">
-                <div>
-                  <h3 className="bd-title uppercase">Target & Realisasi per Yakult Lady</h3>
-                  <p className="bd-sub">Target, Realisasi Bulan Lalu, dan Tahun Lalu diisi per varian (YO, OM, OS, YT); Total dihitung otomatis. Angka mendukung desimal 2 digit.</p>
-                </div>
-                <div className="flex flex-wrap items-center gap-2">
+            <div className="bd-card p-2.5 sm:p-3 space-y-2">
+              <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[var(--line)] pb-2">
+                <h3 className="text-xs sm:text-sm font-bold text-neutral-900 dark:text-neutral-100 uppercase">Target &amp; Realisasi per YL</h3>
+                <div className="flex flex-wrap items-center gap-1.5">
                   <button
                     type="button"
                     onClick={handleFetchTargetFromArchive}
                     disabled={isFetchingArchiveTarget}
-                    className="bg-amber-600 hover:bg-amber-700 text-white font-bold text-xs px-3.5 py-2 rounded-xl transition-all shadow cursor-pointer disabled:opacity-60 flex items-center gap-1.5"
+                    className="bg-amber-600 hover:bg-amber-700 text-white font-bold text-[11px] px-2.5 py-1 rounded-lg transition-all shadow-xs cursor-pointer disabled:opacity-60 flex items-center gap-1"
                   >
                     {isFetchingArchiveTarget ? (
                       <>
                         <div className="w-3 h-3 border-2 border-white border-t-transparent rounded-full animate-spin" />
-                        <span>Mengambil Data Arsip...</span>
+                        <span>Mengambil Arsip...</span>
                       </>
                     ) : (
                       <>
                         <span>📥</span>
-                        <span>Tarik Realisasi dari Arsip (Bulan Lalu & Tahun Lalu)</span>
+                        <span>Tarik Arsip (BL &amp; TL)</span>
                       </>
                     )}
                   </button>
@@ -4690,10 +4680,10 @@ export function ManagerView({
                   <button
                     type="button"
                     onClick={handleSyncTargetTimFromYL}
-                    className="bd-btn"
+                    className="bd-btn !min-h-0 !py-1 !px-2.5 !text-[11px]"
                   >
                     <span>⚡</span>
-                    <span>Sinkronkan Target Tim dari Total 10 YL</span>
+                    <span>Sinkron Target 10 YL</span>
                   </button>
                 </div>
               </div>
@@ -4773,19 +4763,11 @@ export function ManagerView({
               savedMsg={compSavedMsg}
             />
             {/* Estimasi Rincian Kompensasi Bulanan per YL Card */}
-            <div className="bd-card p-3.5 sm:p-4 space-y-4">
-              <div className="flex items-center justify-between border-b border-[var(--line)] pb-3">
-                <div className="flex items-center gap-2">
-                  <span className="text-xl">💰</span>
-                  <div>
-                    <h2 className="bd-title uppercase">
-                      Estimasi Rincian Kompensasi Bulanan per YL
-                    </h2>
-                    <p className="bd-sub">
-                      Simulasi kompensasi kotor, potongan PPh (2,5%), Iuran JKK/JKM, JHT, dan kompensasi bersih per Yakult Lady
-                    </p>
-                  </div>
-                </div>
+            <div className="bd-card p-2.5 sm:p-3 space-y-2.5">
+              <div className="flex items-center justify-between border-b border-[var(--line)] pb-2">
+                <h2 className="text-xs sm:text-sm font-bold text-neutral-900 dark:text-neutral-100 uppercase">
+                  Estimasi Rincian Kompensasi per YL
+                </h2>
               </div>
 
               <div>
@@ -4982,30 +4964,30 @@ export function ManagerView({
         {/* Tab Pengaturan & Cloud Supabase */}
         {/* Tab Arsip */}
         {activeTab === "archive" && (
-          <div className="space-y-4">
+          <div className="space-y-2.5">
             {/* Archive Editor Feature */}
-            <div className="bg-white dark:bg-neutral-900 rounded-2xl p-4 border border-indigo-200 dark:border-indigo-800 shadow-sm space-y-3">
+            <div className="bg-white dark:bg-neutral-900 rounded-xl p-2.5 sm:p-3 border border-indigo-200 dark:border-indigo-800 shadow-sm space-y-2">
               <h2 className="text-xs font-bold text-indigo-900 dark:text-indigo-300 uppercase tracking-wider">
                 <span className="inline-flex items-center gap-1.5"><MenuTitleIcon id="archive" className="w-4 h-4 text-indigo-600 dark:text-indigo-300" />Archive Editor (Edit Data Masa Lalu)</span>
               </h2>
-              
+
               <button
                 onClick={() => setShowArchiveEditor(true)}
-                className="w-full bg-indigo-600 hover:bg-indigo-700 text-white font-bold text-xs py-2.5 rounded-xl transition-all cursor-pointer shadow flex items-center justify-center gap-2 mt-2"
+                className="w-full bg-indigo-600 hover:bg-indigo-700 text-white font-bold text-xs py-1.5 px-3 rounded-lg transition-all cursor-pointer shadow flex items-center justify-center gap-1.5"
               >
                 🛠️ Buka Archive Editor
               </button>
             </div>
 
             {/* Arsip Target Tahunan Feature */}
-            <div className="bg-white dark:bg-neutral-900 rounded-2xl p-4 border border-emerald-200 dark:border-emerald-800 shadow-sm space-y-3">
+            <div className="bg-white dark:bg-neutral-900 rounded-xl p-2.5 sm:p-3 border border-emerald-200 dark:border-emerald-800 shadow-sm space-y-2">
               <h2 className="text-xs font-bold text-emerald-900 dark:text-emerald-300 uppercase tracking-wider">
-                📊 Arsip Target Tahunan (Rekap Semester & Tahunan)
+                📊 Arsip Target Tahunan (Rekap Semester &amp; Tahunan)
               </h2>
-              
+
               <button
                 onClick={() => setShowTargetArsipTahunan(true)}
-                className="w-full bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-xs py-2.5 rounded-xl transition-all cursor-pointer shadow flex items-center justify-center gap-2 mt-2"
+                className="w-full bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-xs py-1.5 px-3 rounded-lg transition-all cursor-pointer shadow flex items-center justify-center gap-1.5"
               >
                 📊 Buka Arsip Target Tahunan
               </button>
@@ -5018,32 +5000,32 @@ export function ManagerView({
             )}
 
             {/* 2. Finish & Archive Month */}
-            <div className="bg-white dark:bg-neutral-900 rounded-2xl p-4 border border-neutral-200 dark:border-neutral-800 shadow-sm space-y-3">
-              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b border-neutral-100 dark:border-neutral-800 pb-3">
+            <div className="bg-white dark:bg-neutral-900 rounded-xl p-2.5 sm:p-3 border border-neutral-200 dark:border-neutral-800 shadow-sm space-y-2">
+              <div className="flex flex-wrap items-center justify-between gap-2 border-b border-neutral-100 dark:border-neutral-800 pb-2">
                 <h2 className="text-xs font-bold text-neutral-900 dark:text-neutral-100 uppercase tracking-wider">
-                  📦 Selesaikan & Arsipkan Bulan Berjalan
+                  📦 Selesaikan &amp; Arsipkan Bulan Berjalan
                 </h2>
                 {/* Month Picker for Archive */}
-                <div className="flex items-center gap-2">
-                  <span className="text-xs font-bold text-neutral-600 dark:text-neutral-400">Pilih Bulan:</span>
+                <div className="flex items-center gap-1.5">
+                  <span className="text-[11px] font-bold text-neutral-600 dark:text-neutral-400">Bulan:</span>
                   <input
                     type="month"
                     value={selectedMonthlyArchive}
                     onChange={(e) => setSelectedMonthlyArchive(e.target.value)}
-                    className="p-1.5 text-xs font-bold bg-neutral-50 dark:bg-neutral-800/40 rounded-xl border border-neutral-200 dark:border-neutral-800 text-neutral-800 dark:text-neutral-200 outline-none"
+                    className="p-1 text-xs font-bold bg-neutral-50 dark:bg-neutral-800/40 rounded-lg border border-neutral-200 dark:border-neutral-800 text-neutral-800 dark:text-neutral-200 outline-none"
                   />
                 </div>
               </div>
 
               {archivedMonthsList.length > 0 && (
-                <div className="flex flex-wrap items-center gap-2 bg-neutral-50 dark:bg-neutral-800/40 p-2.5 rounded-xl border border-neutral-200 dark:border-neutral-800">
-                  <span className="text-[11px] font-bold text-neutral-600 dark:text-neutral-400">📂 Daftar Bulan Tersimpan di Supabase:</span>
+                <div className="flex flex-wrap items-center gap-1.5 bg-neutral-50 dark:bg-neutral-800/40 p-2 rounded-lg border border-neutral-200 dark:border-neutral-800">
+                  <span className="text-[11px] font-bold text-neutral-600 dark:text-neutral-400">📂 Tersimpan di Supabase:</span>
                   <select
                     value={archivedMonthsList.includes(selectedMonthlyArchive) ? selectedMonthlyArchive : ""}
                     onChange={(e) => {
                       if (e.target.value) setSelectedMonthlyArchive(e.target.value);
                     }}
-                    className="p-1.5 text-xs font-bold bg-white dark:bg-neutral-800 rounded-lg border border-neutral-300 dark:border-neutral-700 text-neutral-800 dark:text-neutral-200 outline-none cursor-pointer"
+                    className="p-1 text-xs font-bold bg-white dark:bg-neutral-800 rounded-lg border border-neutral-300 dark:border-neutral-700 text-neutral-800 dark:text-neutral-200 outline-none cursor-pointer"
                   >
                     <option value="" disabled>-- Pilih Bulan Tersimpan --</option>
                     {archivedMonthsList.map((m) => (
@@ -5055,28 +5037,24 @@ export function ManagerView({
                 </div>
               )}
 
-              <p className="text-[11px] text-neutral-500 dark:text-neutral-400 font-medium">
-                Mengunci dan mengarsipkan seluruh rekapitulasi data bulan <strong className="text-indigo-900 dark:text-indigo-300 font-bold">{getIndonesianMonthLabel(selectedMonthlyArchive) || selectedMonthlyArchive} ({selectedMonthlyArchive})</strong> ke Supabase secara permanen.
-              </p>
-
               {archiveStatusMsg && (
-                <p className="text-xs font-bold text-indigo-600 dark:text-indigo-400 bg-indigo-50 dark:bg-indigo-950/40 p-2.5 rounded-xl border border-indigo-200 dark:border-indigo-800 leading-relaxed">
+                <p className="text-xs font-bold text-indigo-600 dark:text-indigo-400 bg-indigo-50 dark:bg-indigo-950/40 p-2 rounded-lg border border-indigo-200 dark:border-indigo-800 leading-relaxed">
                   {archiveStatusMsg}
                 </p>
               )}
 
-              <div className="flex flex-col sm:flex-row flex-wrap gap-2 pt-1">
+              <div className="flex flex-col sm:flex-row flex-wrap gap-1.5">
                 <button
                   onClick={handleFinishAndArchiveMonth}
                   disabled={isSbSyncing}
-                  className="flex-1 bg-indigo-600 hover:bg-indigo-700 text-white font-bold text-xs py-2.5 px-3 rounded-xl transition-all cursor-pointer shadow disabled:opacity-50 flex items-center justify-center gap-2"
+                  className="flex-1 bg-indigo-600 hover:bg-indigo-700 text-white font-bold text-xs py-1.5 px-3 rounded-lg transition-all cursor-pointer shadow disabled:opacity-50 flex items-center justify-center gap-1.5"
                 >
-                  🔒 Selesaikan & Arsipkan Data ({selectedMonthlyArchive})
+                  🔒 Selesaikan &amp; Arsipkan Data ({selectedMonthlyArchive})
                 </button>
                 {isViewingHistoricalMonth && (
                   <button
                     onClick={handleResetToLiveData}
-                    className="bg-neutral-700 hover:bg-neutral-800 text-white font-bold text-xs py-2.5 px-3 rounded-xl transition-all cursor-pointer shadow flex items-center justify-center gap-2 shrink-0"
+                    className="bg-neutral-700 hover:bg-neutral-800 text-white font-bold text-xs py-1.5 px-3 rounded-lg transition-all cursor-pointer shadow flex items-center justify-center gap-1.5 shrink-0"
                   >
                     🔄 Kembali ke Data Live
                   </button>
@@ -5088,9 +5066,9 @@ export function ManagerView({
         )}
 
         {activeTab === "setting" && (
-          <div className="space-y-4">
+          <div className="space-y-2.5">
             {/* 0. Konfigurasi Cloud Supabase (dikunci PIN) */}
-            <div className="bg-white dark:bg-neutral-900 rounded-2xl p-4 border border-cyan-200 dark:border-cyan-800 shadow-sm space-y-3">
+            <div className="bg-white dark:bg-neutral-900 rounded-xl p-2.5 sm:p-3 border border-cyan-200 dark:border-cyan-800 shadow-sm space-y-2">
               <div className="flex items-center justify-between gap-2">
                 <h2 className="text-xs font-bold text-cyan-900 dark:text-cyan-300 uppercase tracking-wider">
                   <span className="inline-flex items-center gap-1.5"><MenuTitleIcon id="setting" className="w-4 h-4 text-cyan-600 dark:text-cyan-300" />Konfigurasi Cloud Supabase</span>
@@ -5098,7 +5076,7 @@ export function ManagerView({
                 {isSbUnlocked && (
                   <button
                     onClick={handleLockSbMenu}
-                    className="text-[10px] font-bold text-neutral-500 dark:text-neutral-400 hover:text-cyan-700 bg-neutral-100 dark:bg-neutral-800 hover:bg-cyan-50 px-3 py-1.5 rounded-lg transition-colors cursor-pointer flex items-center gap-1 shrink-0"
+                    className="text-[10px] font-bold text-neutral-500 dark:text-neutral-400 hover:text-cyan-700 bg-neutral-100 dark:bg-neutral-800 hover:bg-cyan-50 px-2.5 py-1 rounded-lg transition-colors cursor-pointer flex items-center gap-1 shrink-0"
                     title="Kunci kembali panel ini"
                   >
                     🔒 Kunci Lagi
@@ -5343,8 +5321,8 @@ WITH CHECK (true);`}
             </div>
 
             {/* 6. Kelola Kalimat Motivasi Harian (YL) */}
-            <div className="bg-white dark:bg-neutral-900 rounded-2xl p-4 border border-neutral-200 dark:border-neutral-800 shadow-sm space-y-4">
-              <div className="flex flex-wrap items-center justify-between gap-2 border-b border-neutral-100 dark:border-neutral-800 pb-3">
+            <div className="bg-white dark:bg-neutral-900 rounded-xl p-2.5 sm:p-3 border border-neutral-200 dark:border-neutral-800 shadow-sm space-y-2.5">
+              <div className="flex flex-wrap items-center justify-between gap-2 border-b border-neutral-100 dark:border-neutral-800 pb-2">
                 <h2 className="text-xs font-bold text-neutral-900 dark:text-neutral-100 uppercase tracking-wider">
                   📢 Kelola Kalimat Motivasi Harian (Running Text YL)
                 </h2>
@@ -5375,7 +5353,7 @@ WITH CHECK (true);`}
                       value={localMotivasiInterval}
                       onFocus={(e) => e.target.select()}
                       onChange={(e) => setLocalMotivasiInterval(e.target.value === '' ? '' : Number(e.target.value))}
-                      className="bg-neutral-50 dark:bg-neutral-800/40 border border-neutral-200 dark:border-neutral-800 text-xs rounded-xl p-1.5 font-bold text-neutral-800 dark:text-neutral-200 w-16 text-center focus:outline-none focus:ring-2 focus:ring-amber-500"
+                      className="bg-neutral-50 dark:bg-neutral-800/40 border border-neutral-200 dark:border-neutral-800 text-xs rounded-lg p-1 font-bold text-neutral-800 dark:text-neutral-200 w-14 text-center focus:outline-none focus:ring-2 focus:ring-amber-500"
                     />
                     <span className="text-xs font-bold text-neutral-500 dark:text-neutral-400">detik</span>
                   </div>
@@ -5383,7 +5361,7 @@ WITH CHECK (true);`}
               </div>
 
               {/* Input Tambah Kalimat */}
-              <div className="space-y-1.5">
+              <div className="space-y-1">
                 <label className="text-[10px] font-bold text-neutral-500 dark:text-neutral-400 uppercase tracking-wider block">
                   Tambah Kalimat Motivasi Baru
                 </label>
@@ -5394,11 +5372,11 @@ WITH CHECK (true);`}
                     onChange={(e) => setNewMotivasiInput(e.target.value)}
                     onKeyDown={(e) => { if (e.key === "Enter") handleAddMotivasi(); }}
                     placeholder="Ketik kalimat motivasi baru untuk YL di sini..."
-                    className="flex-1 bg-neutral-50 dark:bg-neutral-800/40 border border-neutral-200 dark:border-neutral-800 text-xs rounded-xl p-2.5 font-medium text-neutral-800 dark:text-neutral-200 focus:outline-none focus:ring-2 focus:ring-amber-500"
+                    className="flex-1 bg-neutral-50 dark:bg-neutral-800/40 border border-neutral-200 dark:border-neutral-800 text-xs rounded-lg p-2 font-medium text-neutral-800 dark:text-neutral-200 focus:outline-none focus:ring-2 focus:ring-amber-500"
                   />
                   <button
                     onClick={handleAddMotivasi}
-                    className="bg-amber-600 hover:bg-amber-700 text-white font-bold text-xs px-4 py-2.5 rounded-xl transition-all cursor-pointer shadow shrink-0"
+                    className="bg-amber-600 hover:bg-amber-700 text-white font-bold text-xs px-3 py-1.5 rounded-lg transition-all cursor-pointer shadow shrink-0"
                   >
                     ➕ Tambah
                   </button>
@@ -5406,23 +5384,23 @@ WITH CHECK (true);`}
               </div>
 
               {/* Action Toolbar */}
-              <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
-                <div className="flex flex-wrap gap-2">
+              <div className="flex flex-wrap items-center justify-between gap-2 pt-0.5">
+                <div className="flex flex-wrap gap-1.5">
                   <button
                     onClick={handleSelectAllMotivasi}
-                    className="bg-neutral-100 dark:bg-neutral-800 hover:bg-neutral-200 dark:hover:bg-neutral-700 text-neutral-700 dark:text-neutral-300 font-bold text-[11px] px-3 py-1.5 rounded-lg transition-all cursor-pointer"
+                    className="bg-neutral-100 dark:bg-neutral-800 hover:bg-neutral-200 dark:hover:bg-neutral-700 text-neutral-700 dark:text-neutral-300 font-bold text-[11px] px-2.5 py-1 rounded-lg transition-all cursor-pointer"
                   >
                     ☑️ Pilih Semua ({localMotivasiList.length})
                   </button>
                   <button
                     onClick={handleDeselectAllMotivasi}
-                    className="bg-neutral-100 dark:bg-neutral-800 hover:bg-neutral-200 dark:hover:bg-neutral-700 text-neutral-700 dark:text-neutral-300 font-bold text-[11px] px-3 py-1.5 rounded-lg transition-all cursor-pointer"
+                    className="bg-neutral-100 dark:bg-neutral-800 hover:bg-neutral-200 dark:hover:bg-neutral-700 text-neutral-700 dark:text-neutral-300 font-bold text-[11px] px-2.5 py-1 rounded-lg transition-all cursor-pointer"
                   >
                     🔲 Batal Semua
                   </button>
                   <button
                     onClick={handleLoadSampleMotivasi}
-                    className="bg-amber-50 dark:bg-amber-950/40 hover:bg-amber-100 text-amber-800 dark:text-amber-300 font-bold text-[11px] px-3 py-1.5 rounded-lg border border-amber-200 dark:border-amber-800 transition-all cursor-pointer"
+                    className="bg-amber-50 dark:bg-amber-950/40 hover:bg-amber-100 text-amber-800 dark:text-amber-300 font-bold text-[11px] px-2.5 py-1 rounded-lg border border-amber-200 dark:border-amber-800 transition-all cursor-pointer"
                   >
                     💡 Muat Contoh Motivasi
                   </button>
@@ -5470,7 +5448,7 @@ WITH CHECK (true);`}
 
               {/* Pesan Sukses Simpan */}
               {motivasiSavedMsg && (
-                <p className="text-xs font-bold text-emerald-700 dark:text-emerald-300 bg-emerald-50 dark:bg-emerald-950/40 p-2.5 rounded-xl border border-emerald-200 dark:border-emerald-800">
+                <p className="text-xs font-bold text-emerald-700 dark:text-emerald-300 bg-emerald-50 dark:bg-emerald-950/40 p-2 rounded-lg border border-emerald-200 dark:border-emerald-800">
                   {motivasiSavedMsg}
                 </p>
               )}
@@ -5478,21 +5456,18 @@ WITH CHECK (true);`}
               {/* Tombol Simpan Akhir */}
               <button
                 onClick={handleSaveMotivasiConfigAll}
-                className="w-full bg-amber-600 hover:bg-amber-700 text-white font-bold text-xs py-2.5 rounded-xl transition-all cursor-pointer shadow flex items-center justify-center gap-2"
+                className="w-full bg-amber-600 hover:bg-amber-700 text-white font-bold text-xs py-1.5 rounded-lg transition-all cursor-pointer shadow flex items-center justify-center gap-1.5"
               >
-                💾 Simpan Pengaturan Motivasi & Branding
+                💾 Simpan Pengaturan Motivasi &amp; Branding
               </button>
             </div>
 
-
-
-
             {/* 5. Branding & Identitas Aplikasi */}
-            <div className="bg-white dark:bg-neutral-900 rounded-2xl p-4 border border-neutral-200 dark:border-neutral-800 shadow-sm space-y-3">
+            <div className="bg-white dark:bg-neutral-900 rounded-xl p-2.5 sm:p-3 border border-neutral-200 dark:border-neutral-800 shadow-sm space-y-2">
               <h2 className="text-xs font-bold text-neutral-900 dark:text-neutral-100 uppercase tracking-wider">
-                🏷️ Identitas Depo & Chatbot AI
+                🏷️ Identitas Depo &amp; Chatbot AI
               </h2>
-              <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-2.5">
                 <div className="space-y-1">
                   <label className="text-[10px] font-bold text-neutral-500 dark:text-neutral-400 uppercase tracking-wider block">
                     Nama TKU / Depo (DP)
@@ -5502,7 +5477,7 @@ WITH CHECK (true);`}
                     value={tkuNameInput}
                     onChange={(e) => setTkuNameInput(e.target.value)}
                     placeholder="DP Jember 1"
-                    className="w-full bg-neutral-50 dark:bg-neutral-800/40 border border-neutral-200 dark:border-neutral-800 text-xs rounded-xl p-2.5 font-bold text-neutral-800 dark:text-neutral-200 focus:outline-none focus:ring-2 focus:ring-cyan-500"
+                    className="w-full bg-neutral-50 dark:bg-neutral-800/40 border border-neutral-200 dark:border-neutral-800 text-xs rounded-lg p-2 font-bold text-neutral-800 dark:text-neutral-200 focus:outline-none focus:ring-2 focus:ring-cyan-500"
                   />
                 </div>
                 <div className="space-y-1">
@@ -5514,13 +5489,13 @@ WITH CHECK (true);`}
                     value={chatbotNameInput}
                     onChange={(e) => setChatbotNameInput(e.target.value)}
                     placeholder="AI Jember 1 Pro"
-                    className="w-full bg-neutral-50 dark:bg-neutral-800/40 border border-neutral-200 dark:border-neutral-800 text-xs rounded-xl p-2.5 font-bold text-neutral-800 dark:text-neutral-200 focus:outline-none focus:ring-2 focus:ring-cyan-500"
+                    className="w-full bg-neutral-50 dark:bg-neutral-800/40 border border-neutral-200 dark:border-neutral-800 text-xs rounded-lg p-2 font-bold text-neutral-800 dark:text-neutral-200 focus:outline-none focus:ring-2 focus:ring-cyan-500"
                   />
                 </div>
               </div>
               <button
                 onClick={handleSaveMotivasiConfigAll}
-                className="bg-cyan-600 hover:bg-cyan-700 text-white font-bold text-xs px-4 py-2.5 rounded-xl transition-all shadow cursor-pointer flex items-center gap-1.5"
+                className="bg-cyan-600 hover:bg-cyan-700 text-white font-bold text-xs px-3 py-1.5 rounded-lg transition-all shadow cursor-pointer flex items-center gap-1.5"
               >
                 <span>💾</span>
                 <span>Simpan Branding</span>
@@ -5528,36 +5503,27 @@ WITH CHECK (true);`}
             </div>
 
             {/* 3. Reset Data (Targeted) */}
-            <div className="bg-white dark:bg-neutral-900 rounded-2xl p-4 border border-rose-100 dark:border-rose-900/40 shadow-sm space-y-3">
+            <div className="bg-white dark:bg-neutral-900 rounded-xl p-2.5 sm:p-3 border border-rose-100 dark:border-rose-900/40 shadow-sm space-y-2">
               <h2 className="text-xs font-bold text-rose-950 dark:text-rose-200 uppercase tracking-wider flex items-center gap-2">
                 🗑️ Reset Data Kerja Aktif (4 Kategori)
               </h2>
-              
 
-              <div className="bg-emerald-50 dark:bg-emerald-950/40 border border-emerald-200 dark:border-emerald-800 rounded-xl p-3 text-emerald-900 dark:text-emerald-300 text-xs flex items-start gap-2">
-                <span className="text-base">🛡️</span>
-                <div className="text-[11px] leading-relaxed">
-                  <strong className="text-emerald-950 font-bold block mb-0.5">Arsip di Supabase Tetap Aman:</strong>
-                  Reset data di sini <u>TIDAK AKAN</u> menghapus arsip bulanan yang tersimpan di Supabase. Untuk mengelola atau menghapus data arsip di Supabase, silakan buka menu <span className="font-bold text-indigo-700 dark:text-indigo-300 bg-white dark:bg-neutral-900 px-1.5 py-0.5 rounded border border-indigo-200 dark:border-indigo-800">Arsip</span>.
-                </div>
-              </div>
-
-              <div className="space-y-3 mt-2">
+              <div className="space-y-2">
                 <label className="text-[9px] font-bold text-neutral-400 uppercase tracking-wider block">Pilih Cakupan Reset:</label>
-                <div className="flex flex-col gap-2">
+                <div className="flex flex-col gap-1.5">
                   <label className="flex items-center gap-2 text-xs font-bold text-neutral-700 dark:text-neutral-300 cursor-pointer">
                     <input type="radio" name="resetScope" value="current_month" checked={resetScope === "current_month"} onChange={() => setResetScope("current_month")} className="accent-rose-600" />
                     <span>Hanya Bulan Tertentu</span>
                   </label>
 
                   {resetScope === "current_month" && (
-                    <div className="ml-6 flex items-center gap-2 bg-neutral-50 dark:bg-neutral-800/40 p-2.5 rounded-xl border border-neutral-200 dark:border-neutral-800">
+                    <div className="ml-6 flex items-center gap-2 bg-neutral-50 dark:bg-neutral-800/40 p-2 rounded-lg border border-neutral-200 dark:border-neutral-800">
                       <span className="text-xs font-bold text-neutral-600 dark:text-neutral-400">Pilih Bulan:</span>
                       <input
                         type="month"
                         value={resetSelectedMonth}
                         onChange={(e) => setResetSelectedMonth(e.target.value)}
-                        className="p-1.5 text-xs font-bold bg-white dark:bg-neutral-800 rounded-lg border border-neutral-300 dark:border-neutral-700 text-neutral-800 dark:text-neutral-200 outline-none cursor-pointer"
+                        className="p-1 text-xs font-bold bg-white dark:bg-neutral-800 rounded-lg border border-neutral-300 dark:border-neutral-700 text-neutral-800 dark:text-neutral-200 outline-none cursor-pointer"
                       />
                       <span className="text-[10px] text-neutral-500 dark:text-neutral-400 font-medium">({getIndonesianMonthLabel(resetSelectedMonth) || resetSelectedMonth})</span>
                     </div>
@@ -5570,19 +5536,8 @@ WITH CHECK (true);`}
                 </div>
               </div>
 
-              <div className="bg-rose-50 dark:bg-rose-950/40 border border-rose-200 dark:border-rose-800 rounded-xl p-3 text-rose-900 dark:text-rose-300 text-xs space-y-2">
-                <p><strong>Cakupan yang akan direset:</strong> <span className="font-mono font-bold text-rose-950 dark:text-rose-200">{resetScope === "all" ? "SEMUA RIWAYAT BULAN" : `BULAN ${resetSelectedMonth} (${getIndonesianMonthLabel(resetSelectedMonth)})`}</span></p>
-                <p><strong>Data aktif yang AKAN DIKOSONGKAN:</strong></p>
-                <ul className="list-disc pl-4 font-bold text-[10px] space-y-1">
-                  <li>Data Pelanggan & Penjualan (PLG & PJL)</li>
-                  <li>Transaksi Harian / LHPP PDM</li>
-                  <li>Target YL & Target TKU</li>
-                  <li>Breakdown Plan & Realisasi</li>
-                </ul>
-              </div>
-
               {resetSuccessMsg && (
-                <div className={`p-3 rounded-xl border text-xs font-bold ${resetSuccessMsg.startsWith('✅') ? 'bg-emerald-50 dark:bg-emerald-950/40 border-emerald-300 dark:border-emerald-700 text-emerald-900 dark:text-emerald-300' : 'bg-rose-50 border-rose-300 text-rose-900'}`}>
+                <div className={`p-2 rounded-lg border text-xs font-bold ${resetSuccessMsg.startsWith('✅') ? 'bg-emerald-50 dark:bg-emerald-950/40 border-emerald-300 dark:border-emerald-700 text-emerald-900 dark:text-emerald-300' : 'bg-rose-50 border-rose-300 text-rose-900'}`}>
                   {resetSuccessMsg}
                 </div>
               )}
@@ -5590,7 +5545,7 @@ WITH CHECK (true);`}
               <button
                 onClick={handleResetTargeted}
                 disabled={isResetting}
-                className="w-full bg-rose-600 hover:bg-rose-700 text-white font-bold text-xs py-2.5 rounded-xl transition-all shadow cursor-pointer flex items-center justify-center gap-2 mt-2 disabled:opacity-50"
+                className="w-full bg-rose-600 hover:bg-rose-700 text-white font-bold text-xs py-1.5 rounded-lg transition-all shadow cursor-pointer flex items-center justify-center gap-1.5 disabled:opacity-50"
               >
                 <span>🗑️</span>
                 <span>{isResetting ? "Sedang Mereset Data..." : `Reset Data ${resetScope === "all" ? "Semua Bulan" : `Bulan ${resetSelectedMonth}`} Sekarang`}</span>
@@ -5598,24 +5553,24 @@ WITH CHECK (true);`}
             </div>
 
             {/* 4. Backup & Cache */}
-            <div className="bg-white dark:bg-neutral-900 rounded-2xl p-4 border border-neutral-200 dark:border-neutral-800 shadow-sm space-y-3">
+            <div className="bg-white dark:bg-neutral-900 rounded-xl p-2.5 sm:p-3 border border-neutral-200 dark:border-neutral-800 shadow-sm space-y-2">
               <h2 className="text-xs font-bold text-neutral-900 dark:text-neutral-100 uppercase tracking-wider">
-                💾 Cadangan & Pembersihan Cache
+                💾 Cadangan &amp; Pembersihan Cache
               </h2>
-              <div className="flex flex-wrap gap-2 pt-1">
+              <div className="flex flex-wrap gap-1.5">
                 <button
                   onClick={handleExportBackupJson}
-                  className="bg-neutral-100 dark:bg-neutral-800 hover:bg-neutral-200 dark:hover:bg-neutral-700 text-neutral-800 dark:text-neutral-200 font-bold text-xs px-3.5 py-2 rounded-xl transition-all cursor-pointer"
+                  className="bg-neutral-100 dark:bg-neutral-800 hover:bg-neutral-200 dark:hover:bg-neutral-700 text-neutral-800 dark:text-neutral-200 font-bold text-xs px-3 py-1.5 rounded-lg transition-all cursor-pointer"
                 >
                   📥 Ekspor Backup Data JSON
                 </button>
-                <label className="bg-neutral-100 dark:bg-neutral-800 hover:bg-neutral-200 dark:hover:bg-neutral-700 text-neutral-800 dark:text-neutral-200 font-bold text-xs px-3.5 py-2 rounded-xl transition-all cursor-pointer flex items-center gap-1">
+                <label className="bg-neutral-100 dark:bg-neutral-800 hover:bg-neutral-200 dark:hover:bg-neutral-700 text-neutral-800 dark:text-neutral-200 font-bold text-xs px-3 py-1.5 rounded-lg transition-all cursor-pointer flex items-center gap-1">
                   <span>📤 Impor Backup JSON</span>
                   <input type="file" accept=".json" onChange={handleImportBackupJson} className="hidden" />
                 </label>
                 <button
                   onClick={handleClearCache}
-                  className="bg-amber-100 dark:bg-amber-900/50 hover:bg-amber-200 text-amber-900 dark:text-amber-300 font-bold text-xs px-3.5 py-2 rounded-xl transition-all cursor-pointer"
+                  className="bg-amber-100 dark:bg-amber-900/50 hover:bg-amber-200 text-amber-900 dark:text-amber-300 font-bold text-xs px-3 py-1.5 rounded-lg transition-all cursor-pointer"
                 >
                   🧹 Bersihkan Cache LocalStorage
                 </button>
@@ -5664,7 +5619,7 @@ WITH CHECK (true);`}
         )}
         
         {(activeTab === "input_realisasi" || activeTab === "lhpp_realisasi") && (
-          <div className="space-y-4">
+          <div className="space-y-2">
             <React.Suspense fallback={<TabLoadingFallback />}>
               <LhppRealisasiView
                 ylList={ylList}

@@ -184,26 +184,17 @@ export function JadwalKunjunganPanel({ managerPin, bulan, onSaved }: JadwalKunju
     }
   };
 
-  const edays = effDays(cfg);
-  const ket =
-    "Hari kunjungan: " +
-    ([1, 2, 3, 4, 5, 6, 0].filter((x) => edays.includes(x)).map((x) => HARI[x]).join(", ") || "belum dipilih") +
-    ". " +
-    (cfg.span === "pagi_sore"
-      ? "Periode dihitung dari Pagi sehari setelah kunjungan sebelumnya sampai Sore di hari kunjungan."
-      : "Periode dihitung dari Sore di hari kunjungan sebelumnya sampai Pagi di hari kunjungan.");
-
-  const kartu = "rounded-2xl border border-neutral-200 dark:border-neutral-800 bg-white dark:bg-neutral-900 p-4 space-y-3";
+  const kartu = "rounded-xl border border-neutral-200 dark:border-neutral-800 bg-white dark:bg-neutral-900 p-2.5 sm:p-3 space-y-2";
 
   return (
-    <div className="space-y-4">
+    <div className="space-y-2.5">
       <div className={kartu}>
         <div className="flex flex-wrap items-center justify-between gap-2">
-          <div>
-            <h2 className="text-base font-bold text-neutral-900 dark:text-neutral-100">Jadwal Kunjungan (Semua YL)</h2>
-            <p className="text-xs text-neutral-500 dark:text-neutral-400">
-              Berlaku otomatis untuk seluruh {ylCount > 0 ? `${ylCount} ` : ""}YL aktif.
-            </p>
+          <div className="flex items-center gap-2">
+            <h2 className="text-sm font-bold text-neutral-900 dark:text-neutral-100">Jadwal Kunjungan (Semua YL)</h2>
+            {ylCount > 0 && (
+              <span className="text-xs font-semibold text-neutral-500 dark:text-neutral-400">({ylCount} YL)</span>
+            )}
           </div>
           {saved && !saved.dariBk && saved.updated_ms ? (
             <span className="text-[11px] font-medium text-neutral-500">
@@ -246,7 +237,7 @@ export function JadwalKunjunganPanel({ managerPin, bulan, onSaved }: JadwalKunju
                   type="button"
                   onClick={() => pilihPola(k)}
                   className={
-                    "rounded-xl border px-2 py-2 text-center active:scale-[0.98] transition-colors " +
+                    "rounded-lg border px-2 py-1.5 text-center active:scale-[0.98] transition-colors " +
                     (on ? "bg-red-700 border-red-700 text-white" : "bg-neutral-50 dark:bg-neutral-800 border-neutral-200 dark:border-neutral-700 text-neutral-800 dark:text-neutral-100")
                   }
                 >
@@ -258,15 +249,15 @@ export function JadwalKunjunganPanel({ managerPin, bulan, onSaved }: JadwalKunju
           </div>
         </div>
 
-        <div className="space-y-1.5">
+        <div className="space-y-1">
           <div className="text-[11px] font-bold text-neutral-700 dark:text-neutral-200">2. Pilih urutan sesi</div>
           <div className="grid grid-cols-2 gap-1.5">
             {(
               [
-                ["sore_pagi", "Sore → Pagi", "Mulai dari Sore, selesai di Pagi"],
-                ["pagi_sore", "Pagi → Sore", "Mulai dari Pagi, selesai di Sore"],
-              ] as [Span, string, string][]
-            ).map(([k, t, sub]) => {
+                ["sore_pagi", "Sore → Pagi"],
+                ["pagi_sore", "Pagi → Sore"],
+              ] as [Span, string][]
+            ).map(([k, t]) => {
               const on = cfg.span === k;
               return (
                 <button
@@ -274,19 +265,16 @@ export function JadwalKunjunganPanel({ managerPin, bulan, onSaved }: JadwalKunju
                   type="button"
                   onClick={() => pilihSpan(k)}
                   className={
-                    "rounded-xl border px-2.5 py-2 text-left active:scale-[0.98] transition-colors " +
+                    "rounded-lg border px-2.5 py-1.5 text-center active:scale-[0.98] transition-colors " +
                     (on ? "bg-neutral-900 border-neutral-900 text-white dark:bg-neutral-100 dark:text-neutral-900" : "bg-neutral-50 dark:bg-neutral-800 border-neutral-200 dark:border-neutral-700 text-neutral-800 dark:text-neutral-100")
                   }
                 >
                   <div className="text-xs font-bold leading-tight">{t}</div>
-                  <div className="text-[10px] mt-0.5 opacity-70">{sub}</div>
                 </button>
               );
             })}
           </div>
         </div>
-
-        <div className="rounded-lg bg-sky-50 border border-sky-200 px-2.5 py-2 text-[11px] text-sky-950 leading-relaxed">{ket}</div>
 
         <div className="space-y-1.5">
           <div className="flex items-center justify-between gap-2">
@@ -351,12 +339,12 @@ export function JadwalKunjunganPanel({ managerPin, bulan, onSaved }: JadwalKunju
           </div>
         )}
 
-        <div className="flex items-center gap-2 pt-1">
+        <div className="flex items-center gap-2 pt-0.5">
           <button
             type="button"
             onClick={() => void simpan()}
             disabled={saving || loading || !kotor}
-            className="flex-1 h-11 rounded-xl bg-red-700 hover:bg-red-800 text-white text-sm font-bold disabled:opacity-40"
+            className="flex-1 h-9 rounded-lg bg-red-700 hover:bg-red-800 text-white text-xs font-bold disabled:opacity-40"
           >
             {saving ? "Menyimpan…" : kotor ? "Simpan jadwal semua YL" : "Tidak ada perubahan"}
           </button>
@@ -365,7 +353,7 @@ export function JadwalKunjunganPanel({ managerPin, bulan, onSaved }: JadwalKunju
               type="button"
               onClick={() => terapkan(saved)}
               disabled={saving}
-              className="h-11 px-3 rounded-xl border border-neutral-300 dark:border-neutral-700 text-xs font-semibold text-neutral-700 dark:text-neutral-200"
+              className="h-9 px-3 rounded-lg border border-neutral-300 dark:border-neutral-700 text-xs font-semibold text-neutral-700 dark:text-neutral-200"
             >
               Batal
             </button>

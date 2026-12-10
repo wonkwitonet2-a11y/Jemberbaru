@@ -61,20 +61,20 @@ export const AppNavbar: React.FC<AppNavbarProps> = ({
   const isManager = role === 'manager';
 
   const iconBtn =
-    'p-2 rounded-xl text-neutral-600 hover:text-neutral-900 hover:bg-neutral-100 dark:text-neutral-400 dark:hover:text-neutral-100 dark:hover:bg-neutral-800 transition-colors cursor-pointer border border-neutral-200/80 dark:border-neutral-800 active:scale-95';
+    'p-1.5 rounded-lg text-neutral-600 hover:text-neutral-900 hover:bg-neutral-100 dark:text-neutral-400 dark:hover:text-neutral-100 dark:hover:bg-neutral-800 transition-colors cursor-pointer border border-neutral-200/80 dark:border-neutral-800 active:scale-95';
 
   return (
     <header className="sticky top-0 z-40 bg-white dark:bg-neutral-900 border-b border-neutral-200 dark:border-neutral-800 text-neutral-900 dark:text-neutral-100 transition-colors">
-      <div className="flex items-center justify-between h-14 px-3 sm:px-5 gap-2 max-w-[1700px] mx-auto">
+      <div className="flex items-center justify-between h-12 sm:h-13 px-2.5 sm:px-5 gap-2 max-w-[1700px] mx-auto">
         {/* Left: Brand Logo + Title */}
-        <div className="flex items-center gap-2 sm:gap-3 min-w-0">
+        <div className="flex items-center gap-2 sm:gap-2.5 min-w-0">
           {/* Tombol Menu samping: hanya Admin & hanya tablet/desktop (HP & akun YL: dihapus agar logo mepet kiri) */}
           {isManager && (
             <button
               onClick={onToggleSidebar}
               aria-label="Buka atau tutup menu samping"
               title="Buka / Tutup menu samping"
-              className={`hidden md:flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl bg-neutral-100 hover:bg-neutral-200 dark:bg-neutral-800 dark:hover:bg-neutral-700 text-xs font-semibold text-neutral-700 dark:text-neutral-200 transition-colors border border-neutral-200 dark:border-neutral-700 shadow-2xs cursor-pointer active:scale-95 shrink-0`}
+              className={`hidden md:flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-neutral-100 hover:bg-neutral-200 dark:bg-neutral-800 dark:hover:bg-neutral-700 text-xs font-semibold text-neutral-700 dark:text-neutral-200 transition-colors border border-neutral-200 dark:border-neutral-700 shadow-2xs cursor-pointer active:scale-95 shrink-0`}
             >
               <PanelLeft className="w-4 h-4 text-brand-600 dark:text-brand-400" />
               <span className="hidden lg:inline">Menu</span>
@@ -85,9 +85,9 @@ export const AppNavbar: React.FC<AppNavbarProps> = ({
           <button
             onClick={() => onSelectMenu(isManager ? 'dashboard' : 'input')}
             aria-label="Ke Menu Utama"
-            className="flex items-center justify-center w-10 h-10 shrink-0 rounded-xl overflow-hidden hover:opacity-90 transition-opacity cursor-pointer"
+            className="flex items-center justify-center w-9 h-9 shrink-0 rounded-lg overflow-hidden hover:opacity-90 transition-opacity cursor-pointer"
           >
-            <JossLogo size={38} compact />
+            <JossLogo size={34} compact />
           </button>
 
           {/* Title & Subtitle */}
@@ -218,7 +218,7 @@ export const AppNavbar: React.FC<AppNavbarProps> = ({
 
       {/* Baris Mobile: Dropdown Ganti Akun & Bulan (Muncul di layar kecil bawah header KHUSUS ADMIN) */}
       {isManager && (
-        <div className="sm:hidden px-3 py-1.5 bg-neutral-50 dark:bg-neutral-950/60 border-t border-neutral-200/70 dark:border-neutral-800/70 flex items-center justify-between gap-2">
+        <div className="sm:hidden px-2.5 py-1 bg-neutral-50 dark:bg-neutral-950/60 border-t border-neutral-200/70 dark:border-neutral-800/70 flex items-center justify-between gap-2">
           {onSwitchToYl && ylAccounts.length > 0 && (
             <div className="flex items-center gap-1.5 flex-1 min-w-0">
               <UserCheck className="w-3.5 h-3.5 text-brand-600 dark:text-brand-400 shrink-0" />

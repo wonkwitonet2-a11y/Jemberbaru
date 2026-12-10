@@ -655,17 +655,17 @@ function LegacyArchiveFallback({
 
   const th = "px-2 py-2 text-xs font-extrabold uppercase text-white bg-sky-600 text-right";
   return (
-    <div className="space-y-4">
-      <div className="bg-white dark:bg-neutral-900 rounded-2xl border border-neutral-200 dark:border-neutral-800 p-4">
-        <div className="flex items-center justify-between gap-2 mb-2">
+    <div className="space-y-2.5">
+      <div className="bg-white dark:bg-neutral-900 rounded-xl border border-neutral-200 dark:border-neutral-800 p-2.5">
+        <div className="flex items-center justify-between gap-2 mb-1.5">
           <h3 className="text-sm font-bold">Arsip PLG &amp; PJL ({formatMonthLabel(historicalMonth)})</h3>
           <span className="text-xs text-neutral-500">{txs.length} catatan</span>
         </div>
-        <label className="block text-xs font-bold uppercase text-neutral-500 mb-1">Pilih YL / Unit:</label>
+        <label className="block text-[11px] font-bold uppercase text-neutral-500 mb-1">Pilih YL / Unit:</label>
         <select
           value={sel}
           onChange={(e) => setSel(e.target.value)}
-          className="w-full rounded-xl border-2 border-sky-500 bg-transparent px-3 py-2 font-bold"
+          className="w-full rounded-lg border-2 border-sky-500 bg-transparent px-2.5 py-1.5 text-xs font-bold"
         >
           <option value="ALL">🏆 TKU DP 1 – TOTAL TIM KESELURUHAN ({ylRows.length} YL)</option>
           {ylRows.map((r) => (
@@ -744,7 +744,6 @@ function LegacyArchiveFallback({
           </tbody>
         </table>
       </div>
-      <p className="text-[11px] text-neutral-500 px-1">Rata-rata = AKM ÷ {pembagi} hari. Persen per produk = AKM sektor ÷ total produk yang sama.</p>
 
       <div className="bg-white dark:bg-neutral-900 rounded-2xl border border-neutral-200 dark:border-neutral-800 p-4 space-y-3">
         <h3 className="text-sm font-extrabold uppercase">Metrik Pelanggan, Kunjungan &amp; Rasio (%)</h3>
@@ -1187,36 +1186,30 @@ function PlgPjlViewInner({
   };
 
   return (
-    <div className="space-y-4">
+    <div className="space-y-2.5">
       {/* Header Kontrol BK PLG & PJL */}
-      <div className="bg-white dark:bg-neutral-900 rounded-2xl border border-neutral-200 dark:border-neutral-800 p-4 shadow-xs space-y-3">
-        <div className="flex flex-wrap items-center justify-between gap-3">
+      <div className="bg-white dark:bg-neutral-900 rounded-xl border border-neutral-200 dark:border-neutral-800 p-2.5 sm:p-3 shadow-xs space-y-2">
+        <div className="flex flex-wrap items-center justify-between gap-2">
           <div>
-            <h2 className="text-base sm:text-lg font-extrabold text-neutral-900 dark:text-neutral-100 flex items-center gap-2">
-              <FileSpreadsheet className="w-5 h-5 text-red-600 shrink-0" />
+            <h2 className="text-sm sm:text-base font-extrabold text-neutral-900 dark:text-neutral-100 flex items-center gap-1.5">
+              <FileSpreadsheet className="w-4 h-4 text-red-600 shrink-0" />
               <span>PLG &amp; PJL (Buku Kunjung)</span>
             </h2>
-            <p className="text-xs text-neutral-500 dark:text-neutral-400 mt-0.5">
-              Sumber data langsung dari Buku Kunjung YL &middot; Periode{" "}
-              <b className="text-neutral-800 dark:text-neutral-200">
-                {formatMonthLabel(activeMonth)}
-              </b>
-            </p>
           </div>
 
-          <div className="flex flex-wrap items-center gap-2">
+          <div className="flex flex-wrap items-center gap-1.5">
             <input
               type="month"
               value={activeMonth}
               onChange={(e) => setActiveMonth(e.target.value)}
-              className="h-9 px-2.5 rounded-xl border border-neutral-300 dark:border-neutral-700 bg-neutral-50 dark:bg-neutral-800 text-xs font-bold text-neutral-900 dark:text-neutral-100 cursor-pointer"
+              className="h-8 px-2 rounded-lg border border-neutral-300 dark:border-neutral-700 bg-neutral-50 dark:bg-neutral-800 text-xs font-bold text-neutral-900 dark:text-neutral-100 cursor-pointer"
               title="Pilih Bulan BK"
             />
             <button
               type="button"
               onClick={() => void loadPlgPjl()}
               disabled={loading}
-              className="h-9 px-3 rounded-xl border border-neutral-300 dark:border-neutral-700 bg-white dark:bg-neutral-800 hover:bg-neutral-100 dark:hover:bg-neutral-700 text-xs font-bold text-neutral-800 dark:text-neutral-100 inline-flex items-center gap-1.5 cursor-pointer disabled:opacity-50"
+              className="h-8 px-2.5 rounded-lg border border-neutral-300 dark:border-neutral-700 bg-white dark:bg-neutral-800 hover:bg-neutral-100 dark:hover:bg-neutral-700 text-[11px] font-bold text-neutral-800 dark:text-neutral-100 inline-flex items-center gap-1 cursor-pointer disabled:opacity-50"
             >
               <RefreshCw className={`w-3.5 h-3.5 ${loading ? "animate-spin" : ""}`} />
               <span>Muat Ulang</span>
@@ -1225,7 +1218,7 @@ function PlgPjlViewInner({
               type="button"
               onClick={handleDownloadXlsx}
               disabled={computedEntries.length === 0}
-              className="h-9 px-3 rounded-xl bg-emerald-700 hover:bg-emerald-800 text-white text-xs font-bold inline-flex items-center gap-1.5 cursor-pointer disabled:opacity-50"
+              className="h-8 px-2.5 rounded-lg bg-emerald-700 hover:bg-emerald-800 text-white text-[11px] font-bold inline-flex items-center gap-1 cursor-pointer disabled:opacity-50"
             >
               <Download className="w-3.5 h-3.5" />
               <span>Unduh .xlsx</span>
@@ -1234,8 +1227,8 @@ function PlgPjlViewInner({
         </div>
 
         {/* Filter Sub-Tab + Pilih YL */}
-        <div className="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-neutral-100 dark:border-neutral-800">
-          <div className="inline-flex p-1 rounded-xl bg-neutral-100 dark:bg-neutral-800 gap-1">
+        <div className="flex flex-wrap items-center justify-between gap-1.5 pt-1.5 border-t border-neutral-100 dark:border-neutral-800">
+          <div className="inline-flex p-0.5 rounded-lg bg-neutral-100 dark:bg-neutral-800 gap-0.5">
             {(
               [
                 ["rekap", "Rekap (PLG & PJL)"],
@@ -1250,7 +1243,7 @@ function PlgPjlViewInner({
                   setSubTab(id);
                   if (id === "kp") setKpFull(true);
                 }}
-                className={`px-3 py-1.5 rounded-lg text-xs font-bold transition-colors cursor-pointer ${
+                className={`px-2.5 py-1 rounded-md text-[11px] sm:text-xs font-bold transition-colors cursor-pointer ${
                   subTab === id
                     ? "bg-red-700 text-white shadow-xs"
                     : "text-neutral-700 dark:text-neutral-300 hover:bg-white/70 dark:hover:bg-neutral-700"
@@ -1261,13 +1254,13 @@ function PlgPjlViewInner({
             ))}
           </div>
 
-          <div className="flex items-center gap-2 min-w-[220px] flex-1 sm:flex-initial">
-            <Users className="w-4 h-4 text-neutral-500 shrink-0" />
+          <div className="flex items-center gap-1.5 min-w-[200px] flex-1 sm:flex-initial">
+            <Users className="w-3.5 h-3.5 text-neutral-500 shrink-0" />
             <select
               value={selectedYl}
               onChange={(e) => setSelectedYl(e.target.value)}
               aria-label="Pilih Yakult Lady"
-              className="w-full sm:w-64 h-9 px-2.5 rounded-xl border border-neutral-300 dark:border-neutral-700 bg-neutral-50 dark:bg-neutral-800 text-xs font-bold text-neutral-900 dark:text-neutral-100 cursor-pointer"
+              className="w-full sm:w-64 h-8 px-2 rounded-lg border border-neutral-300 dark:border-neutral-700 bg-neutral-50 dark:bg-neutral-800 text-xs font-bold text-neutral-900 dark:text-neutral-100 cursor-pointer"
             >
               {subTab !== "kp" && (
                 <option value="ALL">
@@ -1335,7 +1328,7 @@ function PlgPjlViewInner({
                     renderRekapSections(
                       selectedEntry.met,
                       `Rekap BK — ${selectedEntry.kc.nama}`,
-                      `${selectedEntry.kc.area} · Rata2 dibagi ${selectedEntry.rk.dv} hari (hari realisasi periode). Selisih = Rata2 KP − Rata2 LHP.`
+                      `${selectedEntry.kc.area} · ${selectedEntry.rk.dv} hari realisasi`
                     )
                   )
                 ) : (
@@ -1343,9 +1336,7 @@ function PlgPjlViewInner({
                     {renderRekapSections(
                       teamRekap,
                       `Rekap BK — Total Tim (${computedEntries.length} YL)`,
-                      `${teamRekap.activeCount} YL memiliki realisasi BK di ${formatMonthLabel(
-                        activeMonth
-                      )}. Angka rata-rata adalah penjumlahan rata-rata harian seluruh YL aktif.`
+                      `${teamRekap.activeCount} YL aktif · ${formatMonthLabel(activeMonth)}`
                     )}
 
                     {/* Rincian Per YL + Baris Total Tim */}
@@ -1532,13 +1523,6 @@ function PlgPjlViewInner({
             {/* SUBTAB 2: RRK */}
             {subTab === "rrk" && rrkData && (
               <div className="space-y-3">
-                <div className="bg-white rounded-xl border border-slate-200 px-3 py-2 text-[11px] text-slate-600">
-                  {selectedEntry
-                    ? `RRK ${selectedEntry.kc.nama} (${selectedEntry.kc.area}) · Semua minggu bulan ${formatMonthLabel(
-                        activeMonth
-                      )} tampil bertumpuk ke bawah.`
-                    : `RRK Gabungan Total Tim (${computedEntries.length} YL) · Penjualan dikelompokkan per sesi & potensi setiap hari.`}
-                </div>
                 <div className="bg-white rounded-xl border border-slate-200 p-2 shadow-xs">
                   <SheetView M={rrkData.sheet} cw={96} />
                 </div>

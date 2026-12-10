@@ -52,14 +52,11 @@ function ManagerLadyTabInner({
   ylSavedMsg,
 }: ManagerLadyTabProps) {
   return (
-    <div className="space-y-6">
+    <div className="space-y-2.5">
       {/* KELOLA PROFIL & STATUS YL */}
-      <div className="bg-white dark:bg-neutral-900 rounded-2xl p-4 border border-neutral-200 dark:border-neutral-800 shadow-sm space-y-3">
-        <div className="flex items-center justify-between">
-          <div>
-            
-          </div>
-          <span className="text-[10px] font-bold bg-brand-50 dark:bg-brand-950/60 text-brand-700 dark:text-brand-300 px-2.5 py-1 rounded-lg border border-brand-200 dark:border-brand-800">
+      <div className="bg-white dark:bg-neutral-900 rounded-xl p-2.5 sm:p-3 border border-neutral-200 dark:border-neutral-800 shadow-sm space-y-2">
+        <div className="flex items-center justify-end">
+          <span className="text-[10px] font-bold bg-brand-50 dark:bg-brand-950/60 text-brand-700 dark:text-brand-300 px-2 py-0.5 rounded-md border border-brand-200 dark:border-brand-800">
             Total: {ylList.length} YL ({ylList.filter((y) => y.status !== "Resign").length} Aktif)
           </span>
         </div>
@@ -97,11 +94,11 @@ function ManagerLadyTabInner({
         </div>
 
         {/* Form Input / Mendaftar YL Baru */}
-        <div className="bg-neutral-50 dark:bg-neutral-800/40 p-3.5 rounded-xl border border-neutral-200 dark:border-neutral-800 space-y-3 shadow-sm">
+        <div className="bg-neutral-50 dark:bg-neutral-800/40 p-2.5 rounded-xl border border-neutral-200 dark:border-neutral-800 space-y-2 shadow-sm">
           <span className="text-[11px] font-bold text-neutral-900 dark:text-neutral-100 uppercase tracking-wider block">
             ➕ Mendaftar Yakult Lady (YL) Baru
           </span>
-          <div className="grid grid-cols-1 min-[420px]:grid-cols-2 md:grid-cols-3 xl:grid-cols-4 2xl:grid-cols-8 gap-2.5 items-end [&>*]:min-w-0">
+          <div className="grid grid-cols-1 min-[420px]:grid-cols-2 md:grid-cols-3 xl:grid-cols-4 2xl:grid-cols-8 gap-2 items-end [&>*]:min-w-0">
             <div>
               <label className="text-[10px] font-bold text-neutral-600 dark:text-neutral-400 block mb-1">Area</label>
               <input
@@ -193,7 +190,7 @@ function ManagerLadyTabInner({
           </div>
           <button
             onClick={handleAddYl}
-            className="w-full bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-xs py-2.5 rounded-xl transition-all shadow cursor-pointer flex items-center justify-center gap-1.5"
+            className="w-full bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-xs py-1.5 rounded-lg transition-all shadow cursor-pointer flex items-center justify-center gap-1.5"
           >
             💾 Simpan Pendaftaran YL Baru
           </button>
@@ -201,12 +198,12 @@ function ManagerLadyTabInner({
 
         <button
           onClick={() => handleSaveYlList(ylList)}
-          className="w-full bg-brand-600 hover:bg-brand-700 text-white font-bold text-xs py-2.5 rounded-xl transition-all cursor-pointer shadow-md shadow-brand-900/20 flex items-center justify-center gap-1.5"
+          className="w-full bg-brand-600 hover:bg-brand-700 text-white font-bold text-xs py-1.5 rounded-lg transition-all cursor-pointer shadow-md shadow-brand-900/20 flex items-center justify-center gap-1.5"
         >
           💾 Simpan Perubahan Table Profil YL & PIN
         </button>
         {ylSavedMsg && (
-          <div className="p-2.5 bg-emerald-50 dark:bg-emerald-950/40 border border-emerald-200 dark:border-emerald-800 rounded-xl text-[11px] font-bold text-emerald-700 dark:text-emerald-300 text-center animate-pulse">
+          <div className="p-2 bg-emerald-50 dark:bg-emerald-950/40 border border-emerald-200 dark:border-emerald-800 rounded-lg text-[11px] font-bold text-emerald-700 dark:text-emerald-300 text-center animate-pulse">
             {ylSavedMsg}
           </div>
         )}

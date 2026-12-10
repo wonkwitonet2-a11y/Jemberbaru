@@ -897,7 +897,6 @@ export function ArchiveEditor({ onClose, motivasiConfig, ylList }) {
                     <FileBox className="w-4 h-4 sm:w-5 sm:h-5 text-indigo-300 shrink-0" />
                     <span className="truncate">ARCHIVE EDITOR</span>
                   </h1>
-                  <p className="text-[9px] sm:text-[10px] text-indigo-200 font-medium truncate">Mode edit manual arsip bulanan (Save to Supabase)</p>
                 </div>
               </div>
             </div>
@@ -1034,13 +1033,6 @@ export function ArchiveEditor({ onClose, motivasiConfig, ylList }) {
               )}
               {activeTab === "plg_pjl" && selectedMonth >= "2026-12" && (
                 <div>
-                  <div className="mb-4 bg-white dark:bg-neutral-900 p-4 rounded-xl shadow-sm border border-neutral-200 dark:border-neutral-800">
-                    <p className="text-xs font-bold text-neutral-600 dark:text-neutral-400">
-                      {bkArchiveItems
-                        ? "📦 Data BK yang diarsipkan saat Finish bulan (tampilan sama dengan menu PLG & PJL)."
-                        : "ℹ️ Data BK bulan ini belum diarsipkan, jadi yang tampil adalah data BK saat ini dari server. Data diarsipkan saat Finish & Simpan bulan."}
-                    </p>
-                  </div>
                   <PlgPjlView
                     key={`bk-${selectedMonth}-${bkArchiveItems ? "arsip" : "live"}`}
                     ylList={ylList}
@@ -1052,11 +1044,6 @@ export function ArchiveEditor({ onClose, motivasiConfig, ylList }) {
               {activeTab === "plg_pjl" && selectedMonth < "2026-12" && (
                 
                 <div>
-                   <div className="flex items-center justify-between mb-4 bg-white dark:bg-neutral-900 p-4 rounded-xl shadow-sm border border-neutral-200 dark:border-neutral-800">
-                     <p className="text-xs font-bold text-neutral-600 dark:text-neutral-400">
-                       💡 Mode Edit Aktif: Anda dapat klik kolom "AKM" untuk mengetik manual, atau <strong className="text-sky-600 dark:text-sky-400">Paste (Ctrl+V)</strong> sekumpulan data dari Spreadsheet (Excel/Google Sheets) ke sel AKM RUMAH YO dsb.
-                     </p>
-                   </div>
                    <PlgPjlView 
                      ylList={ylList} 
                      historicalMonth={selectedMonth} 
@@ -1246,7 +1233,6 @@ export function ArchiveEditor({ onClose, motivasiConfig, ylList }) {
                    <div className="flex flex-wrap items-center justify-between gap-3 border-b border-neutral-100 dark:border-neutral-800 pb-3">
                      <div>
                        <h2 className="text-sm font-bold text-neutral-900 dark:text-neutral-100">Target Yakult Lady (ARSIP {selectedMonth})</h2>
-                       <p className="text-[11px] text-neutral-500 dark:text-neutral-400">Angka Target, Bulan Lalu, dan Tahun Lalu untuk 10 YL mendukung desimal 2 digit.</p>
                      </div>
                      <div className="flex flex-wrap items-center gap-2">
                        <button
@@ -1329,7 +1315,6 @@ export function ArchiveEditor({ onClose, motivasiConfig, ylList }) {
                      <div className="flex items-center justify-between">
                        <div>
                          <h3 className="text-xs font-bold text-neutral-800 dark:text-neutral-200 uppercase">Target Tim & Realisasi (Dengan Varian Produk)</h3>
-                         <p className="text-[11px] text-neutral-500 dark:text-neutral-400 font-medium">Input target dan realisasi per varian (YO, OM, OS, YT) serta total untuk integrasi otomatis Record TKU</p>
                        </div>
                      </div>
 
@@ -1337,7 +1322,6 @@ export function ArchiveEditor({ onClose, motivasiConfig, ylList }) {
                      <div className="bg-white dark:bg-neutral-900 p-3 rounded-lg border border-neutral-200 dark:border-neutral-800">
                        <div className="text-[11px] font-bold text-emerald-800 dark:text-emerald-300 uppercase mb-2 flex items-center justify-between">
                          <span>1. Target Bulan Ini (Rata2 Harian)</span>
-                         <span className="text-[10px] text-neutral-400 font-normal">Otomatis hitung total dari varian jika diisi</span>
                        </div>
                        <div className="grid grid-cols-2 sm:grid-cols-5 gap-2.5">
                          <div>
@@ -1429,7 +1413,6 @@ export function ArchiveEditor({ onClose, motivasiConfig, ylList }) {
                      <div className="bg-white dark:bg-neutral-900 p-3 rounded-lg border border-neutral-200 dark:border-neutral-800">
                        <div className="text-[11px] font-bold text-brand-800 dark:text-brand-300 uppercase mb-2 flex items-center justify-between">
                          <span>2. Realisasi Tahun Lalu (Bulan Sama Tahun Lalu)</span>
-                         <span className="text-[10px] text-neutral-400 font-normal">Otomatis hitung total dari varian jika diisi</span>
                        </div>
                        <div className="grid grid-cols-2 sm:grid-cols-5 gap-2.5">
                          <div>
@@ -1521,7 +1504,6 @@ export function ArchiveEditor({ onClose, motivasiConfig, ylList }) {
                      <div className="bg-white dark:bg-neutral-900 p-3 rounded-lg border border-neutral-200 dark:border-neutral-800">
                        <div className="text-[11px] font-bold text-neutral-700 dark:text-neutral-300 uppercase mb-2 flex items-center justify-between">
                          <span>3. Realisasi Bulan Lalu</span>
-                         <span className="text-[10px] text-neutral-400 font-normal">Otomatis hitung total dari varian jika diisi</span>
                        </div>
                        <div className="grid grid-cols-2 sm:grid-cols-5 gap-2.5">
                          <div>

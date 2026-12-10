@@ -1477,10 +1477,7 @@ export function EvaluasiView({
         dangerouslySetInnerHTML={{ __html: aiInsight }}
       />
     ) : (
-      <p className="ev-muted italic">
-        Klik tombol di atas untuk memanggil modul kecerdasan buatan Gemini guna menganalisis laporan dropping tim
-        secara mendalam.
-      </p>
+      <p className="ev-muted italic">Belum ada analisis AI.</p>
     )}
   </div>
   );
@@ -2240,9 +2237,6 @@ export function EvaluasiView({
                 <p className="ev-muted italic">Memuat data...</p>
               )}
             </div>
-            <div className="ev-note">
-              👍 Pertahankan efisiensi kunjungan dan rute di potensi andalan Anda!
-            </div>
           </div>
 
           {/* Need Improvement Card */}
@@ -2281,9 +2275,6 @@ export function EvaluasiView({
               ) : (
                 <p className="ev-muted italic">Memuat data...</p>
               )}
-            </div>
-            <div className="ev-note">
-              🚨 Tindakan: Review rute drop-off dan sisa stock harian agar botol retur tidak membengkak!
             </div>
           </div>
         </div>

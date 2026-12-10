@@ -142,28 +142,28 @@ export function TukarBotolView() {
   ];
   return (
     <div className="space-y-2 w-full max-w-5xl mx-auto">
-      <div className="bd-card p-3">
+      <div className="bd-card p-2 sm:p-2.5">
         <div className="flex items-center justify-between gap-2">
-          <button type="button" onClick={() => move(-1)} aria-label="Bulan sebelumnya" className="w-9 h-9 rounded-lg bg-neutral-100 dark:bg-neutral-800 flex items-center justify-center cursor-pointer"><ChevronLeft className="w-5 h-5" /></button>
+          <button type="button" onClick={() => move(-1)} aria-label="Bulan sebelumnya" className="w-8 h-8 rounded-lg bg-neutral-100 dark:bg-neutral-800 flex items-center justify-center cursor-pointer"><ChevronLeft className="w-4 h-4" /></button>
           <div className="text-center">
-            <div className="text-base font-bold text-neutral-900 dark:text-neutral-100">{bulan} {yy}{arsip ? " (arsip)" : ""}</div>
-            <div className="text-[11px] text-neutral-500 dark:text-neutral-400">{showYl ? "ketuk nama YL untuk lihat riwayat" : rows.length + " penukaran"}</div>
+            <div className="text-sm sm:text-base font-bold text-neutral-900 dark:text-neutral-100">{bulan} {yy}{arsip ? " (arsip)" : ""}</div>
+            {!showYl && <div className="text-[11px] text-neutral-500 dark:text-neutral-400">{rows.length + " penukaran"}</div>}
           </div>
-          <button type="button" onClick={() => move(1)} aria-label="Bulan berikutnya" className="w-9 h-9 rounded-lg bg-neutral-100 dark:bg-neutral-800 flex items-center justify-center cursor-pointer"><ChevronRight className="w-5 h-5" /></button>
+          <button type="button" onClick={() => move(1)} aria-label="Bulan berikutnya" className="w-8 h-8 rounded-lg bg-neutral-100 dark:bg-neutral-800 flex items-center justify-center cursor-pointer"><ChevronRight className="w-4 h-4" /></button>
         </div>
-        <div className="mt-3 flex items-center gap-2">
-          <select value={ylSel} onChange={(e) => { setYlSel(e.target.value); setDn(30); }} aria-label="Pilih YL" className="flex-1 min-w-0 rounded-lg border border-[var(--line)] bg-transparent px-3 py-2 text-sm font-semibold">
+        <div className="mt-2 flex items-center gap-1.5">
+          <select value={ylSel} onChange={(e) => { setYlSel(e.target.value); setDn(30); }} aria-label="Pilih YL" className="flex-1 min-w-0 h-8 rounded-lg border border-[var(--line)] bg-transparent px-2.5 text-xs sm:text-sm font-semibold">
             <option value="__semua">Semua YL</option>
             {ylRows.slice().sort((a, b) => a.nama.localeCompare(b.nama)).map((y) => <option key={y.nama} value={y.nama}>{y.nama}</option>)}
           </select>
-          <button type="button" onClick={load} className="shrink-0 inline-flex items-center gap-1 rounded-lg border border-[var(--line)] px-3 py-2 text-xs font-semibold text-brand-600 dark:text-brand-400 cursor-pointer"><RefreshCw className="w-3.5 h-3.5" /> Muat ulang</button>
-          <label className="shrink-0 inline-flex items-center gap-1 rounded-lg border border-[var(--line)] px-3 py-2 text-xs font-semibold text-brand-600 dark:text-brand-400 cursor-pointer"><Camera className="w-3.5 h-3.5" /> Scan foto<input type="file" accept="image/*" className="hidden" onChange={(e) => { const f = e.target.files?.[0]; e.target.value = ""; void onFoto(f); }} /></label>
+          <button type="button" onClick={load} className="shrink-0 h-8 inline-flex items-center gap-1 rounded-lg border border-[var(--line)] px-2.5 text-xs font-semibold text-brand-600 dark:text-brand-400 cursor-pointer"><RefreshCw className="w-3.5 h-3.5" /> Muat ulang</button>
+          <label className="shrink-0 h-8 inline-flex items-center gap-1 rounded-lg border border-[var(--line)] px-2.5 text-xs font-semibold text-brand-600 dark:text-brand-400 cursor-pointer"><Camera className="w-3.5 h-3.5" /> Scan foto<input type="file" accept="image/*" className="hidden" onChange={(e) => { const f = e.target.files?.[0]; e.target.value = ""; void onFoto(f); }} /></label>
         </div>
-        <div className="grid grid-cols-3 gap-2 mt-3">
+        <div className="grid grid-cols-3 gap-1.5 mt-2">
           {tabs.map((t) => (
-            <button key={t.k} type="button" onClick={() => setSub(t.k)} className={"rounded-xl border px-1.5 py-2 text-center leading-tight cursor-pointer " + (sub === t.k ? "border-neutral-800 dark:border-neutral-200 ring-1 ring-neutral-800 dark:ring-neutral-200 bg-neutral-50 dark:bg-neutral-800/60" : "border-[var(--line)]")}>
-              <div className="text-[11px] sm:text-xs font-semibold text-neutral-600 dark:text-neutral-300">{t.lb}</div>
-              <div className={"text-xl font-black tabular-nums " + t.cls}>{t.n}</div>
+            <button key={t.k} type="button" onClick={() => setSub(t.k)} className={"rounded-lg border px-1.5 py-1.5 text-center leading-tight cursor-pointer " + (sub === t.k ? "border-neutral-800 dark:border-neutral-200 ring-1 ring-neutral-800 dark:ring-neutral-200 bg-neutral-50 dark:bg-neutral-800/60" : "border-[var(--line)]")}>
+              <div className="text-[11px] font-semibold text-neutral-600 dark:text-neutral-300">{t.lb}</div>
+              <div className={"text-lg font-black tabular-nums " + t.cls}>{t.n}</div>
             </button>
           ))}
         </div>
@@ -219,7 +219,7 @@ export function TukarBotolView() {
         <div className="bd-card overflow-hidden">
           <div className="px-3 py-2 text-xs font-bold uppercase tracking-wide text-neutral-500 dark:text-neutral-400 border-b border-[var(--line)]">Apk botol {bulan} {yy} · {entRows.length} penukaran</div>
           {entRows.length === 0 ? (
-            <div className="p-3 text-sm text-neutral-600 dark:text-neutral-300">Belum ada penukaran di bulan ini. Data masuk otomatis setelah Submit di tab Tukar Botol pada aplikasi YLM JOSS TB berhasil.</div>
+            <div className="p-3 text-sm text-neutral-600 dark:text-neutral-300">Belum ada penukaran di bulan ini.</div>
           ) : (
             <div className="overflow-x-auto">
               <table className="w-full text-left border-collapse">

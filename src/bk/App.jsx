@@ -1633,14 +1633,14 @@ function App({viewerState=null,readOnly=false,embedMode=false,initialPage="Beran
   thc="px-2 py-2 text-[12px] uppercase tracking-wide font-bold text-slate-600 bg-slate-100",tdc="px-2 py-2 border-t border-slate-200 align-top",
   tabs=[["btl","Apk Btl "+TB_BLN[mo-1],tot,"text-red-700"],["plg","Total Plg Apk",dl.length,"text-sky-700"],["baru","Plg Apk Baru",rg.length,"text-emerald-700"]];
  return<div className="space-y-2 w-full max-w-4xl mx-auto">
-  <div className={cardCls+" !p-3"}><div className="flex items-center justify-between gap-2">
-   <button type="button" onClick={()=>mv(-1)} className="w-10 h-10 rounded-lg bg-slate-100 active:bg-slate-200 text-xl font-bold text-slate-700" aria-label="Bulan sebelumnya">‹</button>
-   <b className="text-lg text-slate-900">{TB_BLN[mo-1]} {yy}</b>
-   <button type="button" onClick={()=>mv(1)} className="w-10 h-10 rounded-lg bg-slate-100 active:bg-slate-200 text-xl font-bold text-slate-700" aria-label="Bulan berikutnya">›</button></div>
-   <div className="grid grid-cols-3 gap-2 mt-3">{tabs.map(([k,lb,n,cl])=><button key={k} type="button" onClick={()=>setTbSub(k)} className={"rounded-xl border px-1.5 py-2 text-center leading-tight active:scale-[.98] "+(tbSub===k?"border-slate-800 bg-slate-50 ring-1 ring-slate-800":"border-slate-200 bg-white")}><div className="text-[12px] font-semibold text-slate-600">{lb}</div><b className={"text-xl tabular-nums "+cl}>{n}</b></button>)}</div></div>
+  <div className={cardCls+" !p-2.5"}><div className="flex items-center justify-between gap-2">
+   <button type="button" onClick={()=>mv(-1)} className="w-8 h-8 rounded-lg bg-slate-100 active:bg-slate-200 text-lg font-bold text-slate-700" aria-label="Bulan sebelumnya">‹</button>
+   <b className="text-base text-slate-900">{TB_BLN[mo-1]} {yy}</b>
+   <button type="button" onClick={()=>mv(1)} className="w-8 h-8 rounded-lg bg-slate-100 active:bg-slate-200 text-lg font-bold text-slate-700" aria-label="Bulan berikutnya">›</button></div>
+   <div className="grid grid-cols-3 gap-1.5 mt-2">{tabs.map(([k,lb,n,cl])=><button key={k} type="button" onClick={()=>setTbSub(k)} className={"rounded-lg border px-1.5 py-1.5 text-center leading-tight active:scale-[.98] "+(tbSub===k?"border-slate-800 bg-slate-50 ring-1 ring-slate-800":"border-slate-200 bg-white")}><div className="text-[11px] font-semibold text-slate-600">{lb}</div><b className={"text-lg tabular-nums "+cl}>{n}</b></button>)}</div></div>
   {tbSub==="btl"&&<div className={cardCls+" !p-0 overflow-hidden"}>
    <div className="px-3 py-2 text-[13px] font-bold uppercase tracking-wide text-slate-500 border-b border-slate-200">Apk botol {TB_BLN[mo-1]} {yy} · {mm.length} penukaran</div>
-   {mm.length===0?<div className="p-3 text-[14px] text-slate-700">Belum ada penukaran Tukar Botol di bulan ini. Data masuk otomatis setelah kamu menekan Submit di tab TB dan botol berhasil diserahkan.</div>:
+   {mm.length===0?<div className="p-3 text-[14px] text-slate-700">Belum ada penukaran di bulan ini.</div>:
    <div className="overflow-x-auto"><table className="w-full text-left border-collapse"><thead><tr><th className={thc}>Nama plg</th><th className={thc+" whitespace-nowrap"}>Tgl kumpul</th><th className={thc+" text-right"}>Botol</th>{!readOnly&&<th className={thc+" w-12"}/>}</tr></thead>
    <tbody>{mm.map((x,i)=>{return<tr key={x.id} className={i%2?"bg-slate-50":"bg-white"}>
     <td className={tdc}><div className="text-[15px] font-semibold text-slate-900 break-words">{nmCell(x)}</div></td>
@@ -1661,7 +1661,7 @@ function App({viewerState=null,readOnly=false,embedMode=false,initialPage="Beran
    <div className="overflow-y-auto">{cands.length===0?<div className="p-4 text-[15px] text-slate-700">Tidak ada nama yang mirip di BK. Artinya belum jadi plg BK, biarkan saja.</div>:cands.map(c=>{const on=!!pkSel&&pkSel.id===c.id;return<button key={c.id} type="button" onClick={()=>{upd(n=>{n.tbLink={...(n.tbLink||{}),[tbPick]:on?"-":c.id}});setTbPick(null);say(on?"Tanda A dilepas":"Ditandai A: "+c.name)}} className="w-full flex items-start gap-3 text-left px-4 py-3 border-b border-slate-100 active:bg-slate-50"><span className={"mt-0.5 w-6 h-6 shrink-0 rounded border-2 flex items-center justify-center text-[15px] font-bold "+(on?"bg-emerald-600 border-emerald-600 text-white":"border-slate-400 bg-white")}>{on?"✓":""}</span><span className="min-w-0"><b className="text-[15px] text-slate-900 block">{c.name}</b><span className="text-[13px] font-semibold text-red-700 block">{[c.block,c.cats&&c.cats[0]].filter(Boolean).join(" · ")||"-"}</span><span className="text-[13px] text-slate-600 block">{[c.street,c.desa].filter(Boolean).join(" · ")}</span></span></button>})}</div>
    <div className="p-3 border-t border-slate-200"><button type="button" onClick={()=>setTbPick(null)} className="w-full rounded-lg bg-slate-100 py-2.5 font-semibold text-slate-800">Tutup</button></div></div></div>}
  </div>};
- const PKView=()=>{const PK_DATA=(S.pk&&Array.isArray(S.pk.items))?S.pk.items:[];return<div className="space-y-2">{PK_DATA.length===0?<div className={cardCls+" text-[15px] text-slate-700"}>Product Knowledge belum diisi admin. Isinya diatur admin di Joss dan akan muncul di sini setelah sinkron.</div>:PK_DATA.map((x,i)=><div key={i} className={cardCls+" !p-0 overflow-hidden"}><button type="button" onClick={()=>setPkOpen(pkOpen===i?-1:i)} className="w-full flex items-center justify-between gap-2 px-4 py-3.5 text-left font-bold text-lg leading-snug text-slate-900"><span>{x.judul}</span><span className="text-slate-500 text-2xl leading-none">{pkOpen===i?"−":"+"}</span></button>{pkOpen===i&&<div className="px-4 pb-4 space-y-2.5 text-[17px] leading-relaxed text-slate-800">{(()=>{let n=0;return(x.isi||[]).map((t,j)=>{const q=/^Tanya:/i.test(t);if(q)n++;return q?<div key={j} className="flex gap-2 pt-2 font-bold text-slate-900 border-t border-slate-100 first:border-t-0 first:pt-0"><span className="shrink-0 tabular-nums">{n}.</span><span>{t}</span></div>:<div key={j} className="pl-7 text-slate-800">{t}</div>})})()}</div>}</div>)}</div>};
+ const PKView=()=>{const PK_DATA=(S.pk&&Array.isArray(S.pk.items))?S.pk.items:[];return<div className="space-y-2">{PK_DATA.length===0?<div className={cardCls+" text-[15px] text-slate-700"}>Product Knowledge belum diisi admin.</div>:PK_DATA.map((x,i)=><div key={i} className={cardCls+" !p-0 overflow-hidden"}><button type="button" onClick={()=>setPkOpen(pkOpen===i?-1:i)} className="w-full flex items-center justify-between gap-2 px-4 py-3.5 text-left font-bold text-lg leading-snug text-slate-900"><span>{x.judul}</span><span className="text-slate-500 text-2xl leading-none">{pkOpen===i?"−":"+"}</span></button>{pkOpen===i&&<div className="px-4 pb-4 space-y-2.5 text-[17px] leading-relaxed text-slate-800">{(()=>{let n=0;return(x.isi||[]).map((t,j)=>{const q=/^Tanya:/i.test(t);if(q)n++;return q?<div key={j} className="flex gap-2 pt-2 font-bold text-slate-900 border-t border-slate-100 first:border-t-0 first:pt-0"><span className="shrink-0 tabular-nums">{n}.</span><span>{t}</span></div>:<div key={j} className="pl-7 text-slate-800">{t}</div>})})()}</div>}</div>)}</div>};
  const Beranda=()=>{const curYm=actYm===TD.slice(0,7),D0=getD(S,TD),sessionStatus=run?{label:"Sesi aktif sejak "+jam(D0.session.start),tone:"active"}:D0.session.end?{label:"Sesi selesai "+jam(D0.session.end),tone:"done"}:{label:"Belum dimulai admin",tone:"idle"},
   [ay,am]=actYm.split("-").map(Number),
   isBdayToday=(()=>{
@@ -1711,17 +1711,17 @@ function App({viewerState=null,readOnly=false,embedMode=false,initialPage="Beran
 
  const bkCats=CATS.filter(k=>S.customers.some(c=>c.block===blk&&(showOff||isCustActiveOn(c,date))&&c.cats.includes(k))),
    bkCurCat=bkCats.length===0?"IB":bkCats.length===1?"":(cat==="IB"||bkCats.includes(cat)?cat:"");
- const BKTop=()=>{const st=summary(RL),CD=cycDays(),tt=k=>st.reduce((a,x)=>a+x[k],0),sc="min-w-0 flex-1 h-9 rounded-lg border border-slate-300 px-2.5 text-[13px] font-semibold text-slate-900 bg-white";
-  return<div data-bk-top="1" className="bg-white border-b border-slate-200 px-2.5 py-2 space-y-2 shrink-0">
-   {CD.slots.length>0?slotRow(CD):<div className="flex items-center gap-1.5">{["Pagi","Sore"].map(se=>{const h=HARI[new Date(date+"T00:00:00").getDay()],s2=h+" "+se,on=sesi===se;return<button key={se} type="button" onClick={()=>setSlot(s2)} className={"flex-1 rounded-lg px-2.5 py-1.5 text-center leading-tight border transition-colors active:scale-[0.98] "+(on?"bg-red-700 border-red-700 text-white shadow-sm":"bg-slate-50 hover:bg-slate-100 border-slate-200 text-slate-800")}><div className="text-[13px] font-bold">{s2}</div><div className={"text-[13px] tabular-nums "+(on?"text-red-100":"text-slate-500")}>{ds(date)}</div></button>})}</div>}
+ const BKTop=()=>{const st=summary(RL),CD=cycDays(),tt=k=>st.reduce((a,x)=>a+x[k],0),sc="min-w-0 flex-1 h-8 rounded-lg border border-slate-300 px-2 text-[13px] font-semibold text-slate-900 bg-white";
+  return<div data-bk-top="1" className="bg-white border-b border-slate-200 px-2.5 py-1.5 space-y-1.5 shrink-0">
+   {CD.slots.length>0?slotRow(CD):<div className="flex items-center gap-1.5">{["Pagi","Sore"].map(se=>{const h=HARI[new Date(date+"T00:00:00").getDay()],s2=h+" "+se,on=sesi===se;return<button key={se} type="button" onClick={()=>setSlot(s2)} className={"flex-1 rounded-lg px-2 py-1 text-center leading-tight border transition-colors active:scale-[0.98] "+(on?"bg-red-700 border-red-700 text-white shadow-sm":"bg-slate-50 hover:bg-slate-100 border-slate-200 text-slate-800")}><div className="text-[13px] font-bold">{s2}</div><div className={"text-[12px] tabular-nums "+(on?"text-red-100":"text-slate-500")}>{ds(date)}</div></button>})}</div>}
    <div className="flex items-center gap-1.5">
     <select value={bkCurCat} onChange={e=>setCat(e.target.value)} className={sc}>
      {bkCats.length===0?<option value="IB">IB</option>
       :bkCats.length===1?<option value="">{bkCats[0]}</option>
       :<><option value="">Semua potensi</option>{bkCats.map(o=><option key={o}>{o}</option>)}<option value="IB">IB</option></>}
     </select>
-    <button onClick={()=>setPbModal({tab:"menu",cat:bkCurCat||(bkCats.length===1?bkCats[0]:""),srcBlk:"",targetBlk:blk,cid:"",tx:{...z(),m:""},q:""})} className="h-9 rounded-lg border border-slate-300 bg-white hover:bg-slate-50 text-red-700 font-semibold text-[13px] px-2.5 flex items-center gap-1 whitespace-nowrap"><Icon n="plus" s={14}/>PB</button>
-    <button onClick={()=>setQs(true)} className="h-9 rounded-lg bg-emerald-700 hover:bg-emerald-800 text-white font-semibold text-[13px] px-2.5 flex items-center gap-1 whitespace-nowrap"><Icon n="list" s={14}/>Cepat</button></div>
+    <button onClick={()=>setPbModal({tab:"menu",cat:bkCurCat||(bkCats.length===1?bkCats[0]:""),srcBlk:"",targetBlk:blk,cid:"",tx:{...z(),m:""},q:""})} className="h-8 rounded-lg border border-slate-300 bg-white hover:bg-slate-50 text-red-700 font-semibold text-[13px] px-2.5 flex items-center gap-1 whitespace-nowrap"><Icon n="plus" s={14}/>PB</button>
+    <button onClick={()=>setQs(true)} className="h-8 rounded-lg bg-emerald-700 hover:bg-emerald-800 text-white font-semibold text-[13px] px-2.5 flex items-center gap-1 whitespace-nowrap"><Icon n="list" s={14}/>Cepat</button></div>
    {allPdms.length>0&&<div className="flex items-center gap-2 px-0.5"><span className="text-[13px] font-medium text-slate-600 shrink-0">Periode</span>
     <select value={cy?cy.key:""} onChange={e=>{const c=allPdms.find(x=>x.key===e.target.value);if(c)jumpPdm(c)}} className="min-w-0 flex-1 rounded-lg border border-slate-200 bg-slate-50 px-2 py-1 text-[13px] font-semibold text-slate-800">
      {!cy&&<option value="">— Pilih periode —</option>}
@@ -1759,29 +1759,29 @@ const BKPick=()=>{
    const end=c.toDate||(c.to!=="~"?c.to.slice(0,10):c.fromDate);
    return end<=addDays(TD,7);
   });
-  return <div className="flex-1 min-h-0 overflow-y-auto space-y-2.5 w-full max-w-5xl mx-auto">
-   <div className={cardCls+" !p-3 space-y-2.5"}>
-    <div className="flex items-center justify-between gap-3">
-     <div className="min-w-0"><div className="text-[15px] font-bold text-slate-900">Input BK</div></div>
+  return <div className="flex-1 min-h-0 overflow-y-auto space-y-2 w-full max-w-5xl mx-auto">
+   <div className={cardCls+" !p-2.5 space-y-1.5"}>
+    <div className="flex items-center justify-between gap-2">
+     <div className="min-w-0"><div className="text-[14px] font-bold text-slate-900">Input BK</div></div>
     </div>
-    <button type="button" onClick={()=>setBkSel(false)} className={btn+"w-full bg-red-700 hover:bg-red-800 text-white"}>Buka Input BK Sekarang ({blk} · {ds(date)})</button>
+    <button type="button" onClick={()=>setBkSel(false)} className={btn+"w-full !py-1.5 text-[14px] bg-red-700 hover:bg-red-800 text-white"}>Buka Input BK Sekarang ({blk} · {ds(date)})</button>
    </div>
-   {allPdms.length>0&&<div className="space-y-2">
-    <div className="text-[13px] font-bold uppercase tracking-wide text-slate-500 px-1">Periode PDM</div>
-    {[...allPdms].reverse().map(c=><button key={c.key} type="button" onClick={()=>jumpPdm(c)} className={cardCls+" !p-3 w-full text-left active:scale-[0.99] "+(cy&&cy.key===c.key?"!border-red-300 !bg-red-50":"")}><div className="text-[15px] font-bold text-slate-900">{pdmLabel(c)}</div><div className="text-[13px] text-slate-600 mt-0.5">{cycSlots(c).length} sesi · {fmt(sum(c.rec.pdm))} botol</div></button>)}
+   {allPdms.length>0&&<div className="space-y-1.5">
+    <div className="text-[12px] font-bold uppercase tracking-wide text-slate-500 px-1">Periode PDM</div>
+    {[...allPdms].reverse().map(c=><button key={c.key} type="button" onClick={()=>jumpPdm(c)} className={cardCls+" !p-2.5 w-full text-left active:scale-[0.99] "+(cy&&cy.key===c.key?"!border-red-300 !bg-red-50":"")}><div className="text-[14px] font-bold text-slate-900">{pdmLabel(c)}</div><div className="text-[12px] text-slate-600 mt-0.5">{cycSlots(c).length} sesi · {fmt(sum(c.rec.pdm))} botol</div></button>)}
    </div>}
-   {savedSessList.length>0&&<div className="space-y-2">
-    <div className="text-[13px] font-bold uppercase tracking-wide text-slate-500 px-1">Sesi Tersimpan &amp; Impor YLM ({savedSessList.length})</div>
-    {savedSessList.slice(0,25).map(x=><button key={x.d+"|"+x.se} type="button" onClick={()=>goEditBk(x.d,x.se)} className={cardCls+" !p-3 w-full text-left flex items-center justify-between gap-3 active:scale-[0.99] "+(date===x.d&&sesi===x.se?"!border-red-300 !bg-red-50":"")}>
-     <div className="min-w-0"><div className="text-[15px] font-bold text-slate-900">{x.blk} · {ds(x.d)}</div><div className="text-[13px] text-slate-600 mt-0.5">{x.plgCnt} pelanggan · {fmt(x.tot)} botol</div></div>
+   {savedSessList.length>0&&<div className="space-y-1.5">
+    <div className="text-[12px] font-bold uppercase tracking-wide text-slate-500 px-1">Sesi Tersimpan &amp; Impor YLM ({savedSessList.length})</div>
+    {savedSessList.slice(0,25).map(x=><button key={x.d+"|"+x.se} type="button" onClick={()=>goEditBk(x.d,x.se)} className={cardCls+" !p-2.5 w-full text-left flex items-center justify-between gap-2 active:scale-[0.99] "+(date===x.d&&sesi===x.se?"!border-red-300 !bg-red-50":"")}>
+     <div className="min-w-0"><div className="text-[14px] font-bold text-slate-900">{x.blk} · {ds(x.d)}</div><div className="text-[12px] text-slate-600 mt-0.5">{x.plgCnt} pelanggan · {fmt(x.tot)} botol</div></div>
      <span className={"shrink-0 text-[12px] font-bold px-2 py-0.5 rounded "+(x.saved?"bg-emerald-50 border border-emerald-200 text-emerald-800":"bg-amber-50 border border-amber-200 text-amber-800")}>{x.saved?"Tersimpan":"Draf"}</span>
     </button>)}
    </div>}
-   {schedPeriods.length>0&&<div className="space-y-2">
-    <div className="text-[13px] font-bold uppercase tracking-wide text-slate-500 px-1">Periode Jadwal Kunjungan</div>
-    {[...schedPeriods].reverse().slice(0,12).map(c=><button key={c.key} type="button" onClick={()=>jumpPdm(c)} className={cardCls+" !p-3 w-full text-left active:scale-[0.99] "+(cy&&cy.key===c.key?"!border-red-300 !bg-red-50":"")}><div className="text-[15px] font-bold text-slate-900">{pdmLabel(c)}</div><div className="text-[13px] text-slate-600 mt-0.5">{cycSlots(c).length} sesi jadwal</div></button>)}
+   {schedPeriods.length>0&&<div className="space-y-1.5">
+    <div className="text-[12px] font-bold uppercase tracking-wide text-slate-500 px-1">Periode Jadwal Kunjungan</div>
+    {[...schedPeriods].reverse().slice(0,12).map(c=><button key={c.key} type="button" onClick={()=>jumpPdm(c)} className={cardCls+" !p-2.5 w-full text-left active:scale-[0.99] "+(cy&&cy.key===c.key?"!border-red-300 !bg-red-50":"")}><div className="text-[14px] font-bold text-slate-900">{pdmLabel(c)}</div><div className="text-[12px] text-slate-600 mt-0.5">{cycSlots(c).length} sesi jadwal</div></button>)}
    </div>}
-   {!allPdms.length&&<div className={cardCls+" !p-3 flex items-center justify-between gap-3"}><div className="text-[13px] font-semibold text-slate-700">Periode PDM</div><button type="button" onClick={()=>setPg("PDM")} className="shrink-0 h-9 px-3 rounded-lg border border-slate-300 bg-white hover:bg-slate-50 text-slate-800 text-[13px] font-bold">Input PDM</button></div>}
+   {!allPdms.length&&<div className={cardCls+" !p-2.5 flex items-center justify-between gap-2"}><div className="text-[13px] font-semibold text-slate-700">Periode PDM</div><button type="button" onClick={()=>setPg("PDM")} className="shrink-0 h-8 px-2.5 rounded-lg border border-slate-300 bg-white hover:bg-slate-50 text-slate-800 text-[13px] font-bold">Input PDM</button></div>}
   </div>;
  };
  const BK=()=>{const matchQ=c=>(c.name+" "+c.street+" "+(c.desa||"")+" "+(c.kecamatan||"")+" "+(c.kota||"")+" "+(c.grp||"")+" "+(c.jabatan||"")).toLowerCase().includes(qDef.toLowerCase()),
@@ -1816,11 +1816,11 @@ const BKPick=()=>{
     </div>})}
    {((!bkCurCat||bkCurCat==="IB")&&!q)&&<div key="sec-ib-extra" style={secWrap}><div style={HW_CAT} className="px-2.5 py-1 text-[13px] font-bold text-sky-900 bg-sky-50 border-y border-sky-200">IB · Keramaian atau Ketemu di Jalan</div>{IBG.map(src=>ibRow(src))}{legIbs.map(src=>ibRow(src))}</div>}</div>};
 
- const SaveBar=()=>{const blocked=jmIssues.length>0,hasWarn=!blocked&&sisaNeg.length>0;return<div className={"rounded-xl border shadow-[0_1px_2px_rgba(15,23,42,0.04)] shrink-0 flex items-center justify-between gap-2 px-3 py-2 "+(blocked?"bg-red-50 border-red-300":hasWarn?"bg-amber-50 border-amber-300":"bg-white border-slate-200")}>
-  <div className="text-[13px] leading-tight min-w-0">{jmIssues.length?<><b className="text-red-800">Tidak bisa disimpan · {jmIssues[0].cc} ({jmIssues[0].se})</b><div className="text-red-700">{jmIssues[0].msg}</div></>:dirty?<><b className="text-amber-800">Belum disimpan{cySl.length>1?" · "+dirtyN+" sesi berubah":""}</b><div className={hasWarn?"text-amber-900 font-medium":"text-slate-600"}>{hasWarn?`Kontrol: selisih BB minus (${sisaNeg.map(x=>`${x.Produk} ${fmt(x.Sisa)}`).join(", ")}) melebihi PDM`:(jossOn||embedMode)?"Simpan BK untuk perbarui data kunjungan":"Catatan tetap ada, belum tersimpan"}</div></>:svAt?<><b className="text-emerald-800">Tersimpan pukul {jam(svAt)}</b><div className={hasWarn?"text-amber-900 font-medium":"text-slate-600"}>{hasWarn?`Kontrol: selisih BB minus (${sisaNeg.map(x=>`${x.Produk} ${fmt(x.Sisa)}`).join(", ")})`:"BK periode ini sudah tersimpan"}</div></>:<span className="text-slate-600">Belum ada transaksi</span>}</div>
+ const SaveBar=()=>{const blocked=jmIssues.length>0,hasWarn=!blocked&&sisaNeg.length>0;return<div className={"rounded-xl border shadow-[0_1px_2px_rgba(15,23,42,0.04)] shrink-0 flex items-center justify-between gap-2 px-2.5 py-1.5 "+(blocked?"bg-red-50 border-red-300":hasWarn?"bg-amber-50 border-amber-300":"bg-white border-slate-200")}>
+  <div className="text-[13px] leading-tight min-w-0">{jmIssues.length?<><b className="text-red-800">Tidak bisa disimpan · {jmIssues[0].cc} ({jmIssues[0].se})</b><div className="text-red-700">{jmIssues[0].msg}</div></>:dirty?<><b className="text-amber-800">Belum disimpan{cySl.length>1?" · "+dirtyN+" sesi berubah":""}</b>{hasWarn&&<div className="text-amber-900 font-medium">{`Kontrol: selisih BB minus (${sisaNeg.map(x=>`${x.Produk} ${fmt(x.Sisa)}`).join(", ")}) melebihi PDM`}</div>}</>:svAt?<><b className="text-emerald-800">Tersimpan pukul {jam(svAt)}</b>{hasWarn&&<div className="text-amber-900 font-medium">{`Kontrol: selisih BB minus (${sisaNeg.map(x=>`${x.Produk} ${fmt(x.Sisa)}`).join(", ")})`}</div>}</>:<span className="text-slate-600">Belum ada transaksi</span>}</div>
   <div className="flex items-center gap-1.5 shrink-0">
-   <button type="button" disabled={!hasSessData} onClick={askDelBk} title={cy?"Hapus data BK 1 periode ("+pdmLabel(cy)+")":"Hapus data BK "+slot+" ("+ds(date)+")"} className={btn+"bg-white hover:bg-red-50 text-red-700 border border-red-300 disabled:opacity-35 !py-2 !px-3 flex items-center gap-1 whitespace-nowrap"}><Icon n="trash" s={15}/>Hapus</button>
-   <button disabled={!dirty||blocked} onClick={askSave} className={btn+"bg-emerald-700 hover:bg-emerald-800 text-white disabled:opacity-40 !py-2 flex items-center gap-1.5 whitespace-nowrap"}><Icon n="check" s={16}/>Simpan BK</button>
+   <button type="button" disabled={!hasSessData} onClick={askDelBk} title={cy?"Hapus data BK 1 periode ("+pdmLabel(cy)+")":"Hapus data BK "+slot+" ("+ds(date)+")"} className={btn+"bg-white hover:bg-red-50 text-red-700 border border-red-300 disabled:opacity-35 !py-1.5 !px-2.5 flex items-center gap-1 whitespace-nowrap"}><Icon n="trash" s={14}/>Hapus</button>
+   <button disabled={!dirty||blocked} onClick={askSave} className={btn+"bg-emerald-700 hover:bg-emerald-800 text-white disabled:opacity-40 !py-1.5 !px-2.5 flex items-center gap-1 whitespace-nowrap"}><Icon n="check" s={15}/>Simpan BK</button>
   </div></div>};
 
  const Pdm=()=>{const list=[...allPdms].reverse(),
@@ -1838,9 +1838,9 @@ const BKPick=()=>{
     upd(n=>{const old=n.pdms[editPdm.key]||newPdm(),pdm={...old.pdm},bb={...old.bb};P.forEach(p=>{pdm[p]=+editPdm[p]||0;bb[p]=Math.max(0,pdm[p]-chk.realV[p])});const rec={...old,fromDate:editPdm.fromDate,fromSesi:editPdm.fromSesi,toDate:editPdm.toDate,toSesi:editPdm.toSesi,pdm,bb};delete n.pdms[editPdm.key];n.pdms[nk]=rec});
     pushAfterSave();
     setEditPdm(null);say("PDM diperbarui")};
-  return<div className="space-y-3">
-   <div className={cardCls+" space-y-3"}><div><h2 className="text-[15px] font-bold text-slate-900">Input PDM Baru</h2></div>
-    <div className="rounded-xl bg-slate-50 border border-slate-200 p-3 space-y-2.5">
+  return<div className="space-y-2">
+   <div className={cardCls+" !p-2.5 space-y-2"}><div><h2 className="text-[14px] font-bold text-slate-900">Input PDM Baru</h2></div>
+    <div className="rounded-xl bg-slate-50 border border-slate-200 p-2.5 space-y-2">
      <div><div className="text-[13px] font-semibold text-slate-700 mb-1">Mulai PDM (Dari Hari &amp; Sesi)</div>
       <div className="flex gap-2"><input type="date" value={np.fromDate} onChange={e=>e.target.value&&setFrom(e.target.value,np.fromSesi)} className="flex-1 min-w-0 h-9 border border-slate-300 rounded-lg px-2.5 text-[15px] font-semibold bg-white text-slate-900"/>
        <div className="grid grid-cols-2 bg-white border border-slate-300 rounded-lg p-0.5 shrink-0">{["Pagi","Sore"].map(se=><button key={se} type="button" onClick={()=>setFrom(np.fromDate,se)} className={"px-2.5 py-1 rounded-md text-[13px] font-bold transition-colors "+(np.fromSesi===se?"bg-red-700 text-white":"text-slate-700 hover:bg-slate-100")}>{se}</button>)}</div></div></div>
@@ -1856,8 +1856,8 @@ const BKPick=()=>{
      </div>}
     </div>
     <div className="grid grid-cols-4 gap-2">{P.map(p=><label key={p} className="text-center text-[13px] font-bold" style={{color:PC[p]}}>{p}<Num v={np[p]} on={v=>setNp({...np,[p]:v})} c="mt-1 py-2 text-base"/></label>)}</div>
-    <button onClick={addPdm} className={btn+"w-full bg-red-700 hover:bg-red-800 text-white"}>Simpan PDM</button></div>
-   <div className={cardCls}><h2 className="text-[15px] font-bold text-slate-900">Riwayat PDM</h2>
+    <button onClick={addPdm} className={btn+"w-full !py-1.5 bg-red-700 hover:bg-red-800 text-white"}>Simpan PDM</button></div>
+   <div className={cardCls+" !p-2.5"}><h2 className="text-[14px] font-bold text-slate-900">Riwayat PDM</h2>
     {list.length===0?<div className="text-[15px] text-slate-600 mt-2">Belum ada PDM.</div>:<div className="space-y-2.5 mt-2.5">{list.map(c=>{const sl=cycSlots(c),ed=editPdm&&editPdm.key===c.key,edChk=ed&&editPdm.fromDate&&editPdm.toDate&&sk(editPdm.toDate,editPdm.toSesi)>=sk(editPdm.fromDate,editPdm.fromSesi)?pdmRealCheck(editPdm.fromDate,editPdm.fromSesi,editPdm.toDate,editPdm.toSesi,editPdm):null;
      return<div key={c.key} className="rounded-xl border border-slate-200 bg-slate-50/70 p-3 space-y-2">
       <div className="flex items-start justify-between gap-2">
@@ -1900,7 +1900,7 @@ const BKPick=()=>{
     return (readOnly||(kind==="b"?(jossOn||embedMode||!!jm):r.real))?<td key={kind+p} className={td+" font-semibold "+bg}><span className={val?"":"text-slate-400"} style={val?{color:PC[p]}:undefined}>{val?fmt(val):kind==="b"?"":"0"}</span></td>:<td key={kind+p} className={td+" !px-0.5 "+bg}><BdIn v={val} c={PC[p]} on={x=>setBdCell(r,kind,p,x)}/></td>},
    foot=["Total",...P.map(p=>fmt(B.T.v[p])),fmt(B.tv),B.setoran?"Rp "+fmt(B.setoran):"",...P.map(p=>fmt(B.T.bb[p])),fmt(B.tb),pcf(B.tv?B.tb/B.tv*100:null)];
   return<>
-   {!orig&&!B.rows.some(r=>r.fromJoss)&&<div className="shrink-0 rounded-lg bg-amber-50 border border-amber-300 px-3 py-2 text-[13px] leading-snug text-amber-950 w-full max-w-[1440px] mx-auto"><b>Menunggu data realisasi dari admin (LHP).</b> Realisasi bulan {BLN[bmn-1]} {by} diisi admin di Joss, bukan dari penjualan BK. Buka BK saat online agar data terbaru masuk.</div>}
+   {!orig&&!B.rows.some(r=>r.fromJoss)&&<div className="shrink-0 rounded-lg bg-amber-50 border border-amber-300 px-3 py-2 text-[13px] leading-snug text-amber-950 w-full max-w-[1440px] mx-auto"><b>Menunggu data realisasi (LHP) dari admin.</b></div>}
    <div className="shrink-0 bg-white rounded-xl border border-slate-200 shadow-[0_1px_2px_rgba(15,23,42,0.04)] p-1.5 space-y-1 w-full max-w-[1440px] mx-auto">
     <div className="grid grid-cols-3 gap-1">
      {T("Akm",fmt(akm),"btl")}
@@ -1908,11 +1908,11 @@ const BKPick=()=>{
      {T("Kompensasi","Rp "+fmt(Math.round(komp)),null,"text-emerald-800 !text-[15px]",null,<span className="text-[13px] font-bold text-slate-700 tabular-nums">×{fmt(pg)}</span>)}</div>
     <div className="grid grid-cols-3 gap-1">
      {[["vs Tgt",vT==null?"–":f1(vT)+"%",tg?sd1(avg-tg):"",vT==null?"text-slate-500":vT>=100?"text-emerald-700":"text-red-700",tg?cl(avg-tg):""],
-       ["vs Bln Lalu",gn(vM),lm?sd1(avg-lm):"",vM==null?"text-slate-500":vM>=100?"text-emerald-700":"text-red-700",lm?cl(avg-lm):""],["vs Th Lalu",gn(vY),lyv?sd1(avg-lyv):"",vY==null?"text-slate-500":vY>=100?"text-emerald-700":"text-red-700",lyv?cl(avg-lyv):""]].map(([l,v,sl,vc,sc])=><div key={l} className="rounded-lg bg-slate-50 border border-slate-200 px-1.5 py-1 min-w-0 text-center"><div className="text-[13px] font-medium text-slate-600 leading-tight truncate">{l}</div><div className={"text-[15px] font-bold tabular-nums leading-tight truncate mt-0.5 "+vc}>{v}</div><div className={"text-[13px] font-semibold tabular-nums leading-tight truncate "+sc}>{sl||"\u00A0"}</div></div>)}</div>
+       ["vs Bln Lalu",gn(vM),lm?sd1(avg-lm):"",vM==null?"text-slate-500":vM>=100?"text-emerald-700":"text-red-700",lm?cl(avg-lm):""],["vs Th Lalu",gn(vY),lyv?sd1(avg-lyv):"",vY==null?"text-slate-500":vY>=100?"text-emerald-700":"text-red-700",lyv?cl(avg-lyv):""]].map(([l,v,sl,vc,sc])=><div key={l} className="rounded-lg bg-slate-50 border border-slate-200 px-1.5 py-0.5 min-w-0 text-center"><div className="text-[12px] font-medium text-slate-600 leading-tight truncate">{l}</div><div className={"text-[14px] font-bold tabular-nums leading-tight truncate "+vc}>{v}</div><div className={"text-[12px] font-semibold tabular-nums leading-tight truncate "+sc}>{sl||"\u00A0"}</div></div>)}</div>
     <div className="flex items-center gap-1.5">
-     <button type="button" onClick={()=>{setBdSet(false);setBdSum(v=>!v)}} title="Ringkasan per periode kunjungan" aria-label="Ringkasan per periode kunjungan" className={"h-8 shrink-0 rounded-lg border px-2.5 gap-1 inline-flex items-center text-[13px] font-bold whitespace-nowrap active:scale-95 "+(bdSum?"bg-red-700 border-red-700 text-white":"bg-red-50 border-red-200 text-red-700")}><Icon n="table" s={15}/>Periode</button>
-     <div className="flex-1 min-w-0 grid grid-cols-2 gap-0.5 bg-slate-100 p-0.5 rounded-lg">{[["gab","Gabungan"],["asli","Asli BD"]].map(([k,l])=><button key={k} type="button" onClick={()=>setBdt(k)} className={"py-1.5 rounded-md text-[13px] font-semibold transition-colors "+(bdt===k?"bg-white text-red-700 shadow-sm":"text-slate-600 hover:text-slate-900")}>{l}</button>)}</div>
-     {!readOnly&&<button type="button" onClick={()=>{setBdSum(false);setBdSet(v=>!v)}} title="Atur Target" aria-label="Atur Target" className={"h-8 px-2.5 gap-1 text-[13px] font-bold shrink-0 rounded-lg border flex items-center justify-center "+(bdSet?"bg-red-700 border-red-700 text-white":"bg-white border-slate-300 text-slate-700")}><Icon n="sliders" s={16}/>Target</button>}</div></div>
+     <button type="button" onClick={()=>{setBdSet(false);setBdSum(v=>!v)}} title="Ringkasan per periode kunjungan" aria-label="Ringkasan per periode kunjungan" className={"h-7 shrink-0 rounded-lg border px-2 gap-1 inline-flex items-center text-[12px] font-bold whitespace-nowrap active:scale-95 "+(bdSum?"bg-red-700 border-red-700 text-white":"bg-red-50 border-red-200 text-red-700")}><Icon n="table" s={14}/>Periode</button>
+     <div className="flex-1 min-w-0 grid grid-cols-2 gap-0.5 bg-slate-100 p-0.5 rounded-lg">{[["gab","Gabungan"],["asli","Asli BD"]].map(([k,l])=><button key={k} type="button" onClick={()=>setBdt(k)} className={"py-1 rounded-md text-[12px] font-semibold transition-colors "+(bdt===k?"bg-white text-red-700 shadow-sm":"text-slate-600 hover:text-slate-900")}>{l}</button>)}</div>
+     {!readOnly&&<button type="button" onClick={()=>{setBdSum(false);setBdSet(v=>!v)}} title="Atur Target" aria-label="Atur Target" className={"h-7 px-2 gap-1 text-[12px] font-bold shrink-0 rounded-lg border flex items-center justify-center "+(bdSet?"bg-red-700 border-red-700 text-white":"bg-white border-slate-300 text-slate-700")}><Icon n="sliders" s={14}/>Target</button>}</div></div>
    <div className="relative flex-1 min-h-0 flex flex-col gap-1.5 w-full max-w-[1440px] mx-auto">
     {bdSet&&<div className="absolute inset-x-0 mx-auto w-full max-w-2xl top-0 z-[60] bg-white rounded-xl border border-slate-300 shadow-lg p-3 space-y-3 max-h-full overflow-y-auto">
      <div className="flex items-center justify-between"><b className="text-[15px] text-slate-900">Atur Target &amp; Pembanding</b><button type="button" onClick={()=>setBdSet(false)} className="text-[13px] font-semibold text-slate-700 bg-slate-100 hover:bg-slate-200 px-2.5 py-1 rounded-lg">Tutup</button></div>
@@ -2029,22 +2029,21 @@ const BKPick=()=>{
  const KP=()=>{const M=kpBuildC(S,actYm,jossOn),kc=M.kc,
   dl=()=>{const b=kpXlsx(M),a=document.createElement("a");a.href=URL.createObjectURL(b);a.download="ReportKP_"+((kc.area.split(" - ")[1]||"KP").replace(/\W/g,""))+"_"+actYm.replace("-","")+".xlsx";document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(a.href),4000)};
   const zin=()=>kpCtl.zin&&kpCtl.zin(),zout=()=>kpCtl.zout&&kpCtl.zout(),
-   body=<><div className="shrink-0 space-y-2">
-   <div className="flex gap-2"><div className="min-w-0 flex-1 border border-red-200 rounded-lg px-3 py-1.5 text-[15px] font-bold bg-red-50 text-red-700 flex items-center">{BLN[+actYm.slice(5)-1]} {actYm.slice(0,4)}</div>
-    <button onClick={dl} className={btn+"flex items-center gap-1.5 bg-emerald-700 hover:bg-emerald-800 text-white whitespace-nowrap !py-1.5"}><Icon n="download" s={16}/>Unduh .xlsx</button></div>
-   <div className="flex flex-wrap items-end justify-between gap-2">
-    <div className="flex flex-col gap-2 min-w-0">
-     
-     <label className="text-[13px] font-medium text-slate-700 flex items-center gap-1.5 px-0.5"><input type="checkbox" checked={kpl} onChange={e=>setKpl(e.target.checked)}/> Kunci kolom nama saat geser</label>
+   body=<><div className="shrink-0 space-y-1.5">
+   <div className="flex gap-1.5"><div className="min-w-0 flex-1 border border-red-200 rounded-lg px-2.5 py-1 text-[14px] font-bold bg-red-50 text-red-700 flex items-center">{BLN[+actYm.slice(5)-1]} {actYm.slice(0,4)}</div>
+    <button onClick={dl} className={btn+"flex items-center gap-1 bg-emerald-700 hover:bg-emerald-800 text-white whitespace-nowrap !py-1 !px-2.5 text-[13px]"}><Icon n="download" s={15}/>Unduh .xlsx</button></div>
+   <div className="flex flex-wrap items-center justify-between gap-1.5">
+    <div className="flex flex-col gap-1 min-w-0">
+     <label className="text-[12px] font-medium text-slate-700 flex items-center gap-1.5 px-0.5"><input type="checkbox" checked={kpl} onChange={e=>setKpl(e.target.checked)}/> Kunci kolom nama saat geser</label>
     </div>
-    <div className="flex flex-col items-end gap-2 shrink-0">
-     <div className="flex items-center rounded-lg border border-slate-300 bg-white overflow-hidden h-9">
-      <button type="button" onClick={zout} aria-label="Perkecil" className="w-9 h-full text-lg font-bold text-slate-800 active:bg-slate-100">−</button>
-      <button type="button" onClick={()=>kpCtl.reset&&kpCtl.reset()} aria-label="Reset zoom" title="Ukuran normal (100%)" className="min-w-[54px] h-full px-1 border-x border-slate-300 text-[13px] font-bold text-slate-800 tabular-nums active:bg-slate-100">{Math.round(kpz*100)}%</button>
-      <button type="button" onClick={zin} aria-label="Perbesar" className="w-9 h-full text-lg font-bold text-slate-800 active:bg-slate-100">+</button>
-      <button type="button" onClick={()=>kpCtl.fit&&kpCtl.fit()} aria-label="Pas selebar layar" title="Muat seluruh tabel selebar layar" className="h-full px-2.5 border-l border-slate-300 text-[13px] font-bold text-slate-800 active:bg-slate-100">Pas</button>
+    <div className="flex items-center gap-1.5 shrink-0">
+     <div className="flex items-center rounded-lg border border-slate-300 bg-white overflow-hidden h-8">
+      <button type="button" onClick={zout} aria-label="Perkecil" className="w-8 h-full text-base font-bold text-slate-800 active:bg-slate-100">−</button>
+      <button type="button" onClick={()=>kpCtl.reset&&kpCtl.reset()} aria-label="Reset zoom" title="Ukuran normal (100%)" className="min-w-[48px] h-full px-1 border-x border-slate-300 text-[12px] font-bold text-slate-800 tabular-nums active:bg-slate-100">{Math.round(kpz*100)}%</button>
+      <button type="button" onClick={zin} aria-label="Perbesar" className="w-8 h-full text-base font-bold text-slate-800 active:bg-slate-100">+</button>
+      <button type="button" onClick={()=>kpCtl.fit&&kpCtl.fit()} aria-label="Pas selebar layar" title="Muat seluruh tabel selebar layar" className="h-full px-2 border-l border-slate-300 text-[12px] font-bold text-slate-800 active:bg-slate-100">Pas</button>
      </div>
-     <button type="button" onClick={()=>setKpFull(v=>!v)} className="h-9 rounded-lg bg-slate-800 text-white text-[13px] font-semibold px-3 active:scale-95 whitespace-nowrap">{kpFull?"Tutup layar penuh":"Layar penuh"}</button>
+     <button type="button" onClick={()=>setKpFull(v=>!v)} className="h-8 rounded-lg bg-slate-800 text-white text-[12px] font-semibold px-2.5 active:scale-95 whitespace-nowrap">{kpFull?"Tutup layar penuh":"Layar penuh"}</button>
     </div>
    </div></div>
    <KPViewer M={M} lock={kpl} ctl={kpCtl} onZoom={setKpz}/>
@@ -2058,10 +2057,10 @@ const BKPick=()=>{
    pc=x=>x==null?"–":Math.round(x)+"%",pt=x=>x==null?"–":Math.trunc(x)+"%",sg=x=>(x>0?"+":"")+fmt(x),vc=x=>x==null?"text-slate-500":x>=100?"text-emerald-700":"text-red-700",
    stk=(l,z)=>({position:"sticky",left:l,zIndex:z});
   return<div className={evf?"fixed inset-0 z-50 bg-[#F4F5F7] text-slate-900 p-2 flex flex-col gap-2":"flex-1 min-h-0 flex flex-col gap-2"}>
-   <div className="shrink-0 flex flex-wrap items-center gap-2 rounded-xl bg-white border border-slate-200 text-slate-900 px-3 py-2">
-    <div className="min-w-0"><div className="text-[15px] font-bold text-slate-900">Evaluasi Harian Perkunjungan</div><div className="text-[13px] text-slate-600">32 kolom · {rows.length} tanggal realisasi</div></div>
-    <span className="ml-auto border border-red-200 rounded-lg px-2.5 py-1 text-[13px] font-bold bg-red-50 text-red-700 whitespace-nowrap">{BLN[+actYm.slice(5)-1]} {actYm.slice(0,4)}</span>
-    <button onClick={()=>setEvf(!evf)} className="text-[13px] font-semibold rounded-lg border border-slate-300 bg-slate-50 hover:bg-slate-100 text-slate-800 px-2.5 py-1.5 active:scale-95">{evf?"Keluar":"Layar Penuh"}</button></div>
+   <div className="shrink-0 flex flex-wrap items-center gap-2 rounded-xl bg-white border border-slate-200 text-slate-900 px-2.5 py-1.5">
+    <div className="min-w-0"><div className="text-[14px] font-bold text-slate-900 leading-tight">Evaluasi Harian Perkunjungan</div><div className="text-[12px] text-slate-600">{rows.length} tanggal realisasi</div></div>
+    <span className="ml-auto border border-red-200 rounded-lg px-2 py-0.5 text-[12px] font-bold bg-red-50 text-red-700 whitespace-nowrap">{BLN[+actYm.slice(5)-1]} {actYm.slice(0,4)}</span>
+    <button onClick={()=>setEvf(!evf)} className="text-[12px] font-semibold rounded-lg border border-slate-300 bg-slate-50 hover:bg-slate-100 text-slate-800 px-2 py-1 active:scale-95">{evf?"Keluar":"Layar Penuh"}</button></div>
    <div className="flex-1 min-h-0 overflow-auto rounded-xl bg-white text-slate-900 border border-slate-200 shadow-[0_1px_2px_rgba(15,23,42,0.04)]">
     <table className="border-separate border-spacing-0" style={{tableLayout:"fixed",width:tw}}><colgroup>{W.map((w,i)=><col key={i} style={{width:w}}/>)}</colgroup>
      <thead>
@@ -2112,17 +2111,16 @@ const BKPick=()=>{
   week=[...Array(7)].map((_,i)=>{const d=new Date(date+"T00:00:00");d.setDate(d.getDate()-6+i);const k=iso(d),w=getD(S,k),wt=w.track||[],wd=w.det||{};return{k,km:routeDist(wt)/1000,n:new Set(Object.keys(wd).map(z0=>z0.includes("|")?z0.split("|")[1]:z0)).size,has:wt.length>1}}),
   f1=x=>new Intl.NumberFormat("id-ID",{maximumFractionDigits:1}).format(x),
   tb=(k,l)=><button key={k} type="button" onClick={()=>setPetaTab(k)} className={"py-1.5 rounded-md text-[13px] font-semibold "+(petaTab===k?"bg-white text-red-700 shadow-sm":"text-slate-600")}>{l}</button>;
-  return<div className="space-y-3">
-   {!embedMode&&<div className={cardCls+" space-y-2"}><div className="text-[15px] text-slate-800">GPS: <b className="text-slate-900">{gps.s}</b>{gps.acc!=null&&" · akurasi ±"+Math.round(gps.acc)+" m"}</div>
-    <label className="text-[13px] font-medium text-slate-700 flex items-center gap-2">Radius deteksi (meter): <input type="number" min="1" value={S.radius} onChange={e=>upd(n=>{n.radius=Math.max(1,parseInt(e.target.value)||1);n.radV2=1})} className="w-20 border border-slate-300 rounded-lg px-2 py-1 text-[15px] font-semibold bg-white text-slate-900"/></label>
-    
-    <button onClick={sim} className={btn+"bg-slate-100 hover:bg-slate-200 border border-slate-300 text-slate-900 w-full"}>Simulasi: pindah ke pelanggan berikutnya (demo)</button></div>}
-   <div className={cardCls+" space-y-2.5"}>
-    <div className="flex gap-2"><select value={blk} onChange={e=>setPetaBlk(e.target.value)} className="min-w-0 flex-1 h-9 border border-slate-300 rounded-lg px-2 text-[15px] font-semibold bg-white text-slate-900">{SLOTS.map(x=><option key={x}>{x}</option>)}</select>
-     <div className="h-9 shrink-0 border border-red-200 rounded-lg px-2.5 text-[13px] font-bold bg-red-50 text-red-700 inline-flex items-center whitespace-nowrap">{ds(date)} · {BLS[+ym.slice(5)-1]}</div></div>
-    {!wdOk(date)&&<div className="text-[13px] text-amber-900 bg-amber-50 border border-amber-200 rounded-lg px-2.5 py-1.5">Tanggal {ds(date)} bukan hari {bh}. Ketuk salah satu riwayat {bh} di bawah.</div>}
+  return<div className="space-y-2">
+   {!embedMode&&<div className={cardCls+" !p-2.5 space-y-1.5"}><div className="text-[14px] text-slate-800">GPS: <b className="text-slate-900">{gps.s}</b>{gps.acc!=null&&" · akurasi ±"+Math.round(gps.acc)+" m"}</div>
+    <label className="text-[13px] font-medium text-slate-700 flex items-center gap-2">Radius deteksi (meter): <input type="number" min="1" value={S.radius} onChange={e=>upd(n=>{n.radius=Math.max(1,parseInt(e.target.value)||1);n.radV2=1})} className="w-20 border border-slate-300 rounded-lg px-2 py-1 text-[14px] font-semibold bg-white text-slate-900"/></label>
+    <button onClick={sim} className={btn+"!py-1.5 bg-slate-100 hover:bg-slate-200 border border-slate-300 text-slate-900 w-full"}>Simulasi: pindah ke pelanggan berikutnya (demo)</button></div>}
+   <div className={cardCls+" !p-2.5 space-y-1.5"}>
+    <div className="flex gap-1.5"><select value={blk} onChange={e=>setPetaBlk(e.target.value)} className="min-w-0 flex-1 h-8 border border-slate-300 rounded-lg px-2 text-[14px] font-semibold bg-white text-slate-900">{SLOTS.map(x=><option key={x}>{x}</option>)}</select>
+     <div className="h-8 shrink-0 border border-red-200 rounded-lg px-2 text-[12px] font-bold bg-red-50 text-red-700 inline-flex items-center whitespace-nowrap">{ds(date)} · {BLS[+ym.slice(5)-1]}</div></div>
+    {!wdOk(date)&&<div className="text-[12px] text-amber-900 bg-amber-50 border border-amber-200 rounded-lg px-2.5 py-1">Tanggal {ds(date)} bukan hari {bh}. Ketuk salah satu riwayat {bh} di bawah.</div>}
     <div className="grid grid-cols-3 gap-1 bg-slate-100 p-0.5 rounded-lg">{tb("peta","Peta")}{tb("analisa","Analisa")}{tb("belum","Belum Dikunjungi")}</div>
-    <div className="text-[13px] text-slate-700 tabular-nums"><b>{vis.length}</b> dari {mp.length} titik dikunjungi · {f1(km)} km{nol.length>0&&<> · <span className="text-amber-800">{nol.length} plg belum punya titik</span></>}</div></div>
+    <div className="text-[12px] text-slate-700 tabular-nums"><b>{vis.length}</b> dari {mp.length} titik dikunjungi · {f1(km)} km{nol.length>0&&<> · <span className="text-amber-800">{nol.length} plg belum punya titik</span></>}</div></div>
    {petaTab==="peta"&&<><div className={cardCls}>{pts.length?<PetaMap mp={mp} vis={vis.map(c=>c.id)} tr={tr} fitKey={blk+date} fb={<svg viewBox="0 0 340 260" className="w-full bg-slate-50 border border-slate-200 rounded-lg">
      {tr.length>1&&<polyline points={tr.map(q=>X(q.lng)+","+Y(q.lat)).join(" ")} fill="none" stroke="#1D4ED8" strokeWidth="2" strokeDasharray="4 3"/>}
      {mp.map(c=>{const i=vis.indexOf(c),f=i===0,l=i===vis.length-1&&vis.length>1;return<g key={c.id}><circle cx={X(c.lng)} cy={Y(c.lat)} r="8" fill={i<0?"#64748B":f?"#D97706":l?"#B91C1C":"#15803D"}><title>{c.name}</title></circle>
@@ -2142,8 +2140,7 @@ const BKPick=()=>{
     <div className="text-[13px] text-slate-700">{belum.length} dari {mp.length} titik{petaBm?" belum pernah dikunjungi di "+BLN[+ym.slice(5)-1]+" ("+mDays.length+" hari "+bh+" tercatat)":" belum dikunjungi"}.</div>
     {belum.map(c=><div key={c.id} className="border-t border-slate-200 pt-1.5 text-[13px] text-slate-800"><b>{c.name}</b> <span className="text-slate-600">{c.street}</span></div>)}
     {nol.length>0&&<div className="rounded-lg bg-amber-50 border border-amber-200 p-2.5 text-[13px] text-amber-900"><b>{nol.length} plg belum punya titik lokasi</b> (tidak bisa terdeteksi): {nol.map(c=>c.name).join(", ")}</div>}</div>}
-   <div className={cardCls}><b className="text-[15px] text-slate-900">Efisiensi 7 hari terakhir</b><div className="mt-1.5 space-y-1">{week.some(w=>w.has)?week.filter(w=>w.has).map(w=><div key={w.k} className="text-[13px] text-slate-700 tabular-nums">{w.k}: <b>{w.km.toFixed(2)} km</b> · {w.n} titik terdeteksi</div>):<div className="text-[13px] text-slate-600">Belum ada data jejak.</div>}</div></div>
-   <div className="text-[13px] text-slate-700 bg-amber-50 border border-amber-200 rounded-xl p-3">Keterbatasan browser: GPS biasanya berhenti saat layar mati atau aplikasi di latar belakang.</div></div>};
+   <div className={cardCls}><b className="text-[15px] text-slate-900">Efisiensi 7 hari terakhir</b><div className="mt-1.5 space-y-1">{week.some(w=>w.has)?week.filter(w=>w.has).map(w=><div key={w.k} className="text-[13px] text-slate-700 tabular-nums">{w.k}: <b>{w.km.toFixed(2)} km</b> · {w.n} titik terdeteksi</div>):<div className="text-[13px] text-slate-600">Belum ada data jejak.</div>}</div></div></div>};
 
  const RK=()=>{const R=rkBuild(S,actYm,jossOn),kc={...KPDEF,...(S.kp||{})},
    m=rkMet(R,kc),
@@ -2157,36 +2154,36 @@ const BKPick=()=>{
     {t:"Rata-rata Penjualan per Kategori",rows:[["Rumah",C.Rumah.pj,"1"],["% Rumah",C.Rumah.pct,"p"],["Pasar",C.Pasar.pj,"1"],["Sekolah",C.Sekolah.pj,"1"],["Kantor",C.Kantor.pj,"1"],["Ruko",C.Ruko.pj,"1"],["Toko",C.Toko.pj,"1"],["Lain-lain + IB",C.Lain.pj,"1"],["Selisih",m.lhp?m.pj-m.lhp:null,"s"]]}
    ],
    dlRk=()=>{try{const b=kpXlsx(rkSheet(R,kc,actYm)),a=document.createElement("a");a.href=URL.createObjectURL(b);a.download="PLGPJL_"+((kc.tku||"YL").split(" - ")[0].replace(/\W/g,""))+"_"+actYm.replace("-","")+".xlsx";document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(a.href),4000);say("File Excel Rekap dibuat")}catch(e){say("Gagal membuat Excel: "+e.message,false)}};
-  return<div className="space-y-3">
-   <div className={cardCls+" !p-3 space-y-2.5"}>
-    <div className="flex items-center gap-2"><div className="h-9 min-w-0 flex-1 border border-red-200 rounded-lg px-2.5 text-[15px] font-bold bg-red-50 text-red-700 flex items-center">{BLN[+actYm.slice(5)-1]} {actYm.slice(0,4)}</div>
-     <button type="button" onClick={dlRk} className={btn+"flex items-center gap-1.5 bg-emerald-700 hover:bg-emerald-800 text-white whitespace-nowrap !py-2"}><Icon n="download" s={16}/>Unduh .xlsx</button></div>
-    <div className="text-[13px] text-slate-600 leading-snug">{kc.nama} · {kc.area} · Rata2 dibagi <b>{R.dv}</b> hari (hari realisasi periode). Selisih = Rata2 KP − Rata2 LHP.</div></div>
-   {R.days===0?<div className={cardCls+" text-[15px] text-slate-600"}>Belum ada BK tersimpan di bulan ini. Rekap dihitung dari BK yang sudah disimpan di menu BK.</div>:
+  return<div className="space-y-2">
+   <div className={cardCls+" !p-2.5 space-y-1.5"}>
+    <div className="flex items-center gap-2"><div className="h-8 min-w-0 flex-1 border border-red-200 rounded-lg px-2.5 text-[14px] font-bold bg-red-50 text-red-700 flex items-center">{BLN[+actYm.slice(5)-1]} {actYm.slice(0,4)}</div>
+     <button type="button" onClick={dlRk} className={btn+"flex items-center gap-1.5 bg-emerald-700 hover:bg-emerald-800 text-white whitespace-nowrap !py-1.5 !px-2.5 text-[13px]"}><Icon n="download" s={15}/>Unduh .xlsx</button></div>
+    <div className="text-[12px] text-slate-600 leading-snug">{kc.nama} · {kc.area} · <b>{R.dv}</b> hari realisasi</div></div>
+   {R.days===0?<div className={cardCls+" text-[14px] text-slate-600"}>Belum ada BK tersimpan di bulan ini.</div>:
    <div className={cardCls+" !p-0 overflow-x-auto"}><table className="w-full text-[15px]"><thead className="bg-slate-100 text-slate-700 text-[13px]"><tr><th className="text-left px-3 py-2 font-semibold">Keterangan</th><th className="px-3 text-right font-semibold">Bulan ini</th></tr></thead>
     <tbody>{SEC.flatMap(sc=>[<tr key={"h"+sc.t}><td colSpan="2" className="px-3 py-1.5 text-[13px] font-bold text-slate-900 bg-slate-50 border-y border-slate-200">{sc.t}</td></tr>,...sc.rows.map(([l,c,t])=><tr key={sc.t+l} className="border-b border-slate-100"><td className="px-3 py-1.5 text-slate-800">{l}</td><td className={"px-3 text-right tabular-nums font-semibold "+(t==="s"&&c!=null?(c>=0?"text-emerald-700":"text-red-700"):"text-slate-900")}>{fv(c,t)}</td></tr>)])}</tbody></table></div>}</div>};
 
  const PF=()=>{const kc={...KPDEF,...(S.kp||{})},pk=(k,v)=>upd(n=>{n.kp={...KPDEF,...(n.kp||{}),[k]:v}}),plg=S.customers.filter(c=>c.cats[0]==="Rumah"&&isCustActiveOn(c,TD)).length,pop=+kc.est||+kc.kk||0,
-   ic="mt-1 w-full min-w-0 border border-slate-300 rounded-lg px-2.5 py-2 text-[15px] bg-white text-slate-900 focus:outline-none focus:border-red-600",
+   ic="mt-1 w-full min-w-0 border border-slate-300 rounded-lg px-2.5 py-1.5 text-[14px] bg-white text-slate-900 focus:outline-none focus:border-red-600",
    F2=(l,k,ph,cn,ty)=><label key={k} className={"text-[13px] font-semibold text-slate-700 block "+(cn||"")}>{l}<input type={ty||"text"} inputMode={ty==="number"?"numeric":undefined} value={kc[k]??""} placeholder={ph} onChange={e=>pk(k,e.target.value)} className={ic}/></label>;
-  return<div className="space-y-3">
-   <div className={cardCls+" space-y-3"}><div><h2 className="text-[15px] font-bold text-slate-900">Identitas Yakult Lady</h2></div>
-    <div className="grid grid-cols-2 gap-2.5">{F2("Nama","nama","Nama lengkap","col-span-2")}{F2("Kode YL","kode","Y21000083")}{F2("Staff","staff","-")}{F2("Area","area","A0007417 - YL017107","col-span-2")}{F2("TKU","tku","YL0171 - DP JEMBER 1","col-span-2")}{F2("Cabang","cabang","YLB021 - YL BRANCH JEMBER","col-span-2")}{F2("No. HP","hp","08xxxxxxxxxx","col-span-2","tel")}</div></div>
-   <div className={cardCls+" space-y-3"}><div><h2 className="text-[15px] font-bold text-slate-900">Data untuk Rekap</h2></div>
-    <div className="grid grid-cols-2 gap-2.5">{F2("Tanggal Delivery","delivery","","col-span-2","date")}{F2("KK","kk","0",null,"number")}{F2("Estimasi Area","est","0",null,"number")}</div>
-    <div className="rounded-lg bg-slate-50 border border-slate-200 px-3 py-2 text-[13px] text-slate-700">% Yakult vs Populasi: <b className="tabular-nums text-slate-900">{pop?new Intl.NumberFormat("id-ID",{maximumFractionDigits:2}).format(plg/pop*100)+"%":"–"}</b> <span className="text-slate-600">(PLG rumah {fmt(plg)} ÷ {+kc.est?"estimasi area":"KK"} {fmt(pop)}){!pop&&" · isi KK atau Estimasi Area"}</span></div></div>
+  return<div className="space-y-2">
+   <div className={cardCls+" !p-2.5 space-y-2"}><div><h2 className="text-[14px] font-bold text-slate-900">Identitas Yakult Lady</h2></div>
+    <div className="grid grid-cols-2 gap-2">{F2("Nama","nama","Nama lengkap","col-span-2")}{F2("Kode YL","kode","Y21000083")}{F2("Staff","staff","-")}{F2("Area","area","A0007417 - YL017107","col-span-2")}{F2("TKU","tku","YL0171 - DP JEMBER 1","col-span-2")}{F2("Cabang","cabang","YLB021 - YL BRANCH JEMBER","col-span-2")}{F2("No. HP","hp","08xxxxxxxxxx","col-span-2","tel")}</div></div>
+   <div className={cardCls+" !p-2.5 space-y-2"}><div><h2 className="text-[14px] font-bold text-slate-900">Data untuk Rekap</h2></div>
+    <div className="grid grid-cols-2 gap-2">{F2("Tanggal Delivery","delivery","","col-span-2","date")}{F2("KK","kk","0",null,"number")}{F2("Estimasi Area","est","0",null,"number")}</div>
+    <div className="rounded-lg bg-slate-50 border border-slate-200 px-2.5 py-1.5 text-[12px] text-slate-700">% Yakult vs Populasi: <b className="tabular-nums text-slate-900">{pop?new Intl.NumberFormat("id-ID",{maximumFractionDigits:2}).format(plg/pop*100)+"%":"–"}</b> <span className="text-slate-600">(PLG rumah {fmt(plg)} ÷ {+kc.est?"estimasi area":"KK"} {fmt(pop)}){!pop&&" · isi KK atau Estimasi Area"}</span></div></div>
   </div>};
 
  const RR=()=>{const kc={...KPDEF,...(S.kp||{})},[yy,mm0]=actYm.split("-").map(Number),nDay=new Date(yy,mm0,0).getDate(),isCur=actYm===today().slice(0,7),pEnd=isCur?today():actYm+"-"+String(nDay).padStart(2,"0"),
   WK=rrkWeeks(actYm,nDay),
   M=rrkSheet(S,kc,WK,pEnd),
   dlRr=()=>{try{const last=Math.min(nDay,+pEnd.slice(8)),b=kpXlsx(rrkSheet(S,kc,rrkWeeks(actYm,last),pEnd)),a=document.createElement("a");a.href=URL.createObjectURL(b);a.download="ReportRRK_"+((kc.area||"").split(" - ").pop().replace(/\W/g,""))+"_"+actYm.replace("-","")+".xlsx";document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(a.href),4000);say("File Excel RRK dibuat")}catch(e){say("Gagal membuat Excel: "+e.message,false)}};
-  return<div className="space-y-3">
-   <div className={cardCls+" !p-3 space-y-2.5"}>
-    <div className="flex items-center gap-2"><div className="h-9 min-w-0 flex-1 border border-red-200 rounded-lg px-2.5 text-[15px] font-bold bg-red-50 text-red-700 flex items-center">{BLN[mm0-1]} {yy}</div>
-     <button type="button" onClick={dlRr} className={btn+"flex items-center gap-1.5 bg-emerald-700 hover:bg-emerald-800 text-white whitespace-nowrap !py-2"}><Icon n="download" s={16}/>Unduh .xlsx</button></div>
+  return<div className="space-y-2">
+   <div className={cardCls+" !p-2.5"}>
+    <div className="flex items-center gap-2"><div className="h-8 min-w-0 flex-1 border border-red-200 rounded-lg px-2.5 text-[14px] font-bold bg-red-50 text-red-700 flex items-center">{BLN[mm0-1]} {yy}</div>
+     <button type="button" onClick={dlRr} className={btn+"flex items-center gap-1.5 bg-emerald-700 hover:bg-emerald-800 text-white whitespace-nowrap !py-1.5 !px-2.5 text-[13px]"}><Icon n="download" s={15}/>Unduh .xlsx</button></div>
     </div>
-   <div className={cardCls+" !p-2"}><SheetView M={M} cw={96}/></div></div>};
+   <div className={cardCls+" !p-1.5"}><SheetView M={M} cw={96}/></div></div>};
 
  const buildAll=()=>{const ym=actYm,[y,m]=ym.split("-").map(Number),nD=new Date(y,m,0).getDate(),pEnd=ym+"-"+String(nD).padStart(2,"0"),
    kc=effKp(S,jossOn),rk=rkBuild(S,ym,jossOn),ev=evBuild(S,ym,jossOn),
@@ -2209,20 +2206,19 @@ const BKPick=()=>{
  const Eks=()=>{const ym=actYm,[y,m]=ym.split("-").map(Number);
   const manList=manualPdmList(S).filter(c=>((c.toDate||c.fromDate||c.key)+"").slice(0,7)===ym),manCnt=manList.length;
   const resetAuto=()=>setAsk({t:`Hapus ${manCnt} periode manual lama di bulan ${BLN[m-1]} ${y}? Setelah itu BD&Real mengikuti jadwal kunjungan dari Joss. Data penjualan (BK) tidak hilang. Isian BB yang diketik di periode manual ikut hilang.`,okLabel:"Ya, ikuti jadwal",ok:()=>{upd(n=>{if(n.pdms)Object.entries(n.pdms).forEach(([k,r])=>{if(((r&&r.toDate)||(r&&r.fromDate)||k).slice(0,7)===ym)delete n.pdms[k]})});say("BD&Real sekarang mengikuti jadwal")}});
-  return<div className="space-y-3">
-   {embedMode&&manCnt>0&&<div className={cardCls+" space-y-1.5"}><div className="text-[15px] font-bold text-slate-900">Periode Manual Lama</div><div className="rounded-lg bg-amber-50 border border-amber-300 px-2.5 py-2 space-y-1.5"><div className="text-[13px] text-amber-950 leading-relaxed">Bulan ini ada <b>{manCnt}</b> periode manual lama (dari ikon pensil sebelumnya). Periode ini <b>tidak ikut berubah</b> kalau jadwal di Joss diganti.</div><button type="button" onClick={resetAuto} className={btn+"w-full bg-amber-600 hover:bg-amber-700 text-white !py-2"}>Pakai Jadwal Otomatis Lagi</button></div></div>}
-   <div className={cardCls+" space-y-1.5"}>
-    <div className="flex items-center justify-between gap-2"><div className="text-[15px] font-bold text-slate-900">Bulan Berjalan</div><span className="text-[13px] font-bold text-red-700 bg-white border border-red-200 rounded-lg px-2.5 py-1">{BLN[m-1]} {y}</span></div>
-    <p className="text-[13px] text-slate-700 leading-relaxed">Bulan berjalan mengikuti Joss dan berganti otomatis saat admin berpindah bulan. Tidak perlu diatur di sini.</p>
+  return<div className="space-y-2">
+   {embedMode&&manCnt>0&&<div className={cardCls+" !p-2.5 space-y-1.5"}><div className="text-[14px] font-bold text-slate-900">Periode Manual Lama</div><div className="rounded-lg bg-amber-50 border border-amber-300 px-2.5 py-1.5 space-y-1.5"><div className="text-[12px] text-amber-950 leading-relaxed">Bulan ini ada <b>{manCnt}</b> periode manual lama (dari ikon pensil sebelumnya). Periode ini <b>tidak ikut berubah</b> kalau jadwal di Joss diganti.</div><button type="button" onClick={resetAuto} className={btn+"w-full bg-amber-600 hover:bg-amber-700 text-white !py-1.5 text-[13px]"}>Pakai Jadwal Otomatis Lagi</button></div></div>}
+   <div className={cardCls+" !p-2.5"}>
+    <div className="flex items-center justify-between gap-2"><div className="text-[14px] font-bold text-slate-900">Bulan Berjalan</div><span className="text-[12px] font-bold text-red-700 bg-white border border-red-200 rounded-lg px-2 py-0.5">{BLN[m-1]} {y}</span></div>
    </div>
-   <div className={cardCls+" space-y-2"}><div className="text-[15px] font-bold text-slate-900">Unduh Laporan Bulan {BLN[m-1]} {y}</div>
-    <div className="text-[13px] text-slate-700 leading-relaxed">Pilih Excel atau PDF. Isinya semua laporan bulan {BLN[m-1]} {y}: Real BK, Report KP, RRK, Rekap, dan Evaluasi.</div></div>
-   <div className="grid grid-cols-2 gap-2.5"><button onClick={()=>exportAll("xlsx")} className={btn+"flex items-center justify-center gap-2 bg-emerald-700 hover:bg-emerald-800 text-white"}><Icon n="download" s={16}/>Excel (.xlsx)</button><button onClick={()=>exportAll("pdf")} className={btn+"flex items-center justify-center gap-2 bg-red-700 hover:bg-red-800 text-white"}><Icon n="download" s={16}/>PDF</button></div>
+   <div className={cardCls+" !p-2.5 space-y-2"}><div className="text-[14px] font-bold text-slate-900">Unduh Laporan Bulan {BLN[m-1]} {y}</div>
+    <div className="grid grid-cols-2 gap-2"><button onClick={()=>exportAll("xlsx")} className={btn+"!py-1.5 text-[13px] flex items-center justify-center gap-1.5 bg-emerald-700 hover:bg-emerald-800 text-white"}><Icon n="download" s={15}/>Excel (.xlsx)</button><button onClick={()=>exportAll("pdf")} className={btn+"!py-1.5 text-[13px] flex items-center justify-center gap-1.5 bg-red-700 hover:bg-red-800 text-white"}><Icon n="download" s={15}/>PDF</button></div>
+   </div>
   </div>};
 
 
  const toEks=()=>setPg("Eks");
- const Lapor=()=>{const LT=[["Lap","Rekap"],["RRK","RRK"],["KP","KP"]];return<><div className="shrink-0 flex gap-1.5 bg-white rounded-xl border border-slate-200 p-1.5 w-full max-w-5xl mx-auto">{LT.map(([k,l])=><button key={k} type="button" onClick={()=>{setLapTab(k);if(k==="KP")setKpFull(true)}} className={"flex-1 py-2 rounded-lg text-[15px] "+(lapTab===k?"bg-red-700 text-white font-bold":"bg-slate-50 text-slate-700 font-semibold hover:bg-slate-100")}>{l}</button>)}</div>{lapTab==="KP"?KP():lapTab==="RRK"?RR():RK()}</>};
+ const Lapor=()=>{const LT=[["Lap","Rekap"],["RRK","RRK"],["KP","KP"]];return<><div className="shrink-0 flex gap-1 bg-white rounded-xl border border-slate-200 p-1 w-full max-w-5xl mx-auto">{LT.map(([k,l])=><button key={k} type="button" onClick={()=>{setLapTab(k);if(k==="KP")setKpFull(true)}} className={"flex-1 py-1.5 rounded-lg text-[14px] "+(lapTab===k?"bg-red-700 text-white font-bold":"bg-slate-50 text-slate-700 font-semibold hover:bg-slate-100")}>{l}</button>)}</div>{lapTab==="KP"?KP():lapTab==="RRK"?RR():RK()}</>};
  const NAV=[["Beranda","home","Dashboard","Dashboard"],["PDM","box","Input PDM","Input PDM"],["BK","book","Edit BK","Edit BK"],["RB","bkbuku","BK","BK"],["Real","sasaran","Breakdown dan Realisasi","BD&Real"],["Eval","nilai","Evaluasi Harian","Evaluasi"],["Lapor","papan","Laporan","Laporan"],["Peta","map","Peta dan Rute","Peta"],["TB","download","Tukar Botol","Tukar Botol"],["Eks","download",embedMode?"Pengaturan":"Unduh Laporan",embedMode?"Pengaturan":"Unduh"],["PK","book","Product Knowledge","PK"],["Kontes","trophy","Kontes","Kontes"],["Konvensi","trophy","Konvensi","Konvensi"]],cur=NAV.find(n=>n[0]===pg),tab=wide,GRP=[["Kerja Harian",0,5],["Laporan",5,7],["Lainnya",7,13]],HID=(readOnly?["PDM","BK","Eks"]:["PDM","BK","Peta"]).concat(S.kontes&&S.kontes.on===false?["Kontes"]:[]).concat(embedMode||(S.kontes&&S.kontes.konvensi&&S.kontes.konvensi.on===true)?[]:["Konvensi"]),GRPV=GRP.filter(([,g0,g1])=>NAV.slice(g0,g1).some(x=>!HID.includes(x[0])));
  const F=(k,v)=>setForm({...form,[k]:v});
 
@@ -2293,8 +2289,8 @@ const BKPick=()=>{
        <div className="grid grid-cols-4 gap-1.5"><input value={foto.newRt||""} onChange={e=>setFoto({...foto,newRt:e.target.value})} placeholder="RT" className={ip}/><input value={foto.newRw||""} onChange={e=>setFoto({...foto,newRw:e.target.value})} placeholder="RW" className={ip}/><input value={foto.newDesa||""} onChange={e=>setFoto({...foto,newDesa:e.target.value.toUpperCase()})} placeholder="Desa" className={ip+" col-span-2"}/></div>
        <input value={foto.newKec||""} onChange={e=>setFoto({...foto,newKec:e.target.value.toUpperCase()})} placeholder="Kecamatan" className={ip+" w-full"}/></div>
      </>}
-     <div className="text-[13px] text-slate-600">{ge==="__new"?"Belum ada "+g.n+" di hari ini, jadi isi nama dan alamatnya. Plg mengikuti alamat "+g.n+".":"Klik nama "+g.n+" di atas. Alamat plg mengikuti alamat "+g.n+", tidak dibaca dari foto."}</div></>}
-    {!g&&<div className="text-[13px] text-slate-600">Foto dibaca nama dan alamatnya.</div>}</div>
+     </>}
+    </div>
    <div className="text-[13px] font-bold text-slate-900">2. Foto daftar nama{g?"":" dan alamat"}</div>
    <div className="grid grid-cols-2 gap-2"><label className={bt+"bg-violet-700 text-white cursor-pointer"}>Ambil Foto<input type="file" accept="image/*" capture="environment" className="hidden" onChange={e=>{const f=e.target.files&&e.target.files[0];e.target.value="";fotoRead(f)}}/></label><label className={bt+"bg-white border border-violet-300 text-violet-900 cursor-pointer"}>Pilih dari Galeri<input type="file" accept="image/*" className="hidden" onChange={e=>{const f=e.target.files&&e.target.files[0];e.target.value="";fotoRead(f)}}/></label></div>
    {foto.busy&&<div className="rounded-lg bg-sky-50 border border-sky-200 px-3 py-2 text-[13px] font-semibold text-sky-900">{foto.busy}</div>}
@@ -2464,7 +2460,6 @@ const BKPick=()=>{
    {err&&<div className="rounded-lg bg-rose-50 border border-rose-200 px-3 py-2.5 text-[13px] font-semibold text-rose-900 leading-relaxed">{err}</div>}
    <div className="rounded-xl border border-amber-300 bg-amber-50/60 p-3 space-y-2">
     <div className="text-[13px] font-bold text-amber-900">Atau tempel langsung dari Yakult (ylm2)</div>
-    <div className="text-[13px] text-slate-700 leading-relaxed">Di halaman Realisasi YL, salin isi satu sesi (Rumah, Toko, Pelanggan Baru, rekap). Tulis baris pertama <b>Sesi: Senin Pagi 23 November 2026</b> supaya hari, sesi, dan tanggalnya terbaca. Pelanggan Baru otomatis jadi PB di BK (Refresh jadi PB-R).</div>
     <textarea value={realImp.pasteText||""} rows={4} onChange={e=>{const v=e.target.value;setRealImp(p=>p&&{...p,pasteText:v})}} placeholder={"Sesi: Senin Pagi 23 November 2026\n## Rumah\nSON PAK | JL NUSA INDAH ... | 0,0,10,0 | N\n..."} className="w-full border border-slate-300 rounded-lg px-2.5 py-2 text-[13px] bg-white text-slate-900 font-mono"/>
     <button type="button" onClick={()=>{try{navigator.clipboard.readText().then(v=>{setRealImp(p=>p&&{...p,pasteText:v});readYlmPaste(v)}).catch(()=>setRealImp(p=>p&&{...p,err:"Clipboard tidak bisa dibaca. Tempel manual di kotak di bawah, lalu ketuk Baca teks dari Yakult."}))}catch(e){setRealImp(p=>p&&{...p,err:"Clipboard tidak bisa dibaca di perangkat ini. Tempel manual di kotak di bawah."})}}} className="w-full h-10 rounded-lg bg-slate-900 text-white text-[13px] font-bold">Tempel dari clipboard (satu ketukan)</button>
     <button type="button" onClick={readYlmPaste} className="w-full h-10 rounded-lg bg-amber-600 hover:bg-amber-700 text-white text-[13px] font-bold">Baca teks dari Yakult</button>
@@ -2484,7 +2479,6 @@ const BKPick=()=>{
      {parsed.meta.area&&<div><span className="text-slate-600">Area:</span> <b className="text-slate-900">{parsed.meta.area}</b></div>}
      {parsed.meta.cabang&&<div><span className="text-slate-600">Cabang:</span> <b className="text-slate-900">{parsed.meta.cabang}</b></div>}
      {parsed.meta.periode&&<div><span className="text-slate-600">Periode:</span> <b className="text-slate-900">{parsed.meta.periode}</b></div>}
-     {(parsed.meta.nama||parsed.meta.area||parsed.meta.tku)&&<div className="text-[13px] text-emerald-700 font-medium pt-0.5">Otomatis mengisi Profil YL saat disimpan (tetap bisa diubah manual lewat Edit biodata di Dashboard).</div>}
     </div>}
     {idc.status==="mismatch"&&<div className="rounded-xl bg-rose-50 border-2 border-rose-300 px-3 py-2.5 text-[13px] space-y-1.5"><div className="font-bold text-rose-900">⚠ Nama Yakult Lady tidak cocok</div><div className="text-rose-900 leading-relaxed">Data lama atas nama <b>{idc.old.nama||"-"}</b>{idc.old.kode&&<> ({idc.old.kode})</>}.<br/>File baru atas nama <b>{idc.neu.nama||"-"}</b>{idc.neu.kode&&<> ({idc.neu.kode})</>}.</div><div className="text-rose-800">File hanya bisa disimpan bila nama atau kode YL sama dengan data yang sudah ada.</div><label className="flex items-start gap-2 rounded-lg bg-white border border-rose-300 p-2 font-semibold text-rose-900 cursor-pointer"><input type="checkbox" checked={!!realImp.forceId} onChange={e=>setRealImp({...realImp,forceId:e.target.checked})} className="mt-0.5 shrink-0 accent-red-700"/><span>File ini memang milik YL baru. Ganti identitas dan lanjutkan (data bisa bercampur dengan data lama).</span></label></div>}
     {idc.status==="ok"&&<div className="rounded-lg bg-emerald-50 border border-emerald-200 px-3 py-1.5 text-[13px] font-semibold text-emerald-900">✓ Nama YL cocok dengan data tersimpan{idc.neu.nama?" ("+idc.neu.nama+")":""}.</div>}
@@ -2535,7 +2529,6 @@ const BKPick=()=>{
      </div>)}
      {previewRows.length>250&&<div className="px-3 py-2 text-[13px] text-slate-500 text-center">Menampilkan 250 dari {previewRows.length} baris pertama</div>}
     </div>}
-    <div className="text-[13px] text-slate-600 leading-relaxed">Transaksi langsung masuk ke <b>Realisasi BK</b> (BD&amp;Real, KP, Rekap, Evaluasi, RRK, dan Profil YL ikut terisi otomatis).</div>
     <button type="button" disabled={blocked} onClick={applyRealImp} className={btn+"w-full bg-red-700 hover:bg-red-800 text-white sticky bottom-0 disabled:opacity-40"}>Simpan ke Realisasi BK ({fmt(totKeep)} btl{plan.drop.length?" · "+plan.drop.length+" baris dilewati":""})</button>
    </div>}
   </div></div>};
@@ -2586,7 +2579,7 @@ const BKPick=()=>{
    pickDesa=w=>{setForm(f=>({...f,desa:w.desa,kecamatan:w.kecamatan||f.kecamatan,kota:w.kota||f.kota}));setDesaOpen(false);setKecPick(false)};
   return<div className="fixed inset-0 z-40 bg-black/50 flex items-end sm:items-center justify-center"><div className="bg-white rounded-t-2xl sm:rounded-2xl p-4 w-full max-w-md sm:max-w-lg max-h-[92vh] overflow-y-auto space-y-3">
    <div className="flex items-center justify-between border-b border-slate-200 pb-2.5"><b className="text-base text-slate-900">{isEdit?(instMode?"Edit "+gc.n:"Edit Pelanggan"):form.member?"Tambah Plg · "+gc.n:instMode?"Tambah "+gc.n+(form.isAwal?" (Awal)":" (PB Baru)"):form.isAwal?"Tambah Pelanggan Awal":"Tambah Pelanggan"}</b><button onClick={()=>{stopGeo();setForm(null)}} className="text-[13px] font-semibold text-slate-700 bg-slate-100 hover:bg-slate-200 px-2.5 py-1 rounded-lg">Batal</button></div>
-   {!isEdit&&form.isAwal&&<div className="rounded-xl bg-sky-50 border border-sky-200 px-3 py-2 text-[13px] text-sky-900 leading-relaxed"><b>Pelanggan Awal Area (Luar Kunjungan):</b> Untuk input pelanggan saat membuat area. Isi pesanan awal bila ada; tidak masuk penjualan dan tidak dihitung sebagai PB.</div>}
+   {!isEdit&&form.isAwal&&<div className="rounded-xl bg-sky-50 border border-sky-200 px-3 py-2 text-[13px] font-semibold text-sky-900">Pelanggan Awal Area (Luar Kunjungan)</div>}
 
    {!form.member&&<div className="text-[13px] font-semibold text-slate-700">Pilih Potensi (pilih satu)<div className="flex gap-1.5 flex-wrap mt-1.5">{CATS.map(k=><button key={k} type="button" onClick={()=>{if(form.cats.length===1&&form.cats[0]===k)return;setForm({...form,cats:[k],grp:"",jabatan:"",klas:"",pickInst:false,pq:""})}} className={"rounded-lg px-3 py-1.5 text-[13px] font-semibold border "+(form.cats[0]===k?"bg-slate-900 border-slate-900 text-white":"bg-slate-50 border-slate-300 text-slate-800")}>{k}</button>)}</div></div>}
 
@@ -2809,8 +2802,8 @@ const BKPick=()=>{
    {GRPV.map(([gl,g0,g1])=><div key={gl}><div className="px-4 pt-3 pb-1 text-[13px] font-bold uppercase tracking-wide text-slate-400">{gl}</div>{NAV.slice(g0,g1).filter(x=>!HID.includes(x[0])).map(([k,i,t])=><button key={k} type="button" onClick={()=>{if(k==="BK")setBkSel(true);setPg(k)}} className={"w-full flex items-center gap-3 px-4 py-3 text-[15px] text-left cursor-pointer "+(pg===k?"bg-red-50 text-red-700 font-bold":"text-slate-700 font-medium hover:bg-slate-50")}><Icon n={i} s={19}/>{t}</button>)}</div>)}</aside>}
   <div className="flex-1 min-w-0 min-h-0 flex flex-col">
   <header className="shrink-0 bg-red-700 text-white border-b border-red-800/40" style={{paddingTop:embedMode?"0px":"env(safe-area-inset-top,0px)"}}>
-   <div className={(compact?"h-9":"h-11")+" px-3 sm:px-5 flex items-center justify-between gap-2"}>
-    <div className="flex items-center gap-2 min-w-0">{tab&&<button type="button" onClick={()=>setSideOpen(o=>!o)} aria-label={sideOpen?"Tutup menu":"Buka menu"} className="shrink-0 -ml-1 p-1.5 rounded-lg hover:bg-red-800 active:bg-red-800 cursor-pointer"><Icon n="menu" s={22}/></button>}{pg==="BK"&&!bkSel&&<button type="button" onClick={()=>setPg("RB")} className="shrink-0 rounded-lg bg-white/15 hover:bg-white/25 active:bg-white/30 border border-white/25 text-white font-semibold text-[13px] px-2.5 py-1 whitespace-nowrap">‹ Kembali</button>}<div className={"font-bold tracking-tight truncate "+(compact?"text-[15px] leading-none":"text-base")}>{!wide&&pg==="Real"?"BD&Real":!wide&&pg==="Lapor"&&lapTab==="RRK"?"Rencana & Realisasi":cur[2]}</div></div>
+   <div className={(compact?"h-9":"h-10")+" px-2.5 sm:px-5 flex items-center justify-between gap-2"}>
+    <div className="flex items-center gap-2 min-w-0">{tab&&<button type="button" onClick={()=>setSideOpen(o=>!o)} aria-label={sideOpen?"Tutup menu":"Buka menu"} className="shrink-0 -ml-1 p-1 rounded-lg hover:bg-red-800 active:bg-red-800 cursor-pointer"><Icon n="menu" s={20}/></button>}{pg==="BK"&&!bkSel&&<button type="button" onClick={()=>setPg("RB")} className="shrink-0 rounded-lg bg-white/15 hover:bg-white/25 active:bg-white/30 border border-white/25 text-white font-semibold text-[12px] px-2 py-0.5 whitespace-nowrap">‹ Kembali</button>}<div className={"font-bold tracking-tight truncate "+(compact?"text-[15px] leading-none":"text-sm sm:text-base")}>{!wide&&pg==="Real"?"BD&Real":!wide&&pg==="Lapor"&&lapTab==="RRK"?"Rencana & Realisasi":cur[2]}</div></div>
     <div className="flex items-center gap-1.5 shrink-0">{!readOnly&&(ylId||embedMode||jossOn)&&<NotificationBell role="yl" variant="bk" currentYlName={bellName} currentYlArea={bellArea} currentYlId={bellId} currentYlBirthDate={curTglLahir} globalMonth={actYm} bkDays={S.days} />}{readOnly?<span className="bg-amber-400/20 border border-amber-200/50 text-amber-100 font-bold rounded-lg px-2 py-1 text-[13px] whitespace-nowrap">Lihat Saja</span>:embedMode?<span className="bg-white/15 border border-white/25 text-white font-bold rounded-lg px-2 py-1 text-[13px] whitespace-nowrap">Admin Edit</span>:<PWAInstallButton compact/>}<span className="bg-white/15 border border-white/25 text-white font-bold rounded-lg px-2.5 py-1 text-[13px] whitespace-nowrap">{BLS[+actYm.slice(5)-1]} <span className="sm:hidden">{actYm.slice(2,4)}</span><span className="hidden sm:inline">{actYm.slice(0,4)}</span></span>{!readOnly&&!embedMode&&onYlLogout&&<button type="button" onClick={()=>setAsk({t:"Keluar dari akun BK "+((effKp(S,jossOn).nama)||ylId||"")+"? Data offline di perangkat ini tetap aman.",okLabel:"Keluar",ok:onYlLogout})} className="shrink-0 rounded-lg bg-white/15 hover:bg-white/25 border border-white/25 text-white font-semibold text-[13px] px-2 py-1 whitespace-nowrap cursor-pointer">Keluar</button>}</div>
    </div>
   </header>
@@ -2841,15 +2834,15 @@ const BKPick=()=>{
  if(lockPage==="Peta"&&embedMode){return<div className="w-full flex-1 min-h-0 overflow-y-auto p-2.5 sm:p-3 bg-[#F4F5F7] text-slate-900" style={{fontFamily:"'Plus Jakarta Sans',system-ui,sans-serif"}}>{Peta()}</div>}
  if(embedMode){
   return<div className="w-full flex-1 min-h-0 flex flex-col bg-[#F4F5F7]">
-   <div className="shrink-0 bg-[#0C2D57] text-white px-3 py-2 flex items-center justify-between gap-2 border-b border-blue-900/60">
+   <div className="shrink-0 bg-[#0C2D57] text-white px-2.5 py-1.5 flex items-center justify-between gap-2 border-b border-blue-900/60">
     <div className="flex items-center gap-2 min-w-0 flex-1">
-     {onBackToAdmin&&<button type="button" onClick={async()=>{if((cloudDirty||(embedMode&&JSON.stringify(S)!==savedSnap))&&onSaveCloud){const ok=await handleEmbedSave(false);if(!ok){if(!window.__bkLeaveOnce){window.__bkLeaveOnce=true;say("Perubahan belum tersimpan ke Cloud. Tekan Kembali sekali lagi untuk keluar tanpa menyimpan.",false);setTimeout(()=>{window.__bkLeaveOnce=false},6000);return}}}window.__bkLeaveOnce=false;onBackToAdmin()}} className="shrink-0 px-2.5 py-1.5 rounded-lg bg-white/15 hover:bg-white/25 text-white text-[13px] font-bold whitespace-nowrap cursor-pointer"><span className="sm:hidden">← Admin</span><span className="hidden sm:inline">← Kembali ke Admin</span></button>}
+     {onBackToAdmin&&<button type="button" onClick={async()=>{if((cloudDirty||(embedMode&&JSON.stringify(S)!==savedSnap))&&onSaveCloud){const ok=await handleEmbedSave(false);if(!ok){if(!window.__bkLeaveOnce){window.__bkLeaveOnce=true;say("Perubahan belum tersimpan ke Cloud. Tekan Kembali sekali lagi untuk keluar tanpa menyimpan.",false);setTimeout(()=>{window.__bkLeaveOnce=false},6000);return}}}window.__bkLeaveOnce=false;onBackToAdmin()}} className="shrink-0 px-2 py-1 rounded-lg bg-white/15 hover:bg-white/25 text-white text-[12px] font-bold whitespace-nowrap cursor-pointer"><span className="sm:hidden">← Admin</span><span className="hidden sm:inline">← Kembali ke Admin</span></button>}
      <div className="min-w-0">
-      <div className="text-[13px] sm:text-[15px] font-bold truncate">{ylHeaderLabel||((S.kp&&S.kp.nama)||KPDEF.nama)}</div>
-      <div className="text-[13px] text-blue-200 flex items-center gap-1.5"><span>Rev #{cloudRev}</span><span>·</span><span className={cloudDirty?"text-amber-300 font-semibold":"text-emerald-300 font-semibold"}>{netWait?"Belum masuk Cloud · menunggu internet":cloudDirty?"Ada perubahan belum disimpan":"Tersinkron Cloud"}</span></div>
+      <div className="text-[13px] sm:text-[14px] font-bold truncate leading-tight">{ylHeaderLabel||((S.kp&&S.kp.nama)||KPDEF.nama)}</div>
+      <div className="text-[11px] text-blue-200 flex items-center gap-1"><span>Rev #{cloudRev}</span><span>·</span><span className={cloudDirty?"text-amber-300 font-semibold":"text-emerald-300 font-semibold"}>{netWait?"Belum masuk Cloud · menunggu internet":cloudDirty?"Ada perubahan belum disimpan":"Tersinkron Cloud"}</span></div>
      </div>
     </div>
-    <button type="button" disabled={cloudSaving} onClick={()=>handleEmbedSave(false)} className={"shrink-0 px-3 py-1.5 rounded-lg text-[13px] font-bold whitespace-nowrap cursor-pointer transition-colors "+(cloudDirty?"bg-amber-500 hover:bg-amber-600 text-slate-950 shadow-sm":"bg-emerald-600 hover:bg-emerald-700 text-white")+" disabled:opacity-50"}>{cloudSaving?"Menyimpan...":<><span className="sm:hidden">{cloudDirty?"Simpan *":"Simpan"}</span><span className="hidden sm:inline">{cloudDirty?"Simpan ke Cloud *":"Simpan ke Cloud"}</span></>}</button>
+    <button type="button" disabled={cloudSaving} onClick={()=>handleEmbedSave(false)} className={"shrink-0 px-2.5 py-1 rounded-lg text-[12px] font-bold whitespace-nowrap cursor-pointer transition-colors "+(cloudDirty?"bg-amber-500 hover:bg-amber-600 text-slate-950 shadow-sm":"bg-emerald-600 hover:bg-emerald-700 text-white")+" disabled:opacity-50"}>{cloudSaving?"Menyimpan...":<><span className="sm:hidden">{cloudDirty?"Simpan *":"Simpan"}</span><span className="hidden sm:inline">{cloudDirty?"Simpan ke Cloud *":"Simpan ke Cloud"}</span></>}</button>
    </div>
    {innerShell}
   </div>;

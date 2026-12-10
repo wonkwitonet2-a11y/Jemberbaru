@@ -674,9 +674,6 @@ export function Rata2BulananTab({ ylList = [], defaultYearMonth }: Rata2BulananT
                 {activeLabel}
               </span>
             </h3>
-            <p className="text-[10px] text-emerald-200 mt-0.5">
-              Tabel Rekapitulasi Rata-Rata Penjualan Per Yakult Lady ({activeLabel})
-            </p>
             {vsTahunLalu && (
               <p className="text-[10px] text-emerald-300 mt-1 flex items-center gap-1.5 flex-wrap">
                 <span className="bg-emerald-700/60 border border-emerald-500/40 px-2 py-0.5 rounded-full font-bold">
@@ -935,10 +932,7 @@ export function Rata2BulananTab({ ylList = [], defaultYearMonth }: Rata2BulananT
 
         {/* Footer save bar in edit mode */}
         {isEditing && (
-          <div className="p-4 bg-emerald-50 dark:bg-emerald-950/40 border-t border-emerald-200 dark:border-emerald-800 flex flex-wrap items-center justify-between gap-3">
-            <p className="text-xs text-emerald-900 font-bold flex items-center gap-2">
-              <span>💡 Setelah selesai mengubah angka di atas, klik tombol simpan untuk menyimpan permanen ke Supabase.</span>
-            </p>
+          <div className="p-4 bg-emerald-50 dark:bg-emerald-950/40 border-t border-emerald-200 dark:border-emerald-800 flex flex-wrap items-center justify-end gap-3">
             <div className="flex items-center gap-2">
               <button
                 onClick={() => setIsEditing(false)}
