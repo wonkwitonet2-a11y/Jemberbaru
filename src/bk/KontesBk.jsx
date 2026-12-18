@@ -94,6 +94,24 @@ export function KontesBk({ S, embedArea = "" }) {
         </div>
       </div>
 
+      {/* PROGRES BERJALAN (seperti blok "Hari Berjalan" di spreadsheet) */}
+      <div className={card}>
+        <div className="flex items-center justify-between gap-2">
+          <div className="text-[14px] font-bold text-slate-900">Progres Berjalan</div>
+          <span className={"shrink-0 rounded-lg border px-2 py-0.5 text-[11px] font-bold " + (h.statusBerjalan.indexOf("ATAS") >= 0 ? "bg-emerald-50 text-emerald-800 border-emerald-200" : h.statusBerjalan === "BELUM MULAI" ? "bg-slate-50 text-slate-600 border-slate-200" : "bg-red-50 text-red-700 border-red-200")}>{h.statusBerjalan}</span>
+        </div>
+        {h.hariBerjalan > 0 ? (
+          <div className="mt-2 grid grid-cols-2 gap-x-3 gap-y-1.5 text-[13px]">
+            <div><div className="text-[11px] font-semibold uppercase tracking-wide text-slate-500">Hari ke</div><div className="font-bold text-slate-900 tabular-nums">{h.hariBerjalan} dari {fmtN(h.pembagi)}</div></div>
+            <div className="text-right"><div className="text-[11px] font-semibold uppercase tracking-wide text-slate-500">Rata2 Berjalan</div><div className="font-bold text-slate-900 tabular-nums">{fmtN(Math.floor(h.rata2Berjalan))} <span className="text-[12px] font-semibold text-slate-500">/ {fmtN(h.basic)}</span></div></div>
+            <div><div className="text-[11px] font-semibold uppercase tracking-wide text-slate-500">Target Basic Sampai Hari Ini</div><div className="font-bold text-slate-900 tabular-nums">{fmtN(h.targetBerjalan)}</div></div>
+            <div className="text-right"><div className="text-[11px] font-semibold uppercase tracking-wide text-slate-500">Selisih</div><div className={"font-bold tabular-nums " + (h.selisihBerjalan >= 0 ? "text-emerald-700" : "text-red-700")}>{h.selisihBerjalan >= 0 ? "+" : ""}{fmtN(h.selisihBerjalan)}</div></div>
+          </div>
+        ) : (
+          <div className="mt-1 text-[12px] text-slate-500">Kontes belum berjalan. Setelah kunjungan pertama, progres tampil di sini.</div>
+        )}
+      </div>
+
       {/* 1. TABEL BREAKDOWN KONTES */}
       <div className={card + " !p-0 overflow-hidden"}>
         <div className="px-3 py-2 text-[14px] font-bold text-slate-900 border-b border-slate-100 flex items-center justify-between gap-2">
@@ -179,6 +197,50 @@ export function KontesBk({ S, embedArea = "" }) {
             </table>
           </div>
         </div>
+
+      {/* 2b. RINCIAN PER VARIAN (YO/OM/OS/YT) */}
+      {(() => {
+        const sv = (k.data && k.data.salesV) || {};
+        const baris = hari.filter((x) => sv[x.tgl]);
+        if (baris.length === 0) return null;
+        const jenis = ["yo", "om", "os", "yt"];
+        const akum = { yo: 0, om: 0, os: 0, yt: 0 };
+        baris.forEach((x) => jenis.forEach((j) => { akum[j] += Number(sv[x.tgl][j]) || 0; }));
+        const bagi = h.pembagi > 0 ? h.pembagi : 1;
+        return (
+          <div className={card + " !p-0 overflow-hidden"}>
+            <div className="px-3 py-2 text-[14px] font-bold text-slate-900 border-b border-slate-100">Rincian per Jenis (YO · OM · OS · YT)</div>
+            <div className="overflow-x-auto">
+              <table className="w-full text-[14px] tabular-nums">
+                <thead>
+                  <tr className="bg-slate-50 text-slate-600 text-[12px] font-bold border-b border-slate-200">
+                    <th className="px-3 py-2 text-left">Tanggal</th>
+                    {jenis.map((j) => <th key={j} className="px-2 py-2 text-right uppercase">{j}</th>)}
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-slate-100">
+                  {baris.map((x) => (
+                    <tr key={x.tgl}>
+                      <td className="px-3 py-2 font-semibold text-slate-800 whitespace-nowrap">{fmtHari(x.tgl)}</td>
+                      {jenis.map((j) => <td key={j} className="px-2 py-2 text-right text-slate-900">{fmtN(Number(sv[x.tgl][j]) || 0)}</td>)}
+                    </tr>
+                  ))}
+                </tbody>
+                <tfoot>
+                  <tr className="bg-slate-50 font-bold border-t border-slate-200 text-slate-900">
+                    <td className="px-3 py-2">Akumulasi</td>
+                    {jenis.map((j) => <td key={j} className="px-2 py-2 text-right">{fmtN(akum[j])}</td>)}
+                  </tr>
+                  <tr className="bg-slate-50 font-bold text-slate-900">
+                    <td className="px-3 py-2">Rata2 (÷ {fmtN(h.pembagi)})</td>
+                    {jenis.map((j) => <td key={j} className="px-2 py-2 text-right">{fmtN(Math.floor(akum[j] / bagi))}</td>)}
+                  </tr>
+                </tfoot>
+              </table>
+            </div>
+          </div>
+        );
+      })()}
 
       {/* 3. TABEL SAMPAH BOTOL + PB HARIAN SESUAI KUNJUNGAN */}
       <div className={card + " !p-0 overflow-hidden"}>

@@ -371,7 +371,7 @@ function rateGuard(now = () => Date.now()) {
   };
 }
 
-export function mountBkApi(app, express, { repo, getClient, lenientAuth, verifySessionToken, onPushed, onFoto, getMotivasi, getKontes, getKonvensi } = {}) {
+export function mountBkApi(app, express, { repo, getClient, lenientAuth, verifySessionToken, onPushed, onFoto, onDevice, getMotivasi, getKontes, getKonvensi } = {}) {
   let service = null;
   try {
     const r = repo || (typeof getClient === 'function' ? supabaseRepo(getClient) : null);
@@ -399,6 +399,10 @@ export function mountBkApi(app, express, { repo, getClient, lenientAuth, verifyS
       const out = await service[name](isObj(req.body) ? req.body : {});
       if (out.status === 401) guard.fail(req); else if (out.status === 200) guard.ok(req);
       res.status(out.status).json(out.body);
+      // Catat HP yang dipakai YL (model, terakhir aktif, lokasi terakhir). Tidak boleh mengganggu respons.
+      if (out.status === 200 && typeof onDevice === 'function' && isObj(req.body) && typeof req.body.yl === 'string') {
+        try { onDevice({ yl: req.body.yl.trim(), kind: name, body: req.body, ua: String(req.headers['user-agent'] || '') }); } catch (e) { /* abaikan */ }
+      }
       // Realtime: kabari HP/tab lain milik YL yang sama bahwa ada data baru (push & perintah sesi).
       if (out.status === 200 && isObj(req.body) && typeof req.body.yl === 'string') {
         const y = req.body.yl.trim();

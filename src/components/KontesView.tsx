@@ -2,7 +2,7 @@ import React from "react";
 import { safeFetchJson } from "../lib/safeFetch";
 import {
   KontesConfig, KontesRule, KontesTku, KontesProfil, KontesYlSetting, KontesHasil, KontesYlData, KontesPoinRow, KontesTier,
-  hitungKontes, kontesNormalisasi, kontesYlBawaan, kontesRentang, kontesDow, kontesRuleBawaan,
+  hitungKontes, kontesTerapkanKoreksi, kontesTotalKoreksi, kontesNormalisasi, kontesYlBawaan, kontesRentang, kontesDow, kontesRuleBawaan,
 } from "../lib/kontes";
 type KontesYlEntry = { nama: string; area?: string; status?: string };
 
@@ -503,8 +503,12 @@ export function KontesView({ ylList }: { ylList: KontesYlEntry[] }) {
     kolom.forEach((t) => { allOpen[t] = true; });
     return barisBase
       .map(({ y, a, s, rule }) => {
-        const yd = data.yl[a] || kosong;
-        const hasil: KontesHasil = hitungKontes(rule, s, yd, data.hariBuka);
+        const kor = cfg.koreksi?.[a] || {};
+        const korPb = cfg.koreksiPb?.[a] || {};
+        const korBotol = cfg.koreksiBotol?.[a] || {};
+        const yd0 = data.yl[a] || kosong;
+        const { data: yd, hariBuka: hbKor } = kontesTerapkanKoreksi(yd0, data.hariBuka, kor, { pb: korPb, botol: korBotol });
+        const hasil: KontesHasil = hitungKontes(rule, s, yd, hbKor);
         const savedBd = cfg.breakdown?.[a];
         const planMap = savedBd && Object.keys(savedBd).length > 0 ? savedBd : (yd.plan || {});
         const openPlan: Record<string, boolean> = { ...allOpen };
@@ -513,7 +517,7 @@ export function KontesView({ ylList }: { ylList: KontesYlEntry[] }) {
         const botolRule = rule.lulus.find((x) => x.k === "botol" && x.on);
         const pbRule = rule.lulus.find((x) => x.k === "pb" && x.on);
         return {
-          y, a, s, rule, hasil, planMap, planHasil,
+          y, a, s, rule, hasil, planMap, planHasil, kor, korPb, korBotol, autoSales: yd0.sales || {}, autoPb: yd0.pb || {}, autoBotol: yd0.botol || {}, varian: yd.salesV || {},
           syaratBotol: botolRule?.v || 0,
           syaratPb: pbRule?.v || 0,
           perluBasic: (s.prof === "lama" || s.prof === "helper") && !(Number(s.basic) > 0),
@@ -531,6 +535,73 @@ export function KontesView({ ylList }: { ylList: KontesYlEntry[] }) {
       if (n > 0) c.breakdown[area][tgl] = n;
       else delete c.breakdown[area][tgl];
     });
+  };
+
+  // Koreksi seperti mengetik di sel spreadsheet: isi sel = timpa angka otomatis; kosongkan sel = kembali ke angka otomatis.
+  const setKoreksiCell = (area: string, tgl: string, rawVal: string) => {
+    const txt = rawVal.trim();
+    setBdDirty(true);
+    update((c) => {
+      if (!c.koreksi) c.koreksi = {};
+      if (!c.koreksi[area]) c.koreksi[area] = {};
+      if (txt === "") delete c.koreksi[area][tgl];
+      else c.koreksi[area][tgl] = Math.max(0, Number(txt) || 0);
+      if (Object.keys(c.koreksi[area]).length === 0) delete c.koreksi[area];
+      if (Object.keys(c.koreksi).length === 0) delete c.koreksi;
+    });
+  };
+  const setKoreksiVarian = (area: string, tgl: string, v: { yo: number; om: number; os: number; yt: number }) => {
+    setBdDirty(true);
+    update((c) => {
+      if (!c.koreksi) c.koreksi = {};
+      if (!c.koreksi[area]) c.koreksi[area] = {};
+      c.koreksi[area][tgl] = { yo: Math.max(0, v.yo || 0), om: Math.max(0, v.om || 0), os: Math.max(0, v.os || 0), yt: Math.max(0, v.yt || 0) };
+    });
+  };
+  const setKoreksiLain = (jenis: "koreksiPb" | "koreksiBotol", area: string, tgl: string, rawVal: string) => {
+    const txt = rawVal.trim();
+    setBdDirty(true);
+    update((c) => {
+      if (!c[jenis]) c[jenis] = {};
+      const m = c[jenis]!;
+      if (!m[area]) m[area] = {};
+      if (txt === "") delete m[area][tgl];
+      else m[area][tgl] = Math.max(0, Number(txt) || 0);
+      if (Object.keys(m[area]).length === 0) delete m[area];
+      if (Object.keys(m).length === 0) delete c[jenis];
+    });
+  };
+  const resetKoreksiArea = (area: string) => {
+    setBdDirty(true);
+    update((c) => {
+      (["koreksi", "koreksiPb", "koreksiBotol"] as const).forEach((k) => {
+        if (c[k]) { delete (c[k] as any)[area]; if (Object.keys(c[k] as any).length === 0) delete c[k]; }
+      });
+    });
+  };
+
+  // Sel input untuk PB / botol: otomatis dari data, bisa dikoreksi seperti sel spreadsheet.
+  const inputLain = (jenis: "koreksiPb" | "koreksiBotol", a: string, t: string, kor: Record<string, number>, autoMap: Record<string, number>) => {
+    const dikoreksi = kor[t] !== undefined;
+    const auto = autoMap[t];
+    return (
+      <input
+        key={`${jenis}-${a}-${t}-${kor[t] ?? "auto"}-${auto ?? ""}`}
+        type="number"
+        inputMode="numeric"
+        defaultValue={dikoreksi ? kor[t] : (auto ?? 0)}
+        title={dikoreksi ? `Dikoreksi (otomatis: ${auto ?? 0}). Kosongkan untuk kembali ke angka otomatis.` : "Otomatis. Ketik untuk mengoreksi."}
+        onBlur={(e) => {
+          const v = e.target.value.trim();
+          if (v === "" && !dikoreksi) return;
+          if (!dikoreksi && Number(v) === Number(auto ?? 0)) return;
+          if (dikoreksi && v !== "" && Number(v) === Number(kor[t])) return;
+          setKoreksiLain(jenis, a, t, v);
+        }}
+        onKeyDown={(e) => { if (e.key === "Enter") (e.target as HTMLInputElement).blur(); }}
+        className={`w-14 px-1 py-0.5 text-xs font-semibold text-center rounded border bg-white dark:bg-neutral-800 bd-num outline-none focus:ring-1 focus:ring-red-500 text-neutral-900 dark:text-neutral-100 ${dikoreksi ? "border-amber-500" : "border-neutral-300 dark:border-neutral-700"}`}
+      />
+    );
   };
 
   const tarikBdPlan = () => {
@@ -699,7 +770,7 @@ export function KontesView({ ylList }: { ylList: KontesYlEntry[] }) {
       {/* 2. TABEL REALISASI PENJUALAN HARIAN SESUAI KUNJUNGAN */}
       <div className="bd-card overflow-hidden">
         <div className="px-3 py-1.5 border-b border-[var(--line)] text-xs sm:text-sm font-bold text-neutral-900 dark:text-neutral-100">
-          2. Realisasi Penjualan Harian (Sesuai Kunjungan)
+          2. Realisasi Penjualan Harian (Sesuai Kunjungan) — ketik di sel untuk koreksi (bingkai kuning = dikoreksi), kosongkan untuk kembali ke angka otomatis
         </div>
         <div className="bd-table-wrap max-h-[60vh]">
           <table className="bd-table">
@@ -713,10 +784,14 @@ export function KontesView({ ylList }: { ylList: KontesYlEntry[] }) {
                 <th className="px-2 py-2 bd-label">Basic</th>
                 <th className="px-2 py-2 bd-label">Absen</th>
                 <th className="px-2 py-2 bd-label">Status</th>
+                <th className="px-2 py-2 bd-label">Hari ke</th>
+                <th className="px-2 py-2 bd-label">Rata2 Berjalan</th>
+                <th className="px-2 py-2 bd-label">+/- Basic</th>
+                <th className="px-2 py-2 bd-label">Status Berjalan</th>
               </tr>
             </thead>
             <tbody>
-              {baris.map(({ y, a, s, rule, hasil: h, perluBasic }) => {
+              {baris.map(({ y, a, s, rule, hasil: h, perluBasic, kor, autoSales }) => {
                 const per = new Map(h.hari.map((x) => [x.tgl, x]));
                 const avgOk = !perluBasic && h.rata2 >= h.basic;
                 const isBaru = s.prof === "baruA" || s.prof === "baruB";
@@ -729,9 +804,27 @@ export function KontesView({ ylList }: { ylList: KontesYlEntry[] }) {
                       {kolom.map((t) => {
                         const x = per.get(t);
                         if (!x || !x.kunjungan) return <td key={t} className="px-2 py-1 bd-sub">·</td>;
+                        const dikoreksi = kor[t] !== undefined;
+                        const auto = autoSales[t];
                         return (
-                          <td key={t} className={`px-2 py-1 bd-num ${x.absen ? "bd-bad-text font-bold" : "text-neutral-900 dark:text-neutral-100"}`}>
-                            {x.sales === null ? "–" : fmtN(x.sales)}
+                          <td key={t} className="px-1 py-1">
+                            <input
+                              key={`${a}-${t}-${kor[t] ?? "auto"}-${auto ?? ""}`}
+                              type="number"
+                              inputMode="numeric"
+                              defaultValue={dikoreksi ? kontesTotalKoreksi(kor[t]) : (auto ?? "")}
+                              placeholder="–"
+                              title={dikoreksi ? `Dikoreksi (otomatis: ${auto ?? "kosong"}). Kosongkan untuk kembali ke angka otomatis.` : "Otomatis dari BD & Realisasi. Ketik untuk mengoreksi."}
+                              onBlur={(e) => {
+                                const v = e.target.value.trim();
+                                if (v === "" && !dikoreksi) return;
+                                if (!dikoreksi && auto !== undefined && Number(v) === Number(auto)) return;
+                                if (dikoreksi && v !== "" && typeof kor[t] === "number" && Number(v) === Number(kor[t])) return;
+                                setKoreksiCell(a, t, v);
+                              }}
+                              onKeyDown={(e) => { if (e.key === "Enter") (e.target as HTMLInputElement).blur(); }}
+                              className={`w-16 px-1 py-0.5 text-xs font-semibold text-center rounded border bg-white dark:bg-neutral-800 bd-num outline-none focus:ring-1 focus:ring-red-500 ${dikoreksi ? "border-amber-500" : "border-neutral-300 dark:border-neutral-700"} ${x.absen ? "bd-bad-text" : "text-neutral-900 dark:text-neutral-100"}`}
+                            />
                           </td>
                         );
                       })}
@@ -746,6 +839,10 @@ export function KontesView({ ylList }: { ylList: KontesYlEntry[] }) {
                         {perluBasic ? <span className="bd-chip bd-chip-bad">Isi basic</span>
                           : <span className={`bd-chip ${h.status === "LULUS" ? "bd-chip-ok" : "bd-chip-bad"}`}>{h.status}</span>}
                       </td>
+                      <td className="px-2 py-1 bd-num">{h.hariBerjalan || "–"}</td>
+                      <td className="px-2 py-1 bd-num">{h.hariBerjalan ? fmtN(Math.floor(h.rata2Berjalan)) : "–"}</td>
+                      <td className={`px-2 py-1 bd-num font-semibold ${h.selisihBerjalan >= 0 ? "bd-ok-text" : "bd-bad-text"}`}>{perluBasic || !h.hariBerjalan ? "–" : fmtN(h.selisihBerjalan)}</td>
+                      <td className="px-2 py-1 text-[10px] font-bold whitespace-nowrap">{perluBasic ? "–" : h.statusBerjalan}</td>
                     </tr>
                   );
                 })}
@@ -765,7 +862,7 @@ export function KontesView({ ylList }: { ylList: KontesYlEntry[] }) {
                     <td className="px-2 py-1.5 bd-num">{fmtN(baris.reduce((acc, b) => acc + Math.floor(b.hasil.rata2), 0))}</td>
                     <td className="px-2 py-1.5 bd-num">{fmtN(baris.reduce((acc, b) => acc + b.hasil.basic, 0))}</td>
                     <td className="px-2 py-1.5 bd-num">{baris.reduce((acc, b) => acc + b.hasil.absenKali, 0)}x</td>
-                    <td className="px-2 py-1.5" />
+                    <td className="px-2 py-1.5" colSpan={5} />
                   </tr>
                 )}
               </tbody>
@@ -773,10 +870,84 @@ export function KontesView({ ylList }: { ylList: KontesYlEntry[] }) {
           </div>
         </div>
 
+      {/* 2b. RINCIAN PENJUALAN PER VARIAN (YO/OM/OS/YT) PER KUNJUNGAN */}
+      <div className="bd-card overflow-hidden">
+        <div className="px-3 py-1.5 border-b border-[var(--line)] text-xs sm:text-sm font-bold text-neutral-900 dark:text-neutral-100">
+          2b. Rincian per Varian (YO · OM · OS · YT) — ketik di sel untuk koreksi; total harian = jumlah 4 varian
+        </div>
+        <div className="bd-table-wrap max-h-[60vh]">
+          <table className="bd-table">
+            <thead className="sticky top-0 z-20" style={{ background: "var(--bg-card)" }}>
+              <tr>
+                <th className="sticky left-0 z-30 px-2 py-2 text-left bd-label" style={{ background: "var(--bg-card)" }}>YL</th>
+                <th className="px-2 py-2 text-left bd-label">Varian</th>
+                {kolom.map((t) => <th key={t} className="px-2 py-2 bd-label">{fmtTgl(t)}</th>)}
+                <th className="px-2 py-2 bd-label">Akumulasi</th>
+                <th className="px-2 py-2 bd-label">Rata2 Akhir</th>
+              </tr>
+            </thead>
+            <tbody>
+              {baris.map(({ y, a, hasil: h, kor, korPb, korBotol, varian }) => {
+                const per = new Map(h.hari.map((x) => [x.tgl, x]));
+                const adaKoreksi = Object.keys(kor).length + Object.keys(korPb).length + Object.keys(korBotol).length > 0;
+                return (
+                  <React.Fragment key={a}>
+                    {(["yo", "om", "os", "yt"] as const).map((v, vi) => {
+                      let akum = 0;
+                      return (
+                        <tr key={v}>
+                          {vi === 0 && (
+                            <td rowSpan={4} className="sticky left-0 z-10 px-2 py-1 text-left font-semibold whitespace-nowrap text-neutral-900 dark:text-neutral-100" style={{ background: "var(--bg-card)" }}>
+                              {y.nama}
+                              {adaKoreksi && (
+                                <button type="button" onClick={() => resetKoreksiArea(a)} className="block mt-1 text-[10px] font-bold text-amber-700 dark:text-amber-300 underline">
+                                  ↺ reset koreksi
+                                </button>
+                              )}
+                            </td>
+                          )}
+                          <td className="px-2 py-1 text-left text-xs font-bold uppercase">{v}</td>
+                          {kolom.map((t) => {
+                            const x = per.get(t);
+                            if (!x || !x.kunjungan) return <td key={t} className="px-2 py-1 bd-sub">·</td>;
+                            const cur = varian[t] || { yo: 0, om: 0, os: 0, yt: 0 };
+                            akum += cur[v];
+                            const dikoreksi = typeof kor[t] === "object";
+                            return (
+                              <td key={t} className="px-1 py-1">
+                                <input
+                                  key={`${a}-${t}-${v}-${cur[v]}-${dikoreksi ? "k" : "a"}`}
+                                  type="number"
+                                  inputMode="numeric"
+                                  defaultValue={cur[v]}
+                                  onBlur={(e) => {
+                                    const n = Math.max(0, Number(e.target.value) || 0);
+                                    if (n === cur[v]) return;
+                                    setKoreksiVarian(a, t, { ...cur, [v]: n });
+                                  }}
+                                  onKeyDown={(e) => { if (e.key === "Enter") (e.target as HTMLInputElement).blur(); }}
+                                  className={`w-14 px-1 py-0.5 text-xs font-semibold text-center rounded border bg-white dark:bg-neutral-800 bd-num outline-none focus:ring-1 focus:ring-red-500 text-neutral-900 dark:text-neutral-100 ${dikoreksi ? "border-amber-500" : "border-neutral-300 dark:border-neutral-700"}`}
+                                />
+                              </td>
+                            );
+                          })}
+                          <td className="px-2 py-1 bd-num font-bold">{fmtN(akum)}</td>
+                          <td className="px-2 py-1 bd-num">{h.pembagi > 0 ? fmtN(Math.floor(akum / h.pembagi)) : "–"}</td>
+                        </tr>
+                      );
+                    })}
+                  </React.Fragment>
+                );
+              })}
+            </tbody>
+          </table>
+        </div>
+      </div>
+
       {/* 3. TABEL SAMPAH BOTOL + PB HARIAN SESUAI KUNJUNGAN */}
       <div className="bd-card overflow-hidden">
         <div className="px-3 py-1.5 border-b border-[var(--line)] text-xs sm:text-sm font-bold text-neutral-900 dark:text-neutral-100">
-          3. Sampah Botol &amp; PB Harian (Sesuai Kunjungan)
+          3. Sampah Botol &amp; PB Harian (Sesuai Kunjungan) — ketik di sel untuk koreksi
         </div>
         <div className="bd-table-wrap max-h-[60vh]">
           <table className="bd-table">
@@ -790,7 +961,7 @@ export function KontesView({ ylList }: { ylList: KontesYlEntry[] }) {
               </tr>
             </thead>
             <tbody>
-              {baris.map(({ y, a, s, hasil: h, syaratBotol, syaratPb }) => {
+              {baris.map(({ y, a, s, hasil: h, syaratBotol, syaratPb, korPb, korBotol, autoPb, autoBotol }) => {
                 const per = new Map(h.hari.map((x) => [x.tgl, x]));
                 const okBotol = !syaratBotol || h.totalBotol >= syaratBotol;
                 const okPb = !syaratPb || h.totalPb >= syaratPb;
@@ -806,7 +977,7 @@ export function KontesView({ ylList }: { ylList: KontesYlEntry[] }) {
                         {kolom.map((t) => {
                           const x = per.get(t);
                           if (!x || !x.kunjungan) return <td key={t} className="px-2 py-1 bd-sub">·</td>;
-                          return <td key={t} className={`px-2 py-1 bd-num ${x.botol > 0 ? "text-neutral-900 dark:text-neutral-100" : "bd-sub"}`}>{x.botol > 0 ? fmtN(x.botol) : "0"}</td>;
+                          return <td key={t} className="px-1 py-1">{inputLain("koreksiBotol", a, t, korBotol, autoBotol)}</td>;
                         })}
                         <td className={`px-2 py-1 bd-num font-bold ${okBotol ? "bd-ok-text" : "bd-bad-text"}`}>{fmtN(h.totalBotol)}</td>
                         <td className="px-2 py-1 bd-num text-xs">{syaratBotol ? `${fmtN(syaratBotol)} ${okBotol ? "✓" : "✗"}` : "–"}</td>
@@ -816,7 +987,7 @@ export function KontesView({ ylList }: { ylList: KontesYlEntry[] }) {
                         {kolom.map((t) => {
                           const x = per.get(t);
                           if (!x || !x.kunjungan) return <td key={t} className="px-2 py-1 bd-sub">·</td>;
-                          return <td key={t} className={`px-2 py-1 bd-num ${x.pb > 0 ? "text-neutral-900 dark:text-neutral-100" : "bd-sub"}`}>{x.pb > 0 ? fmtN(x.pb) : "0"}</td>;
+                          return <td key={t} className="px-1 py-1">{inputLain("koreksiPb", a, t, korPb, autoPb)}</td>;
                         })}
                         <td className={`px-2 py-1 bd-num font-bold ${okPb ? "bd-ok-text" : "bd-bad-text"}`}>{fmtN(h.totalPb)}</td>
                         <td className="px-2 py-1 bd-num text-xs">{syaratPb ? `${fmtN(syaratPb)} ${okPb ? "✓" : "✗"}` : "–"}</td>

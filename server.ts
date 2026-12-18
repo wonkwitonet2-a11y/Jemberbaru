@@ -707,6 +707,80 @@ async function verifyYlAccess(ylId: string, token: string): Promise<boolean> {
   return list.some((y: any) => y && String(y.status || "").toLowerCase() !== "off" && [y.kodeYl, y.nik, y.yl_id].some((v: any) => v && String(v) === ylId));
 }
 
+
+// ---------------------------------------------------------------------------
+// Perangkat HP per akun YL: model, terakhir aktif, dan lokasi terakhir.
+// Dicatat dari permintaan sinkron BK yang sudah ada (pull/push/sesi/jejak). Lokasi hanya
+// masuk bila HP memang sedang mengirim titik jejak (sesi kerja berjalan dan Joss terbuka).
+// ---------------------------------------------------------------------------
+let ylDeviceSaveAt = 0;
+function ylDeviceLabelFromUa(ua: string): string {
+  const u = String(ua || "");
+  let model = "";
+  const am = u.match(/Android[ \d.]*;\s*([^;)]+?)(?:\s+Build|\))/i);
+  if (am) model = am[1].trim();
+  else if (/iPhone/i.test(u)) model = "iPhone";
+  else if (/iPad/i.test(u)) model = "iPad";
+  else if (/Windows/i.test(u)) model = "Windows";
+  else if (/Macintosh/i.test(u)) model = "Mac";
+  let os = "";
+  const av = u.match(/Android ([\d.]+)/i);
+  const iv = u.match(/OS (\d+[_\d]*) like Mac/i);
+  if (av) os = `Android ${av[1]}`; else if (iv) os = `iOS ${iv[1].replace(/_/g, ".")}`;
+  const br = /SamsungBrowser/i.test(u) ? "Samsung Internet" : /Edg\//i.test(u) ? "Edge" : /Firefox/i.test(u) ? "Firefox" : /; wv\)/i.test(u) ? "Apk/WebView" : /Chrome/i.test(u) ? "Chrome" : /Safari/i.test(u) ? "Safari" : "";
+  return [model || "HP tidak dikenal", os, br].filter(Boolean).join(" · ").slice(0, 80);
+}
+function recordYlDevice(info: { yl: string; kind: string; body: any; ua: string }) {
+  const yl = String(info?.yl || "").trim();
+  if (!/^[A-Za-z0-9_-]{2,40}$/.test(yl)) return;
+  const body = info.body || {};
+  const ua = String(info.ua || "").slice(0, 300);
+  const rawId = String(body.device_id || "").trim();
+  const id = /^[A-Za-z0-9_-]{6,64}$/.test(rawId)
+    ? rawId
+    : "ua_" + crypto.createHash("sha1").update(ua || "unknown").digest("hex").slice(0, 12);
+  const custom = String(body.device_label || "").replace(/[\u0000-\u001f]/g, "").trim().slice(0, 60);
+  const label = custom || ylDeviceLabelFromUa(ua);
+  const db: any = loadData();
+  if (!db.ylDevices || typeof db.ylDevices !== "object") db.ylDevices = {};
+  if (!db.ylDevices[yl]) db.ylDevices[yl] = {};
+  const now = Date.now();
+  let d = db.ylDevices[yl][id];
+  let perluSimpan = false;
+  if (!d) {
+    // Batasi jumlah HP per akun agar data tidak membengkak.
+    const ids = Object.keys(db.ylDevices[yl]);
+    if (ids.length >= 8) {
+      ids.sort((a, b) => (db.ylDevices[yl][a].last || 0) - (db.ylDevices[yl][b].last || 0));
+      delete db.ylDevices[yl][ids[0]];
+    }
+    d = db.ylDevices[yl][id] = { id, label, ua, first: now, last: now, n: 0 };
+    perluSimpan = true;
+  }
+  if (d.label !== label) { d.label = label; perluSimpan = true; }
+  if (now - (d.last || 0) > 5 * 60 * 1000) perluSimpan = true;
+  d.last = now;
+  d.n = (d.n || 0) + 1;
+  if (info.kind === "jejak" && Array.isArray(body.points) && body.points.length) {
+    const pts = body.points.filter((p: any) => p && Number.isFinite(Number(p.lat)) && Number.isFinite(Number(p.lng)) && Number.isFinite(Number(p.t)));
+    pts.sort((a: any, b: any) => Number(a.t) - Number(b.t));
+    const p = pts[pts.length - 1];
+    if (p && Number(p.t) > (d.loc?.t || 0)) {
+      d.loc = { lat: Number(p.lat), lng: Number(p.lng), acc: p.acc == null ? null : Math.round(Number(p.acc)), t: Number(p.t) };
+      if (now - ylDeviceSaveAt > 30 * 1000) perluSimpan = true;
+    }
+  }
+  if (perluSimpan) {
+    ylDeviceSaveAt = now;
+    void saveData(db).catch((e: any) => console.warn("[ylDevices] gagal simpan:", e?.message || e));
+  }
+}
+function catatAksesLokasi(db: any, yl: string, aksi: string) {
+  if (!Array.isArray(db.ylLokasiLog)) db.ylLokasiLog = [];
+  db.ylLokasiLog.push({ t: Date.now(), yl, aksi });
+  if (db.ylLokasiLog.length > 300) db.ylLokasiLog = db.ylLokasiLog.slice(-300);
+}
+
 function isManagerReq(req: express.Request, db: any): boolean {
   const roleRaw = String(req.headers["x-joss-role"] || "").trim().toLowerCase();
   if (roleRaw !== "manager" && roleRaw !== "a") return false;
@@ -3414,6 +3488,8 @@ async function kontesTarikData(db: any, cfg: any, qMulai?: any, qSelesai?: any):
         sales: Record<string, number>;
         pb: Record<string, number>;
         botol: Record<string, number>;
+        pdm?: Record<string, { yo: number; om: number; os: number; yt: number }>;
+        salesV?: Record<string, { yo: number; om: number; os: number; yt: number }>;
         plan?: Record<string, number>;
         arsipBulan: Record<string, { akm?: number; rata2?: number; hari?: number; botol?: number }>;
       }>;
@@ -3439,13 +3515,15 @@ async function kontesTarikData(db: any, cfg: any, qMulai?: any, qSelesai?: any):
     sales: Record<string, number>;
     pb: Record<string, number>;
     botol: Record<string, number>;
+    pdm: Record<string, { yo: number; om: number; os: number; yt: number }>;
+    salesV: Record<string, { yo: number; om: number; os: number; yt: number }>;
     plan: Record<string, number>;
     arsipBulan: Record<string, { akm?: number; rata2?: number; hari?: number; botol?: number }>;
   }> = {};
   ylList.forEach((y: any) => {
     const a = normArea(y.area || areaPrefix(y.nama));
     if (!a) return;
-    out[a] = { nama: y.nama, area: a, sales: {}, pb: {}, botol: {}, plan: {}, arsipBulan: {} };
+    out[a] = { nama: y.nama, area: a, sales: {}, pb: {}, botol: {}, pdm: {}, salesV: {}, plan: {}, arsipBulan: {} };
   });
 
   const syaratArsip: Record<string, number> = {};
@@ -3508,7 +3586,10 @@ async function kontesTarikData(db: any, cfg: any, qMulai?: any, qSelesai?: any):
         const d = days[dn] || {};
         const v = (Number(d.yo) || 0) + (Number(d.om) || 0) + (Number(d.os) || 0) + (Number(d.yt) || 0);
         if (v > 0) hariBuka[tgl] = true;
-        if (a && out[a]) out[a].sales[tgl] = v;
+        if (a && out[a]) {
+          out[a].sales[tgl] = v;
+          out[a].salesV[tgl] = { yo: Number(d.yo) || 0, om: Number(d.om) || 0, os: Number(d.os) || 0, yt: Number(d.yt) || 0 };
+        }
       });
     });
 
@@ -3617,6 +3698,16 @@ async function kontesTarikData(db: any, cfg: any, qMulai?: any, qSelesai?: any):
       }
     }
   }
+  // PDM harian (LHPP) per area: dipakai syarat "PDM 4 varian".
+  tanggal.forEach((tgl) => {
+    const dayPdm = db.lhppPdm?.[tgl];
+    if (!dayPdm || typeof dayPdm !== "object") return;
+    Object.keys(out).forEach((a) => {
+      const p = dayPdm[a]?.pdmHariIni;
+      if (!p) return;
+      out[a].pdm[tgl] = { yo: Number(p.yo) || 0, om: Number(p.om) || 0, os: Number(p.os) || 0, yt: Number(p.yt) || 0 };
+    });
+  });
   return { ok: true, mulai, selesai, hariBuka, syaratArsip, yl: out };
 }
 
@@ -3834,6 +3925,15 @@ async function getKontesForBk(ylRow: any): Promise<any | null> {
   const rule = cfg.rules[s.tku];
   const hariBuka: Record<string, boolean> = {};
   Object.keys(all.hariBuka || {}).forEach((t) => { if (t >= rule.mulai && t <= rule.selesai) hariBuka[t] = true; });
+  // Koreksi realisasi dari admin menimpa angka otomatis (sama seperti tabel Realisasi di admin).
+  const totalKor = (v: any): number => (typeof v === "number" ? v : (Number(v?.yo) || 0) + (Number(v?.om) || 0) + (Number(v?.os) || 0) + (Number(v?.yt) || 0));
+  const koreksi: Record<string, number> = {};
+  Object.entries(cfg.koreksi?.[area] || {}).forEach(([t, v]) => { koreksi[t] = totalKor(v); });
+  Object.keys(koreksi).forEach((t) => { if (t >= rule.mulai && t <= rule.selesai) hariBuka[t] = true; });
+  const salesV: Record<string, any> = { ...(mine.salesV || {}) };
+  Object.entries(cfg.koreksi?.[area] || {}).forEach(([t, v]: [string, any]) => {
+    if (v && typeof v === "object") salesV[t] = { yo: Number(v.yo) || 0, om: Number(v.om) || 0, os: Number(v.os) || 0, yt: Number(v.yt) || 0 };
+  });
   const breakdown = cfg.breakdown?.[area] && Object.keys(cfg.breakdown[area]).length > 0 ? cfg.breakdown[area] : (mine.plan || {});
   return withV({
     on: true,
@@ -3842,7 +3942,7 @@ async function getKontesForBk(ylRow: any): Promise<any | null> {
     setting: s,
     rule,
     breakdown,
-    data: { sales: mine.sales || {}, pb: mine.pb || {}, botol: mine.botol || {} },
+    data: { sales: { ...(mine.sales || {}), ...koreksi }, pb: { ...(mine.pb || {}), ...(cfg.koreksiPb?.[area] || {}) }, botol: { ...(mine.botol || {}), ...(cfg.koreksiBotol?.[area] || {}) }, pdm: mine.pdm || {}, salesV },
     hariBuka,
   });
 }
@@ -8246,7 +8346,7 @@ async function startServer() {
       process.env.SUPABASE_SERVICE_ROLE_KEY || process.env.SUPABASE_SERVICE_KEY || ""
     ).trim();
     if (isValidHttpUrlServer(sbUrl) && sbServiceKey && bkAdminHandle?.repo?.mode !== "memory") {
-      await mountBkApi(app, express, { lenientAuth: BK_LENIENT_AUTH, getClient: () => supabase, verifySessionToken: verifyBkSessionToken, onPushed: onBkPushed, onFoto: onBkFoto, getMotivasi: getMotivasiForBk, getKontes: getKontesForBk });
+      await mountBkApi(app, express, { lenientAuth: BK_LENIENT_AUTH, getClient: () => supabase, verifySessionToken: verifyBkSessionToken, onPushed: onBkPushed, onFoto: onBkFoto, onDevice: recordYlDevice, getMotivasi: getMotivasiForBk, getKontes: getKontesForBk });
     } else if (process.env.K_SERVICE && !process.env.BK_ALLOW_MEMORY && !bkAdminHandle?.repo?.persisted) {
       // Cloud Run tanpa Supabase siap: data di memori akan hilang saat restart / pindah instance.
       // Tolak sinkron agar HP YL TIDAK menandai data "sudah masuk Cloud" padahal tidak tersimpan permanen.
@@ -8262,12 +8362,43 @@ async function startServer() {
         verifySessionToken: verifyBkSessionToken,
         onPushed: onBkPushed,
         onFoto: onBkFoto,
+        onDevice: recordYlDevice,
         getMotivasi: getMotivasiForBk,
         getKontes: getKontesForBk,
       });
       console.log("[bkApi] Berjalan dalam mode memori bersama dengan bkAdminApi (tabel BK Supabase belum siap / pratinjau).");
     }
   }
+
+
+  // Admin: daftar HP per akun YL + lokasi terakhir tiap HP (hanya manager).
+  app.get("/api/yl-devices", async (req, res) => {
+    const db: any = loadData();
+    if (!isManagerReq(req, db)) return res.status(401).json({ ok: false, error: "Hanya manager." });
+    const yl = String(req.query.yl || "").trim();
+    const src = db.ylDevices && typeof db.ylDevices === "object" ? db.ylDevices : {};
+    const out: Record<string, any[]> = {};
+    Object.keys(src).forEach((k) => {
+      if (yl && k !== yl) return;
+      out[k] = Object.values(src[k] || {})
+        .map((d: any) => ({ id: d.id, label: d.label, first: d.first, last: d.last, loc: d.loc || null }))
+        .sort((a: any, b: any) => (b.last || 0) - (a.last || 0));
+    });
+    if (yl) { catatAksesLokasi(db, yl, "lihat"); void saveData(db).catch(() => {}); }
+    res.set("Cache-Control", "no-store");
+    res.json({ ok: true, now: Date.now(), devices: out, log: (Array.isArray(db.ylLokasiLog) ? db.ylLokasiLog : []).slice(-15).reverse() });
+  });
+  app.post("/api/yl-devices/hapus", express.json(), async (req, res) => {
+    const db: any = loadData();
+    if (!isManagerReq(req, db)) return res.status(401).json({ ok: false, error: "Hanya manager." });
+    const yl = String(req.body?.yl || "").trim(); const id = String(req.body?.id || "").trim();
+    if (yl && id && db.ylDevices?.[yl]?.[id]) {
+      delete db.ylDevices[yl][id];
+      catatAksesLokasi(db, yl, "hapus perangkat");
+      await saveData(db);
+    }
+    res.json({ ok: true });
+  });
 
   // API 404 Fallback - Ensure non-existent /api routes return JSON, not HTML
   app.all("/api/*", (req, res) => {

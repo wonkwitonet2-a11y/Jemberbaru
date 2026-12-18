@@ -2,6 +2,7 @@ import React, { useCallback, useEffect, useMemo, useRef, useState } from "react"
 import { snapRoute, type LL } from "../lib/snapRoute";
 import { getStoredManagerPin } from "../lib/storage";
 import { useBkSignal } from "../lib/useBkSignal";
+import { YlPerangkatCard } from "./YlPerangkatCard";
 
 import { lazyWithRetry } from "../lib/lazyWithRetry";
 
@@ -413,6 +414,8 @@ export function SesiKerjaView({ managerPin }: SesiKerjaViewProps) {
         {info && <div className="text-xs rounded-lg border border-emerald-200 bg-emerald-50 text-emerald-900 px-3 py-2">{info}</div>}
         
       </div>
+
+      <YlPerangkatCard items={items} headers={headers} onMuat={() => void muat(true)} />
 
       {loading && !items.length ? (
         <div className="text-sm text-neutral-500 p-4">Memuat…</div>

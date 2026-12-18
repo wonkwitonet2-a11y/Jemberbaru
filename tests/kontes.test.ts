@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { hitungKontes, kontesRuleBawaan, kontesYlBawaan, kontesRentang, kontesNormalisasi } from "../src/lib/kontes.ts";
+import { hitungKontes, kontesTerapkanKoreksi, kontesRuleBawaan, kontesYlBawaan, kontesRentang, kontesNormalisasi } from "../src/lib/kontes.ts";
 
 const buka = (r: ReturnType<typeof kontesRuleBawaan>, tgls: string[]) => Object.fromEntries(tgls.map(t => [t, true]));
 
@@ -48,7 +48,8 @@ test("rata-rata, kenaikan, botol, dan lulus", () => {
   const sales: Record<string, number> = {};
   const tg = kontesRentang(r.mulai, r.selesai).filter(t => r.hari.includes(new Date(t + "T00:00:00Z").getUTCDay()));
   tg.forEach(t => { sales[t] = 340; }); // 340 per hari kunjungan
-  const h = hitungKontes(r, s, { sales, pb: { "2027-01-10": 70 }, botol: { "2027-01-10": 1200, "2027-02-02": 999 } }, buka(r, tg));
+  const pdm = Object.fromEntries(tg.map(t => [t, { yo: 1, om: 1, os: 1, yt: 1 }]));
+  const h = hitungKontes(r, s, { sales, pb: { "2027-01-10": 70 }, botol: { "2027-01-10": 1200, "2027-02-02": 999 }, pdm }, buka(r, tg));
   assert.equal(h.pembagi, 34);
   assert.equal(h.totalBotol, 1200); // Februari di luar periode botol
   assert.equal(h.poinBotol, 100);
@@ -74,7 +75,7 @@ test("Baru B: tidak dapat bonus botol & kenaikan, dapat bonus lain; Baru A pakai
 
 test("Dropping ganjil: periode 33 hari, hari Sen/Rab/Jum, Senin kolom B", () => {
   const r = kontesRuleBawaan("ganjil");
-  assert.equal(kontesRentang(r.mulai, r.selesai).length, 33);
+  assert.equal(kontesRentang(r.mulai, r.selesai).length, 33); // kalender 33 hari, pembagi kontes diisi 34
   const s = { ...kontesYlBawaan(), tku: "ganjil" as const, basic: 500 };
   const sales = { "2027-01-04": 850, "2027-01-06": 550 };
   const h = hitungKontes(r, s, { sales, pb: {}, botol: {} }, buka(r, Object.keys(sales)));
@@ -122,3 +123,55 @@ test("normalisasi breakdown serta totalBonus terpisah dan pb/botol harian", () =
   assert.equal(h.totalPoin, h.poinHarian + h.totalBonus);
 });
 
+
+test("DP1 ganjil: pembagi 34, pengali 2 hanya tanggal revisi, syarat PDM 4 varian otomatis", () => {
+  const r = kontesRuleBawaan("ganjil");
+  assert.equal(r.pembagi, 34);
+  assert.deepEqual(r.dbl, ["2027-01-04", "2027-01-06", "2027-01-08", "2027-01-11", "2027-01-18", "2027-01-25", "2027-02-01"]);
+  const s = { ...kontesYlBawaan(), tku: "ganjil" as const, basic: 50 };
+  const tgls = ["2027-01-04", "2027-01-06", "2027-01-08"];
+  const sales = { "2027-01-04": 1100, "2027-01-06": 650, "2027-01-08": 650 };
+  const pdmOk = { yo: 1, om: 1, os: 1, yt: 1 };
+  const lengkap = hitungKontes(r, s, { sales, pb: { "2027-01-04": 70 }, botol: { "2027-01-10": 700 }, pdm: { "2027-01-04": pdmOk, "2027-01-06": pdmOk, "2027-01-08": pdmOk } }, buka(r, tgls));
+  assert.equal(lengkap.pembagi, 34);
+  assert.equal(lengkap.status, "LULUS");
+  const kurang = hitungKontes(r, s, { sales, pb: { "2027-01-04": 70 }, botol: { "2027-01-10": 700 }, pdm: { "2027-01-04": pdmOk, "2027-01-06": { ...pdmOk, yt: 0 }, "2027-01-08": pdmOk } }, buka(r, tgls));
+  assert.equal(kurang.status, "BELUM LULUS");
+  assert.ok(kurang.syarat.some(x => x.teks.includes("2 dari 3") && !x.ok));
+});
+
+test("koreksi realisasi menimpa otomatis dan progres berjalan seperti sheet", () => {
+  const r = kontesRuleBawaan("ganjil");
+  const s = { ...kontesYlBawaan(), tku: "ganjil" as const, basic: 600 };
+  const d = { sales: { "2027-01-04": 500 }, pb: {}, botol: {} };
+  const kor = { "2027-01-04": 900, "2027-01-06": 700 };
+  const { data, hariBuka } = kontesTerapkanKoreksi(d, { "2027-01-04": true }, kor);
+  assert.equal(data.sales["2027-01-04"], 900);
+  assert.equal(hariBuka["2027-01-06"], true);
+  const h = hitungKontes(r, s, data, hariBuka);
+  assert.equal(h.hariBerjalan, 3); // kunjungan 4 Jan (hari 1) dan 6 Jan (hari 3)
+  assert.equal(h.targetBerjalan, 1800);
+  assert.equal(h.selisihBerjalan, -200);
+  assert.equal(h.statusBerjalan, "DI BAWAH BASIC");
+  assert.equal(hitungKontes(r, s, { sales: {}, pb: {}, botol: {} }, {}).statusBerjalan, "BELUM MULAI");
+  const n = kontesNormalisasi({ koreksi: { "201": { "2027-01-04": 800, "bukan-tgl": 5, "2027-01-05": -3 } } });
+  assert.deepEqual(n.koreksi, { "201": { "2027-01-04": 800 } });
+});
+
+test("koreksi PB, botol, dan rincian varian", () => {
+  const r = kontesRuleBawaan("ganjil");
+  const s = { ...kontesYlBawaan(), tku: "ganjil" as const, basic: 100 };
+  const d = { sales: { "2027-01-04": 500 }, salesV: { "2027-01-04": { yo: 300, om: 100, os: 50, yt: 50 } }, pb: { "2027-01-04": 5 }, botol: { "2027-01-04": 10 } };
+  const { data, hariBuka } = kontesTerapkanKoreksi(d, { "2027-01-04": true },
+    { "2027-01-04": { yo: 400, om: 100, os: 50, yt: 80 } },
+    { pb: { "2027-01-04": 70 }, botol: { "2027-01-04": 1200 } });
+  assert.equal(data.sales["2027-01-04"], 630);
+  assert.equal(data.salesV!["2027-01-04"].yt, 80);
+  const h = hitungKontes(r, s, data, hariBuka);
+  assert.equal(h.totalPb, 70);
+  assert.equal(h.totalBotol, 1200);
+  const n = kontesNormalisasi({ koreksi: { "201": { "2027-01-04": { yo: 1, om: "2", os: -4, yt: 3 } } }, koreksiPb: { "201": { "2027-01-04": 9, "x": 1 } }, koreksiBotol: { "201": { "2027-01-05": "" } } });
+  assert.deepEqual(n.koreksi, { "201": { "2027-01-04": { yo: 1, om: 2, os: 0, yt: 3 } } });
+  assert.deepEqual(n.koreksiPb, { "201": { "2027-01-04": 9 } });
+  assert.equal(n.koreksiBotol, undefined);
+});

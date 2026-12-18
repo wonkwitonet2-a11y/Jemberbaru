@@ -8,7 +8,7 @@ export type KontesProfil = "lama" | "baruA" | "baruB" | "helper";
 export interface KontesPoinRow { a: number; b: number; p: number }
 export interface KontesTier { min: number; p: number }
 export interface KontesLulusItem {
-  k: "avg" | "pb" | "botol" | "cek";
+  k: "avg" | "pb" | "botol" | "pdm" | "cek";
   l: string;
   v?: number;
   on: boolean;
@@ -65,16 +65,32 @@ export interface KontesConfig {
   yl: Record<string, KontesYlSetting>;
   /** Breakdown (target penjualan harian) kontes per area -> { YYYY-MM-DD: jumlah }. */
   breakdown?: Record<string, Record<string, number>>;
+  /** Koreksi realisasi penjualan harian per area -> { YYYY-MM-DD: jumlah }. Menimpa angka otomatis dari BD & Realisasi (seperti mengetik di sel spreadsheet). */
+  koreksi?: Record<string, Record<string, KontesKoreksiNilai>>;
+  /** Koreksi propaganda baru (PB) per area per tanggal. */
+  koreksiPb?: Record<string, Record<string, number>>;
+  /** Koreksi sampah botol per area per tanggal. */
+  koreksiBotol?: Record<string, Record<string, number>>;
 }
 
 /** Data hasil tarik dari server (BD Realisasi + BK) untuk satu YL. */
+export interface KontesVarian { yo: number; om: number; os: number; yt: number }
+/** Koreksi penjualan satu hari: angka total, atau rincian 4 varian (total = jumlahnya). */
+export type KontesKoreksiNilai = number | KontesVarian;
+export const kontesTotalKoreksi = (v: KontesKoreksiNilai | undefined): number =>
+  v === undefined ? 0 : typeof v === "number" ? v : (Number(v.yo) || 0) + (Number(v.om) || 0) + (Number(v.os) || 0) + (Number(v.yt) || 0);
+
 export interface KontesYlData {
   /** Penjualan per tanggal (YO+OM+OS+YT) dari BD & Realisasi admin. */
   sales: Record<string, number>;
+  /** Rincian penjualan per varian per tanggal (YO/OM/OS/YT), jika tersedia. */
+  salesV?: Record<string, KontesVarian>;
   /** Propaganda baru (pagi+sore) per tanggal. */
   pb: Record<string, number>;
   /** Sampah botol per tanggal. */
   botol: Record<string, number>;
+  /** PDM per tanggal (YO/OM/OS/YT). Dipakai syarat "pdm": setiap kunjungan buka, keempat varian harus terisi (> 0). */
+  pdm?: Record<string, { yo?: number; om?: number; os?: number; yt?: number }>;
 }
 
 export interface KontesHariRow {
@@ -117,6 +133,12 @@ export interface KontesHasil {
   poinDiakui: number;
   status: KontesStatus;
   syarat: KontesSyaratRow[];
+  /** Progres berjalan (seperti blok "Hari Berjalan" di spreadsheet). */
+  hariBerjalan: number;
+  rata2Berjalan: number;
+  targetBerjalan: number;
+  selisihBerjalan: number;
+  statusBerjalan: "BELUM MULAI" | "DI ATAS BASIC" | "DI BAWAH BASIC" | "DI ATAS BASIC AKHIR" | "DI BAWAH BASIC AKHIR";
 }
 
 const iso = (d: Date) => d.toISOString().slice(0, 10);
@@ -128,6 +150,33 @@ export function kontesRentang(a: string, b: string, maxHari = 400): string[] {
   if (!/^\d{4}-\d{2}-\d{2}$/.test(a) || !/^\d{4}-\d{2}-\d{2}$/.test(b)) return out;
   for (let d = new Date(a + "T00:00:00Z"); iso(d) <= b && out.length < maxHari; d.setUTCDate(d.getUTCDate() + 1)) out.push(iso(d));
   return out;
+}
+
+/** Timpa penjualan otomatis dengan koreksi admin. Hari yang dikoreksi dianggap hari buka. */
+export function kontesTerapkanKoreksi<T extends KontesYlData>(
+  d: T, hariBuka: Record<string, boolean>, koreksi?: Record<string, KontesKoreksiNilai>,
+  extra?: { pb?: Record<string, number>; botol?: Record<string, number> },
+): { data: T; hariBuka: Record<string, boolean> } {
+  const adaS = !!koreksi && Object.keys(koreksi).length > 0;
+  const adaP = !!extra?.pb && Object.keys(extra.pb).length > 0;
+  const adaB = !!extra?.botol && Object.keys(extra.botol).length > 0;
+  if (!adaS && !adaP && !adaB) return { data: d, hariBuka };
+  const hb = { ...hariBuka };
+  const out: T = { ...d };
+  if (adaS) {
+    const sales = { ...d.sales };
+    const salesV = { ...(d.salesV || {}) };
+    Object.entries(koreksi!).forEach(([t, v]) => {
+      hb[t] = true;
+      sales[t] = kontesTotalKoreksi(v);
+      if (typeof v === "object") salesV[t] = { yo: Number(v.yo) || 0, om: Number(v.om) || 0, os: Number(v.os) || 0, yt: Number(v.yt) || 0 };
+    });
+    out.sales = sales;
+    out.salesV = salesV;
+  }
+  if (adaP) out.pb = { ...d.pb, ...extra!.pb };
+  if (adaB) out.botol = { ...d.botol, ...extra!.botol };
+  return { data: out, hariBuka: hb };
 }
 
 /** Poin = baris terakhir yang batasnya sudah tercapai (baris diasumsikan naik). */
@@ -206,6 +255,14 @@ export function hitungKontes(
     } else if (x.k === "botol") {
       ok = totalBotol >= (x.v || 0);
       teks += ` (${totalBotol} dari ${x.v || 0})`;
+    } else if (x.k === "pdm") {
+      const hariPdm = hari.filter(h => h.kunjungan && h.buka);
+      const lengkap = hariPdm.filter(h => {
+        const p = d.pdm?.[h.tgl];
+        return !!p && (Number(p.yo) || 0) > 0 && (Number(p.om) || 0) > 0 && (Number(p.os) || 0) > 0 && (Number(p.yt) || 0) > 0;
+      }).length;
+      ok = hariPdm.length > 0 && lengkap === hariPdm.length;
+      teks += ` (${lengkap} dari ${hariPdm.length} kunjungan lengkap 4 varian)`;
     } else {
       ok = !!s.cek?.[String(i)];
     }
@@ -233,7 +290,21 @@ export function hitungKontes(
 
   const totalBonus = poinKenaikan + poinBotol + poinExtra;
   const totalPoin = poinHarian + totalBonus;
+
+  // Progres berjalan: hari ke-N dihitung dari kunjungan terakhir yang sudah buka (1, 3, 5, 8, ... seperti sheet).
+  let hariBerjalan = 0, hariAkhir = 0;
+  hari.forEach((h, i) => {
+    if (h.kunjungan) hariAkhir = i + 1;
+    if (h.kunjungan && h.buka) hariBerjalan = i + 1;
+  });
+  const rata2Berjalan = hariBerjalan > 0 ? totalPenjualan / hariBerjalan : 0;
+  const targetBerjalan = basic * hariBerjalan;
+  const selisihBerjalan = hariBerjalan > 0 ? totalPenjualan - targetBerjalan : 0;
+  const statusBerjalan: KontesHasil["statusBerjalan"] = hariBerjalan === 0 ? "BELUM MULAI"
+    : hariBerjalan >= hariAkhir ? (totalPenjualan >= basic * pembagi ? "DI ATAS BASIC AKHIR" : "DI BAWAH BASIC AKHIR")
+    : selisihBerjalan >= 0 ? "DI ATAS BASIC" : "DI BAWAH BASIC";
   return {
+    hariBerjalan, rata2Berjalan, targetBerjalan, selisihBerjalan, statusBerjalan,
     hari, totalPenjualan, pembagi, rata2, basic, absenKali, totalPb, totalBotol,
     poinHarian, poinKenaikan, poinBotol, poinExtra, totalBonus, totalPoin,
     poinDiakui: status === "LULUS" ? totalPoin : 0,
@@ -250,8 +321,9 @@ const PT = [0, 20, 25, 30, 35];
 const PD = [0, 40, 50, 60, 70];
 const DBL: Record<KontesTku, string[]> = {
   center: ["2027-01-04", "2027-01-05", "2027-01-06", "2027-01-07", "2027-01-08", "2027-01-09", "2027-01-11", "2027-01-18", "2027-01-25", "2027-02-01"],
-  ganjil: ["2027-01-04", "2027-01-06", "2027-01-08", "2027-01-11", "2027-01-13", "2027-01-15", "2027-01-18", "2027-01-20", "2027-01-25", "2027-02-01"],
-  genap: ["2027-01-05", "2027-01-07", "2027-01-09", "2027-01-12", "2027-01-14", "2027-01-16", "2027-01-19", "2027-01-21", "2027-01-26", "2027-02-02"],
+  // Revisi 14 Des 2026: pengali 2 hanya di tanggal ini, tanggal kunjungan lain pengali 1.
+  ganjil: ["2027-01-04", "2027-01-06", "2027-01-08", "2027-01-11", "2027-01-18", "2027-01-25", "2027-02-01"],
+  genap: ["2027-01-05", "2027-01-07", "2027-01-09", "2027-01-12", "2027-01-19", "2027-01-26", "2027-02-02"],
 };
 
 export function kontesRuleBawaan(k: KontesTku): KontesRule {
@@ -263,7 +335,7 @@ export function kontesRuleBawaan(k: KontesTku): KontesRule {
     selesai: g ? "2027-02-05" : "2027-02-06",
     hari: c ? [1, 2, 3, 4, 5, 6] : g ? [1, 3, 5] : [2, 4, 6],
     grpB: c ? [1] : g ? [1] : [2],
-    pembagi: "",
+    pembagi: g ? 34 : "",
     absen: { on: true, batas: c ? 200 : 400, maks: c ? 2 : 1 },
     dblX: 2,
     dblY: 1.5,
@@ -277,12 +349,12 @@ export function kontesRuleBawaan(k: KontesTku): KontesRule {
     pb: ["04 - 09 Jan", "11 - 16 Jan", "18 - 23 Jan", "25 - 30 Jan", "01 - 06 Feb"].map(l => ({ l, n: 12 })),
     lulus: [
       { k: "avg", l: "Rata-rata penjualan harian sama atau lebih dari syarat lulus (basic)", on: true },
-      { k: "pb", l: "Propaganda baru minimal", v: 60, on: true, w: false },
-      { k: "botol", l: "Penarikan botol APK minimal (Januari)", v: 600, on: true, w: false },
-      { k: "cek", l: "PDM 4 varian setiap PDM", on: true, w: false },
-      { k: "cek", l: "Pakai nampan setiap hari", on: true, w: false },
-      { k: "cek", l: "Pakai tas penarikan botol setiap hari", on: true, w: false },
-      { k: "cek", l: "Lulus percakapan dan 6 pertanyaan probiotik", on: true, w: false },
+      { k: "pb", l: "Propaganda baru minimal", v: 60, on: true, w: true },
+      { k: "botol", l: "Penarikan botol APK minimal (Januari)", v: 600, on: true, w: true },
+      { k: "pdm", l: "PDM 4 varian setiap PDM", on: true, w: true },
+      { k: "cek", l: "Pakai nampan setiap hari", on: false, w: false },
+      { k: "cek", l: "Pakai tas penarikan botol setiap hari", on: false, w: false },
+      { k: "cek", l: "Lulus percakapan dan 6 pertanyaan probiotik", on: false, w: false },
     ],
     naik: { t: [{ min: 0, p: 0 }, { min: 11, p: 250 }, { min: 16, p: 300 }], baseBaru: 280, lama: true, baruA: true, baruB: false },
     botol: { baruB: false, dari: "2027-01-01", sampai: "2027-01-31", t: [{ min: 0, p: 0 }, { min: 1000, p: 100 }, { min: 1500, p: 150 }] },
@@ -317,11 +389,41 @@ export function kontesNormalisasi(raw: any): KontesConfig {
   };
   (["center", "ganjil", "genap"] as KontesTku[]).forEach(k => {
     const r = raw.rules?.[k];
-    if (r && typeof r === "object") out.rules[k] = { ...base.rules[k], ...r, absen: { ...base.rules[k].absen, ...(r.absen || {}) } };
+    if (r && typeof r === "object") {
+      out.rules[k] = { ...base.rules[k], ...r, absen: { ...base.rules[k].absen, ...(r.absen || {}) } };
+      // Pengaturan lama: syarat centang "PDM 4 varian" dipindah jadi syarat otomatis dari data PDM.
+      out.rules[k].lulus = (out.rules[k].lulus || []).map((x: any) => (x && x.k === "cek" && /pdm\s*4\s*varian/i.test(String(x.l || "")) ? { ...x, k: "pdm" } : x));
+    }
   });
   if (raw.yl && typeof raw.yl === "object") {
     Object.keys(raw.yl).forEach(a => { out.yl[a] = { ...kontesYlBawaan(), ...raw.yl[a] }; });
   }
+  const bersih = <V,>(src: any, ambil: (v: any) => V | null): Record<string, Record<string, V>> | null => {
+    if (!src || typeof src !== "object") return null;
+    const hasil: Record<string, Record<string, V>> = {};
+    Object.keys(src).forEach((a) => {
+      const m = src[a];
+      if (!m || typeof m !== "object") return;
+      const clean: Record<string, V> = {};
+      Object.entries(m).forEach(([t, v]) => {
+        const x = /^\d{4}-\d{2}-\d{2}$/.test(t) ? ambil(v) : null;
+        if (x !== null) clean[t] = x;
+      });
+      if (Object.keys(clean).length) hasil[a] = clean;
+    });
+    return Object.keys(hasil).length ? hasil : null;
+  };
+  const angka = (v: any): number | null => { const n = Number(v); return v !== null && v !== "" && Number.isFinite(n) && n >= 0 ? n : null; };
+  const kS = bersih<KontesKoreksiNilai>(raw.koreksi, (v) => {
+    if (v && typeof v === "object") {
+      const o = { yo: angka(v.yo) ?? 0, om: angka(v.om) ?? 0, os: angka(v.os) ?? 0, yt: angka(v.yt) ?? 0 };
+      return o;
+    }
+    return angka(v);
+  });
+  if (kS) out.koreksi = kS;
+  const kP = bersih<number>(raw.koreksiPb, angka); if (kP) out.koreksiPb = kP;
+  const kB = bersih<number>(raw.koreksiBotol, angka); if (kB) out.koreksiBotol = kB;
   if (raw.breakdown && typeof raw.breakdown === "object") {
     const bd: Record<string, Record<string, number>> = {};
     Object.keys(raw.breakdown).forEach((a) => {
