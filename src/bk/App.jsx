@@ -1220,17 +1220,57 @@ function App({viewerState=null,readOnly=false,embedMode=false,initialPage="Beran
  const[csKb,setCsKb]=useState(false);
  const[csKbBottom,setCsKbBottom]=useState(0);
  const csBlurTimer=useRef(null);
+ const csCardRef=useRef(null);
+ const csBaseHRef=useRef(0);
+ const csBaseWRef=useRef(0);
+ const csKbSeenRef=useRef(false);
  useEffect(()=>{if(noLocal||readOnly)return;try{localStorage.setItem(csStoreKey,JSON.stringify(csBbMap))}catch(e){}},[noLocal,readOnly,csStoreKey,csBbMap]);
  useEffect(()=>()=>{if(csBlurTimer.current)clearTimeout(csBlurTimer.current)},[]);
  useEffect(()=>{if(pg!=="Real")setCsKb(false)},[pg]);
  useEffect(()=>{
-  if(!csKb){setCsKbBottom(0);return}
-  const vv=typeof window!=="undefined"&&window.visualViewport;
-  const update=()=>{if(!vv){setCsKbBottom(0);return}setCsKbBottom(Math.max(0,Math.round(window.innerHeight-(vv.offsetTop+vv.height))))};
+  if(typeof window==="undefined")return;
+  const vv=window.visualViewport;
+  const readH=()=>Math.round(vv?vv.height:window.innerHeight);
+  if(!csKb){
+   setCsKbBottom(0);
+   csKbSeenRef.current=false;
+   const syncBase=()=>{const w=window.innerWidth||0,h=readH();if(h>0){csBaseWRef.current=w;csBaseHRef.current=h}};
+   syncBase();
+   if(vv)vv.addEventListener("resize",syncBase);
+   window.addEventListener("resize",syncBase);
+   return()=>{if(vv)vv.removeEventListener("resize",syncBase);window.removeEventListener("resize",syncBase)};
+  }
+  const dismiss=()=>{
+   if(csBlurTimer.current){clearTimeout(csBlurTimer.current);csBlurTimer.current=null}
+   csKbSeenRef.current=false;
+   setCsKb(false);
+   const el=typeof document!=="undefined"?document.activeElement:null;
+   if(el&&el.blur&&csCardRef.current&&csCardRef.current.contains(el))el.blur();
+  };
+  const update=()=>{
+   const w=window.innerWidth||0,curH=readH();
+   const bottomGap=vv?Math.max(0,Math.round(window.innerHeight-(vv.offsetTop+vv.height))):0;
+   if(csBaseWRef.current>0&&Math.abs(w-csBaseWRef.current)>40){
+    csBaseWRef.current=w;csBaseHRef.current=curH;csKbSeenRef.current=false;setCsKbBottom(bottomGap);return;
+   }
+   setCsKbBottom(bottomGap);
+   const shrink=csBaseHRef.current>0?csBaseHRef.current-curH:0;
+   if(shrink>100||bottomGap>100)csKbSeenRef.current=true;
+   else if(csKbSeenRef.current&&shrink<80&&bottomGap<80)dismiss();
+  };
+  const onVis=()=>{if(document.visibilityState==="hidden")dismiss()};
+  const onKey=e=>{if(e.key==="Escape")dismiss()};
   update();
   if(vv){vv.addEventListener("resize",update);vv.addEventListener("scroll",update)}
   window.addEventListener("resize",update);
-  return()=>{if(vv){vv.removeEventListener("resize",update);vv.removeEventListener("scroll",update)}window.removeEventListener("resize",update)};
+  document.addEventListener("visibilitychange",onVis);
+  window.addEventListener("keydown",onKey);
+  return()=>{
+   if(vv){vv.removeEventListener("resize",update);vv.removeEventListener("scroll",update)}
+   window.removeEventListener("resize",update);
+   document.removeEventListener("visibilitychange",onVis);
+   window.removeEventListener("keydown",onKey);
+  };
  },[csKb]);
  const jossOn=Boolean(jc.on||(noLocal&&S&&S.master&&S.master.data));
  const[sideOpen,setSideOpen]=useState(true),[bkSel,setBkSel]=useState(false),[petaBlk,setPetaBlk]=useState(""),[petaTab,setPetaTab]=useState("peta"),[petaBm,setPetaBm]=useState(false);
@@ -2001,10 +2041,10 @@ const BKPick=()=>{
      const fmtSd=d=>{if(!d)return"";const[,mm,dd]=d.split("-");return Number(dd)+" "+BLS[Number(mm)-1]};
      const onCsFocus=()=>{if(csBlurTimer.current){clearTimeout(csBlurTimer.current);csBlurTimer.current=null}setCsKb(true)};
      const onCsBlur=()=>{if(csBlurTimer.current)clearTimeout(csBlurTimer.current);csBlurTimer.current=setTimeout(()=>setCsKb(false),120)};
-     const closeCsKb=()=>{if(csBlurTimer.current){clearTimeout(csBlurTimer.current);csBlurTimer.current=null}setCsKb(false);if(typeof document!=="undefined"&&document.activeElement&&document.activeElement.blur)document.activeElement.blur()};
+     const closeCsKb=()=>{if(csBlurTimer.current){clearTimeout(csBlurTimer.current);csBlurTimer.current=null}csKbSeenRef.current=false;setCsKb(false);if(typeof document!=="undefined"&&document.activeElement&&document.activeElement.blur&&(!csCardRef.current||csCardRef.current.contains(document.activeElement)))document.activeElement.blur()};
      const cTh="px-1 py-1 text-center font-bold border-b border-r border-slate-200 text-[12px] leading-tight";
      const cTd="px-1 py-1 text-center tabular-nums border-b border-r border-slate-200 text-[13px] text-slate-900";
-     return<>{csKb&&<div className="shrink-0 h-[155px]" aria-hidden="true"/>}<div style={csKb?{bottom:csKbBottom+"px"}:undefined} className={csKb?"fixed inset-x-0 z-50 mx-auto w-full max-w-[1440px] bg-white rounded-t-xl border-t-2 border-emerald-500 shadow-[0_-8px_24px_rgba(15,23,42,0.2)] p-2 space-y-1.5":"shrink-0 bg-white rounded-xl border border-slate-200 shadow-[0_1px_2px_rgba(15,23,42,0.04)] p-2 space-y-1.5 w-full max-w-[1440px] mx-auto"}>
+     return<>{csKb&&<div className="shrink-0 h-[155px]" aria-hidden="true"/>}<div ref={csCardRef} style={csKb?{bottom:csKbBottom+"px"}:undefined} className={csKb?"fixed inset-x-0 z-50 mx-auto w-full max-w-[1440px] bg-white rounded-t-xl border-t-2 border-emerald-500 shadow-[0_-8px_24px_rgba(15,23,42,0.2)] p-2 space-y-1.5":"shrink-0 bg-white rounded-xl border border-slate-200 shadow-[0_1px_2px_rgba(15,23,42,0.04)] p-2 space-y-1.5 w-full max-w-[1440px] mx-auto"}>
       <div className="flex flex-wrap items-center justify-between gap-1.5">
        <div className="flex items-center gap-1.5 min-w-0">
         <b className="text-[13px] text-slate-900 whitespace-nowrap">Cek Setoran</b>
