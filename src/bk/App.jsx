@@ -3,7 +3,7 @@ import React,{useState,useEffect,useRef,useMemo,useDeferredValue} from "react";
 import {parseRealPdfBuffer,parseRealExcelBuffer} from "./importRealBk";
 import {applyRealRows,findImpCust} from "./realImportCore";
 import {parseYlmPaste} from "./ylmPaste";
-import {DEFAULT_COMP_CONFIG,hitungSetoran} from "../lib/compensation";
+import {DEFAULT_COMP_CONFIG,hitungSetoran,hargaSetoranPada} from "../lib/compensation";
 import {checkIdentity,planImport,pruneRetention,monthsWithData,inWindow,retWindow,shiftYm,expiringNextMonth,RET_MAX} from "./bkRetention";
 import {JKEY,loadJ,jossUrl,jossCall,createJossSync,jKeyFor,prodDaySum,jossMasterOf,effKp as effKpJoss,jejakEnqueue,jossDirty,hasLocalBkData} from "./jossSync";
 import {pdmPlanOverride,nextScheduledVisitDate} from "../../bkBreakdown.js";
@@ -242,6 +242,49 @@ const lhppPdmOf=(S,cy,date,actYm,jossOn)=>{
  }
  if(cy&&hasStock(cy)){P.forEach(p=>{o[p]=+cy.rec.pdm[p]||0});return{pdm:o,src:"bk",refDate:endD}}
  return{pdm:o,src:"",refDate:null};
+};
+/* Acuan PDM untuk Cek Setoran pribadi YL di BD&Real:
+   ambil pdm_sebelum tanggal terpilih -> pdm_hari_ini terbaru sebelum tanggal terpilih (lintas bulan) -> PDM manual legacy BK. */
+const cekSetoranPdmOf=(S,targetDate,actYm,jossOn)=>{
+ const o=z();
+ if(!targetDate||!/^\d{4}-\d{2}-\d{2}$/.test(targetDate))return{pdm:o,refDate:null,src:""};
+ const tYm=targetDate.slice(0,7);
+ const[ty,tm]=tYm.split("-").map(Number);
+ const prevYm=iso(new Date(ty,tm-2,1)).slice(0,7);
+ const jm=jossMasterOf(S,tYm,jossOn)||jossMasterOf(S,actYm,jossOn)||null;
+ const prevJm=prevYm!==tYm?jossMasterOf(S,prevYm,jossOn):null;
+ const winStart=addDays(targetDate,-31);
+ const cands=[];
+ const addFrom=mObj=>{
+  if(!mObj||!mObj.pdm_hari_ini)return;
+  const phi=mObj.pdm_hari_ini.days||{};
+  Object.entries(phi).forEach(([d,v])=>{if(d>=winStart&&d<targetDate&&prodDaySum(v)>0)cands.push([d,v])});
+  const pv=mObj.pdm_hari_ini.prev;
+  if(pv&&pv.date&&pv.date>=winStart&&pv.date<targetDate&&prodDaySum(pv)>0)cands.push([pv.date,pv]);
+ };
+ addFrom(jm);
+ if(prevJm&&prevJm!==jm)addFrom(prevJm);
+ cands.sort((a,b)=>a[0].localeCompare(b[0]));
+ const prevPhiHit=cands.length?cands[cands.length-1]:null;
+ if(jm){
+  const ps=jm.pdm_sebelum&&jm.pdm_sebelum.days?jm.pdm_sebelum.days[targetDate]:null;
+  if(prodDaySum(ps)>0){
+   P.forEach(p=>{o[p]=+(ps[p]??ps[p.toLowerCase()])||0});
+   return{pdm:o,refDate:prevPhiHit?prevPhiHit[0]:prevSchedDrop(S,targetDate),src:"lhpp_sebelum"};
+  }
+ }
+ if(prevPhiHit){
+  const[refDate,hit]=prevPhiHit;
+  P.forEach(p=>{o[p]=+(hit[p]??hit[p.toLowerCase()])||0});
+  return{pdm:o,refDate,src:"lhpp_hari_ini"};
+ }
+ const man=manualPdmList(S).filter(c=>hasStock(c)&&(c.toDate===targetDate||(c.fromDate&&c.fromDate<targetDate&&(!c.toDate||c.toDate>=targetDate))));
+ if(man.length){
+  const hit=man[man.length-1];
+  P.forEach(p=>{o[p]=+hit.rec.pdm[p]||0});
+  return{pdm:o,refDate:hit.fromDate||targetDate,src:"bk"};
+ }
+ return{pdm:o,refDate:null,src:""};
 };
 const rbCell=(S,c,d)=>{if(!d)return null;const v=((S.days[d]||{}).sv||{})[c.block.split(" ")[1]];if(!v)return null;return v.data.tx[c.id]||{}};
 const KPP=["OM","OS","YO","YT"],KPN={OM:"YAKULT RASA MANGGA SINGLE PACK",OS:"YAKULT RASA STROBERI SINGLE PACK",YO:"YAKULT",YT:"YAKULT LIGHT"},BLN=["Januari","Februari","Maret","April","Mei","Juni","Juli","Agustus","September","Oktober","November","Desember"],BLS=["Jan","Feb","Mar","Apr","Mei","Jun","Jul","Agu","Sep","Okt","Nov","Des"],KPDEF={tku:"YL0171 - DP JEMBER 1",area:"A0007417 - YL017107",nama:"ENDANG SETIOWATI",staff:"-",kode:"Y21000083",cabang:"YLB021 - YL BRANCH JEMBER",delivery:"2021-01-25",kk:"",est:""};
@@ -749,7 +792,7 @@ const bdPeriodStat=(S,cycles)=>{const cm={};S.customers.forEach(x=>{cm[x.id]=x})
  const tot=z();Object.values(cat).forEach(o=>P.forEach(p=>{tot[p]+=o[p]}));return{cat,tot,plg:jad.size,rk,ra,rb}};
 /* Ringkasan Rekap per bulan (maks 6 bulan terakhir yang ada datanya) untuk dikirim ke Joss. PLG = rumah terjadwal; RK/RA/RB dan PJL per potensi (termasuk IB) sama dengan panel Periode BD&Real. */
 const bkRekapRows=S=>monthsWithData(S).slice(-6).map(ym=>{const st=bdPeriodStat(S,[{from:ym+"-01a",to:ym+"-31b",inc:true}]);return{ym,plg:st.plg,rk:st.rk,ra:st.ra,rb:st.rb,pjl:st.cat}});
-const BdIn=({v,on,c})=><input style={c?{color:c}:undefined} type="number" inputMode="numeric" min="0" value={v?v:""} placeholder="0" onFocus={e=>e.target.select()} onChange={e=>on(Math.max(0,parseInt(e.target.value)||0))} className="w-full min-w-0 h-7 text-center tabular-nums text-[14px] font-semibold text-slate-900 bg-amber-50/70 focus:bg-amber-100 border border-amber-200/80 rounded outline-none placeholder-slate-300 px-0.5"/>;
+const BdIn=({v,on,c,onFocusExtra,onBlurExtra})=><input style={c?{color:c}:undefined} type="number" inputMode="numeric" min="0" value={v?v:""} placeholder="0" onFocus={e=>{e.target.select();if(onFocusExtra)onFocusExtra(e)}} onBlur={e=>{if(onBlurExtra)onBlurExtra(e)}} onChange={e=>on(Math.max(0,parseInt(e.target.value)||0))} className="w-full min-w-0 h-7 text-center tabular-nums text-[13px] font-semibold text-slate-900 bg-amber-50/70 focus:bg-amber-100 border border-amber-200/80 rounded outline-none placeholder-slate-300 px-0.5"/>;
 const RKH=[[7,1,"No"],[7,2,"Area"],[7,3,"Yakult Lady"],[7,5,"TKU"],[7,6,"Cabang"],[7,7,"Tanggal Delivery"],[7,8,"KK"],[7,9,"Estimasi Area"],[7,10,"% Yakult VS Populasi"],[7,11,"November"],[7,12,"OM05"],[7,13,"OS05"],[7,14,"YO05"],[7,15,"YT05"],[7,16,"Rumah"],[7,37,"Pasar"],[7,47,"Sekolah"],[7,55,"Kantor"],[7,63,"Ruko"],[7,73,"Toko"],[7,81,"Lain-lain"],[7,87,"Total"],[7,92,"Keterangan"],[8,16,"PLG"],[8,17,"PB"],[8,19,"PLG Refresh"],[8,20,"% Rumah Kunjung"],[8,21,"% Rumah Ada"],[8,22,"% Rumah Beli"],[8,23,"AKM Rumah Beli"],[8,28,"Frekuensi Beli / PLG (AKM RB/PLG)"],[8,29,"PLG ≧ 3 kali Beli / Bulan"],[8,30,"% PLG ≧ 3 Kali Beli / PLG"],[8,31,"PJL"],[8,36,"%"],[8,37,"JML"],[8,38,"PLG"],[8,39,"JML KIOS / LAPAK"],[8,40,"PLG KIOS / LAPAK"],[8,41,"PJL"],[8,46,"%"],[8,47,"JML"],[8,48,"PLG"],[8,49,"PJL"],[8,54,"%"],[8,55,"JML"],[8,56,"PLG"],[8,57,"PJL"],[8,62,"%"],[8,63,"JML"],[8,64,"PLG"],[8,65,"JML Pintu Ruko"],[8,66,"PLG Ruko"],[8,67,"PJL"],[8,72,"%"],[8,73,"JML"],[8,74,"PLG"],[8,75,"PJL"],[8,80,"%"],[8,81,"PJL"],[8,86,"%"],[8,87,"PJL"],[9,3,"Kode"],[9,4,"Nama"],[9,17,"PLG Baru"],[9,18,"PLG Refresh"],[9,24,"OM05"],[9,25,"OS05"],[9,26,"YO05"],[9,27,"YT05"],[9,32,"OM05"],[9,33,"OS05"],[9,34,"YO05"],[9,35,"YT05"],[9,42,"OM05"],[9,43,"OS05"],[9,44,"YO05"],[9,45,"YT05"],[9,50,"OM05"],[9,51,"OS05"],[9,52,"YO05"],[9,53,"YT05"],[9,58,"OM05"],[9,59,"OS05"],[9,60,"YO05"],[9,61,"YT05"],[9,68,"OM05"],[9,69,"OS05"],[9,70,"YO05"],[9,71,"YT05"],[9,76,"OM05"],[9,77,"OS05"],[9,78,"YO05"],[9,79,"YT05"],[9,82,"OM05"],[9,83,"OS05"],[9,84,"YO05"],[9,85,"YT05"],[9,88,"OM05"],[9,89,"OS05"],[9,90,"YO05"],[9,91,"YT05"]],RKM=[[7,1,9,1],[7,2,9,2],[7,3,8,4],[7,5,9,5],[7,6,9,6],[7,7,9,7],[7,8,9,8],[7,9,9,9],[7,10,9,10],[7,11,9,11],[7,12,9,12],[7,13,9,13],[7,14,9,14],[7,15,9,15],[7,16,7,36],[7,37,7,46],[7,47,7,54],[7,55,7,62],[7,63,7,72],[7,73,7,80],[7,81,7,86],[7,87,7,91],[7,92,9,92],[8,16,9,16],[8,17,8,18],[8,19,9,19],[8,20,9,20],[8,21,9,21],[8,22,9,22],[8,23,9,23],[8,24,8,27],[8,28,9,28],[8,29,9,29],[8,30,9,30],[8,31,9,31],[8,32,8,35],[8,36,9,36],[8,37,9,37],[8,38,9,38],[8,39,9,39],[8,40,9,40],[8,41,9,41],[8,42,8,45],[8,46,9,46],[8,47,9,47],[8,48,9,48],[8,49,9,49],[8,50,8,53],[8,54,9,54],[8,55,9,55],[8,56,9,56],[8,57,9,57],[8,58,8,61],[8,62,9,62],[8,63,9,63],[8,64,9,64],[8,65,9,65],[8,66,9,66],[8,67,9,67],[8,68,8,71],[8,72,9,72],[8,73,9,73],[8,74,9,74],[8,75,9,75],[8,76,8,79],[8,80,9,80],[8,81,9,81],[8,82,8,85],[8,86,9,86],[8,87,9,87],[8,88,8,91]];
 const kompCalc=(k0,akm,avg)=>{const kc=({...KOMP0,...(k0||{}),laba:labaCfg(k0)}),tiers=[...kc.tiers].sort((a,b)=>a[0]-b[0]),pg=tiers.reduce((a,t)=>avg>=t[0]?t[1]:a,tiers.length?tiers[0][1]:0),bruto=akm*pg,pjk=bruto*(parseFloat(kc.pajak)||0)/100,jkk=+kc.jkk||0,jht=kc.jhtOn?(+kc.jht||0):0;return{pg,bruto,pjk,jkk,jht,net:akm>0?bruto-pjk-jkk-jht:0}};
 /* ---- Rekap: laporan kondisi PLG dan PJL dari BK yang sudah disimpan ---- */
@@ -1171,6 +1214,24 @@ function App({viewerState=null,readOnly=false,embedMode=false,initialPage="Beran
  const[gps,setGps]=useState({s:embedMode?"Mode Admin (Cloud)":"Belum aktif",acc:null}),[np,setNp]=useState({fromDate:today(),fromSesi:"Sore",toDate:addDays(today(),1),toSesi:"Pagi",...z()}),[editPdm,setEditPdm]=useState(null);
  const kpCtl=React.useRef({}).current;
  const[qs,setQs]=useState(false),[qc,setQc]=useState(""),[qp,setQp]=useState("OM"),[evf,setEvf]=useState(false),[kpl,setKpl]=useState(false),[kpz,setKpz]=useState(1),[kpFull,setKpFull]=useState(false),[rbh,setRbh]=useState(()=>HARI[new Date().getDay()]+" "+sesiNow()),[rbc,setRbc]=useState(""),[rbYm,setRbYm]=useState(null),[rbFlip,setRbFlip]=useState(null),[rbStick,setRbStick]=useState(null),[rbAct,setRbAct]=useState("aktif"),[rbx,setRbx]=useState({}),[bdt,setBdt]=useState("gab"),[bdSet,setBdSet]=useState(false),[bdSum,setBdSum]=useState(false),[bdSumD,setBdSumD]=useState(""),[srgD,setSrgD]=useState(null),[srgView,setSrgView]=useState(false),[pkOpen,setPkOpen]=useState(-1),[bioEdit,setBioEdit]=useState(false),[jc,setJcS]=useState(()=>{const loaded=loadJ(jossKey);if(ylId&&!noLocal){const origin=(typeof window!=="undefined"&&window.location&&window.location.origin)||"";return{...loaded,on:true,url:jossUrl(origin)||loaded.url||origin,yl:ylId,sessionToken:(ylAccount&&ylAccount.sessionToken)||loaded.sessionToken||""}}return loaded}),jcRef=useRef(null),sRef=useRef(null),jsync=useRef(null),[bioFoto,setBioFoto]=useState(()=>{if(noLocal)return (viewerState&&viewerState.bio&&viewerState.bio.foto)||"";try{return localStorage.getItem(fotoKey)||""}catch(e){return ""}});
+ const csStoreKey="bk-cek-setoran-v1-"+(ylId||"local");
+ const[csDateMap,setCsDateMap]=useState({});
+ const[csBbMap,setCsBbMap]=useState(()=>{if(noLocal||readOnly)return{};try{const r=JSON.parse(localStorage.getItem(csStoreKey)||"{}");return r&&typeof r==="object"?r:{}}catch(e){return{}}});
+ const[csKb,setCsKb]=useState(false);
+ const[csKbBottom,setCsKbBottom]=useState(0);
+ const csBlurTimer=useRef(null);
+ useEffect(()=>{if(noLocal||readOnly)return;try{localStorage.setItem(csStoreKey,JSON.stringify(csBbMap))}catch(e){}},[noLocal,readOnly,csStoreKey,csBbMap]);
+ useEffect(()=>()=>{if(csBlurTimer.current)clearTimeout(csBlurTimer.current)},[]);
+ useEffect(()=>{if(pg!=="Real")setCsKb(false)},[pg]);
+ useEffect(()=>{
+  if(!csKb){setCsKbBottom(0);return}
+  const vv=typeof window!=="undefined"&&window.visualViewport;
+  const update=()=>{if(!vv){setCsKbBottom(0);return}setCsKbBottom(Math.max(0,Math.round(window.innerHeight-(vv.offsetTop+vv.height))))};
+  update();
+  if(vv){vv.addEventListener("resize",update);vv.addEventListener("scroll",update)}
+  window.addEventListener("resize",update);
+  return()=>{if(vv){vv.removeEventListener("resize",update);vv.removeEventListener("scroll",update)}window.removeEventListener("resize",update)};
+ },[csKb]);
  const jossOn=Boolean(jc.on||(noLocal&&S&&S.master&&S.master.data));
  const[sideOpen,setSideOpen]=useState(true),[bkSel,setBkSel]=useState(false),[petaBlk,setPetaBlk]=useState(""),[petaTab,setPetaTab]=useState("peta"),[petaBm,setPetaBm]=useState(false);
  const[epick,setEpick]=useState(null),[foto,setFoto]=useState(null),[realImp,setRealImp]=useState(null);
@@ -1885,73 +1946,115 @@ const BKPick=()=>{
       </div>}
      </div>})}</div>}</div></div>};
 
- const BD=()=>{const orig=bdt==="asli",B=bdBuild(S,actYm,orig,jossOn),jm=jossMasterOf(S,actYm,jossOn),jt=(jm&&jm.target)||{},[by,bmn]=actYm.split("-").map(Number),pm=iso(new Date(by,bmn-2,1)).slice(0,7),lyk=(by-1)+"-"+String(bmn).padStart(2,"0"),
-   st=(S.bdset||{})[actYm]||{},setBs=(k,v)=>upd(n=>{n.bdset=n.bdset||{};n.bdset[actYm]={...(n.bdset[actYm]||{}),[k]:v}}),setBdCell=(r,kind,p,x)=>upd(n=>{n.bd=n.bd||{};const cur={...(n.bd[r.d]||{})};if(kind!=="b"&&!P.some(q=>+cur[q]>0))P.forEach(q=>{cur[q]=r.v[q]||0});cur[(kind==="b"?"b":"")+p]=x;n.bd[r.d]=cur;n.bdAt=n.bdAt||{};n.bdAt[r.d]=Date.now()}),
+ const BD=()=>{const orig=false,B=bdBuild(S,actYm,orig,jossOn),jm=jossMasterOf(S,actYm,jossOn),jt=(jm&&jm.target)||{},[by,bmn]=actYm.split("-").map(Number),pm=iso(new Date(by,bmn-2,1)).slice(0,7),lyk=(by-1)+"-"+String(bmn).padStart(2,"0"),
+   st=(S.bdset||{})[actYm]||{},setBdCell=(r,kind,p,x)=>upd(n=>{n.bd=n.bd||{};const cur={...(n.bd[r.d]||{})};if(kind!=="b"&&!P.some(q=>+cur[q]>0))P.forEach(q=>{cur[q]=r.v[q]||0});cur[(kind==="b"?"b":"")+p]=x;n.bd[r.d]=cur;n.bdAt=n.bdAt||{};n.bdAt[r.d]=Date.now()}),
    PM=bdBuild(S,pm,false,jossOn),PY=bdBuild(S,lyk,false,jossOn),akm=B.tv,dv=B.div,avg=dv?akm/dv:0,admT=!!(jossOn&&jm&&jm.target),tg=(+jt.target>0?+jt.target:0)||(admT?0:(+st.tgt||0)),av=(X)=>X.div?X.tv/X.div:0,lm=(+jt.bln_lalu>0?+jt.bln_lalu:0)||(admT?0:((PM.cnt>=10?av(PM):0)||(+st.lm||0))),lyv=(+jt.thn_lalu>0?+jt.thn_lalu:0)||(admT?0:((PY.cnt>=10?av(PY):0)||(+st.ly||0))),sd1=x=>(x>0?"+":x<0?"−":"")+f1(Math.abs(x)),
    KD=kompCalc(S.komp,akm,avg),pg=KD.pg,komp=KD.net,
    f1=x=>new Intl.NumberFormat("id-ID",{maximumFractionDigits:1}).format(x),cl=x=>x==null?"text-slate-500":x>=0?"text-emerald-700":"text-red-700",
    vT=tg?avg/tg*100:null,vM=lm?avg/lm*100:null,vY=lyv?avg/lyv*100:null,gn=x=>x==null?"–":f1(x)+"%",pcf=x=>x==null?"":f1(x)+"%",
-   T=(l,v,s,vc,sc,x)=><div className="rounded-lg bg-slate-50 border border-slate-200 px-2 py-1 min-w-0"><div className="flex items-center justify-between gap-1 min-h-4 text-[13px] font-medium text-slate-600 leading-tight"><span className="truncate">{l}</span>{x}</div>
-    <div className="flex items-baseline justify-between gap-1 leading-tight mt-0.5"><b className={"text-[15px] tabular-nums truncate "+(vc||"text-slate-900")}>{v}</b>{s!=null&&<span className={"text-[13px] font-semibold tabular-nums shrink-0 "+(sc||"text-slate-500")}>{s}</span>}</div></div>,
-   W=[116,50,50,50,50,60,108,48,48,48,48,58,62],tw=W.reduce((a,b)=>a+b,0),
-   th="px-1 text-center font-bold border-b border-r border-slate-300 text-[13px] leading-tight text-slate-800",
-   td="h-8 px-0.5 text-center tabular-nums border-b border-r border-slate-200 text-[14px] text-slate-900",
+   T=(l,v,s,vc,sc,x)=><div className="rounded-lg bg-slate-50 border border-slate-200 px-2 py-1 min-w-0"><div className="flex items-center justify-between gap-1 text-[11px] font-medium text-slate-600 leading-tight"><span className="truncate">{l}</span>{x}</div>
+    <div className="flex items-baseline justify-between gap-1 leading-tight mt-0.5"><b className={"text-[13px] tabular-nums truncate "+(vc||"text-slate-900")}>{v}</b>{s!=null&&<span className={"text-[11px] font-semibold tabular-nums shrink-0 "+(sc||"text-slate-500")}>{s}</span>}</div></div>,
+   W=[76,46,46,62,46,62,46,46,56,46,58,56],tw=W.reduce((a,b)=>a+b,0),
+   th="px-1 text-center font-bold border-b border-r border-slate-200 text-[12px] leading-tight text-slate-800",
+   td="h-7 px-0.5 text-center tabular-nums border-b border-r border-slate-200 text-[13px] text-slate-900",
    cell=(r,bg,kind,p)=>{const val=kind==="b"?r.bb[p]:r.v[p];
     return (readOnly||(kind==="b"?(jossOn||embedMode||!!jm):r.real))?<td key={kind+p} className={td+" font-semibold "+bg}><span className={val?"":"text-slate-400"} style={val?{color:PC[p]}:undefined}>{val?fmt(val):kind==="b"?"":"0"}</span></td>:<td key={kind+p} className={td+" !px-0.5 "+bg}><BdIn v={val} c={PC[p]} on={x=>setBdCell(r,kind,p,x)}/></td>},
-   foot=["Total",...P.map(p=>fmt(B.T.v[p])),fmt(B.tv),B.setoran?"Rp "+fmt(B.setoran):"",...P.map(p=>fmt(B.T.bb[p])),fmt(B.tb),pcf(B.tv?B.tb/B.tv*100:null)];
+   foot=["Total",...P.map(p=>fmt(B.T.v[p])),fmt(B.tv),...P.map(p=>fmt(B.T.bb[p])),fmt(B.tb),pcf(B.tv?B.tb/B.tv*100:null)];
   return<>
-   {!orig&&!B.rows.some(r=>r.fromJoss)&&<div className="shrink-0 rounded-lg bg-amber-50 border border-amber-300 px-3 py-2 text-[13px] leading-snug text-amber-950 w-full max-w-[1440px] mx-auto"><b>Menunggu data realisasi (LHP) dari admin.</b></div>}
+   {!B.rows.some(r=>r.fromJoss)&&<div className="shrink-0 rounded-lg bg-amber-50 border border-amber-300 px-2.5 py-1.5 text-[12px] leading-snug text-amber-950 w-full max-w-[1440px] mx-auto"><b>Menunggu data realisasi (LHP) dari admin.</b></div>}
    <div className="shrink-0 bg-white rounded-xl border border-slate-200 shadow-[0_1px_2px_rgba(15,23,42,0.04)] p-1.5 space-y-1 w-full max-w-[1440px] mx-auto">
     <div className="grid grid-cols-3 gap-1">
      {T("Akm",fmt(akm),"btl")}
-     {T("Rata2 ÷",f1(avg),null,null,null,<span className="text-[13px] font-bold text-slate-600 tabular-nums shrink-0">{dv?"tgl 1–"+dv:"0 hr"}</span>)}
-     {T("Kompensasi","Rp "+fmt(Math.round(komp)),null,"text-emerald-800 !text-[15px]",null,<span className="text-[13px] font-bold text-slate-700 tabular-nums">×{fmt(pg)}</span>)}</div>
+     {T("Rata2 ÷",f1(avg),null,null,null,<span className="text-[11px] font-bold text-slate-600 tabular-nums shrink-0">{dv?"tgl 1–"+dv:"0 hr"}</span>)}
+     {T("Kompensasi","Rp "+fmt(Math.round(komp)),null,"text-emerald-800",null,<span className="text-[11px] font-bold text-slate-700 tabular-nums">×{fmt(pg)}</span>)}</div>
     <div className="grid grid-cols-3 gap-1">
      {[["vs Tgt",vT==null?"–":f1(vT)+"%",tg?sd1(avg-tg):"",vT==null?"text-slate-500":vT>=100?"text-emerald-700":"text-red-700",tg?cl(avg-tg):""],
-       ["vs Bln Lalu",gn(vM),lm?sd1(avg-lm):"",vM==null?"text-slate-500":vM>=100?"text-emerald-700":"text-red-700",lm?cl(avg-lm):""],["vs Th Lalu",gn(vY),lyv?sd1(avg-lyv):"",vY==null?"text-slate-500":vY>=100?"text-emerald-700":"text-red-700",lyv?cl(avg-lyv):""]].map(([l,v,sl,vc,sc])=><div key={l} className="rounded-lg bg-slate-50 border border-slate-200 px-1.5 py-0.5 min-w-0 text-center"><div className="text-[12px] font-medium text-slate-600 leading-tight truncate">{l}</div><div className={"text-[14px] font-bold tabular-nums leading-tight truncate "+vc}>{v}</div><div className={"text-[12px] font-semibold tabular-nums leading-tight truncate "+sc}>{sl||"\u00A0"}</div></div>)}</div>
-    <div className="flex items-center gap-1.5">
-     <button type="button" onClick={()=>{setBdSet(false);setBdSum(v=>!v)}} title="Ringkasan per periode kunjungan" aria-label="Ringkasan per periode kunjungan" className={"h-7 shrink-0 rounded-lg border px-2 gap-1 inline-flex items-center text-[12px] font-bold whitespace-nowrap active:scale-95 "+(bdSum?"bg-red-700 border-red-700 text-white":"bg-red-50 border-red-200 text-red-700")}><Icon n="table" s={14}/>Periode</button>
-     <div className="flex-1 min-w-0 grid grid-cols-2 gap-0.5 bg-slate-100 p-0.5 rounded-lg">{[["gab","Gabungan"],["asli","Asli BD"]].map(([k,l])=><button key={k} type="button" onClick={()=>setBdt(k)} className={"py-1 rounded-md text-[12px] font-semibold transition-colors "+(bdt===k?"bg-white text-red-700 shadow-sm":"text-slate-600 hover:text-slate-900")}>{l}</button>)}</div>
-     {!readOnly&&<button type="button" onClick={()=>{setBdSum(false);setBdSet(v=>!v)}} title="Atur Target" aria-label="Atur Target" className={"h-7 px-2 gap-1 text-[12px] font-bold shrink-0 rounded-lg border flex items-center justify-center "+(bdSet?"bg-red-700 border-red-700 text-white":"bg-white border-slate-300 text-slate-700")}><Icon n="sliders" s={14}/>Target</button>}</div></div>
-   <div className="relative flex-1 min-h-0 flex flex-col gap-1.5 w-full max-w-[1440px] mx-auto">
-    {bdSet&&<div className="absolute inset-x-0 mx-auto w-full max-w-2xl top-0 z-[60] bg-white rounded-xl border border-slate-300 shadow-lg p-3 space-y-3 max-h-full overflow-y-auto">
-     <div className="flex items-center justify-between"><b className="text-[15px] text-slate-900">Atur Target &amp; Pembanding</b><button type="button" onClick={()=>setBdSet(false)} className="text-[13px] font-semibold text-slate-700 bg-slate-100 hover:bg-slate-200 px-2.5 py-1 rounded-lg">Tutup</button></div>
-     <div className="rounded-xl bg-slate-50 border border-slate-200 p-2.5 space-y-2">
-      <div className="text-[13px] font-bold text-slate-800">Target &amp; pembanding (rata2 per hari)</div>{jossOn&&jm&&jm.target&&<div className="text-[13px] rounded-lg bg-emerald-50 border border-emerald-200 text-emerald-900 px-2.5 py-1.5">Tersinkron dari Joss: Target <b>{fmt(tg)}</b> · Bln lalu <b>{fmt(lm)}</b> · Thn lalu <b>{fmt(lyv)}</b></div>}
-      {jossOn&&jm&&jm.target?null:<div className="grid grid-cols-3 gap-2"><label className="text-[13px] font-semibold text-slate-700">Target/hari<Num v={st.tgt} on={v=>setBs("tgt",v)} c="mt-1 py-1.5 text-[15px]"/></label><label className="text-[13px] font-semibold text-slate-700">Rata2 bln lalu<Num v={st.lm} on={v=>setBs("lm",v)} c="mt-1 py-1.5 text-[15px]"/></label><label className="text-[13px] font-semibold text-slate-700">Rata2 th lalu<Num v={st.ly} on={v=>setBs("ly",v)} c="mt-1 py-1.5 text-[15px]"/></label></div>}
-      </div></div>}
-    {bdSum&&(()=>{const BR=orig?bdBuild(S,actYm,false,jossOn):B,rr=BR.rows.filter(r=>r.real&&r.ck.length),all=pdmList(S),lbl=r=>{const cs=all.filter(c=>r.ck.includes(c.key));return cs.length?cs.map(pdmLabel).join(" + "):"Tgl "+r.n},
-      selD=bdSumD==="all"||rr.some(r=>r.d===bdSumD)?bdSumD:(rr.length?rr[rr.length-1].d:""),
-      pick=selD==="all"?rr:rr.filter(r=>r.d===selD),cyc=all.filter(c=>pick.some(r=>r.ck.includes(c.key))),ST=bdPeriodStat(S,cyc),
-      CL=[["Rumah","Rumah"],["Pasar","Pasar"],["Sekolah","Sekolah"],["Kantor","Kantor"],["Ruko","Ruko"],["Toko","Toko"],["IB","IB"],["Lain","Lainnya"]].filter(([k])=>k!=="Lain"||sum(ST.cat.Lain)>0),
-      tc="px-1 py-1 text-center tabular-nums border-b border-slate-200 text-[13px] text-slate-900";
-     return<div className="absolute inset-x-0 mx-auto w-full max-w-2xl top-0 z-[60] bg-white rounded-xl border border-slate-300 shadow-lg p-3 space-y-2.5 max-h-full overflow-y-auto">
-      <div className="flex items-center justify-between"><b className="text-[15px] text-slate-900">Ringkasan Periode Kunjungan</b><button type="button" onClick={()=>setBdSum(false)} className="text-[13px] font-semibold text-slate-700 bg-slate-100 hover:bg-slate-200 px-2.5 py-1 rounded-lg">Tutup</button></div>
-      {rr.length===0?<div className="text-[13px] text-slate-600 bg-slate-50 border border-slate-200 rounded-lg px-3 py-3">Belum ada periode yang sudah direalisasikan di bulan ini. Simpan BK satu siklus PDM dulu.</div>:<>
-       <select value={selD} onChange={e=>setBdSumD(e.target.value)} className="w-full h-9 rounded-lg border border-slate-300 bg-white text-[14px] font-semibold text-slate-900 px-2">{rr.map(r=><option key={r.d} value={r.d}>{String(r.n).padStart(2,"0")} {r.hari.slice(0,3)} · {lbl(r)}</option>)}<option value="all">Semua periode bulan ini</option></select>
-       <div className="grid grid-cols-4 gap-1.5">{[["PLG",ST.plg],["RK",ST.rk],["RA",ST.ra],["RB",ST.rb]].map(([l,v])=><div key={l} className="rounded-lg bg-slate-50 border border-slate-200 py-1.5 text-center"><div className="text-[13px] font-semibold text-slate-600 leading-none">{l}</div><b className="text-base tabular-nums text-slate-900">{fmt(v)}</b></div>)}</div>
-       <div className="overflow-x-auto rounded-lg border border-slate-200"><table className="w-full border-collapse"><thead><tr className="bg-slate-100"><th className="px-1.5 py-1.5 text-left text-[13px] font-bold text-slate-800">PJL</th>{P.map(p=><th key={p} className="px-1 py-1.5 text-[13px] font-bold" style={{color:PC[p]}}>{p}</th>)}<th className="px-1 py-1.5 text-[13px] font-bold text-slate-800">Total</th></tr></thead>
-        <tbody>{CL.map(([k,l])=><tr key={k}><td className={tc+" !text-left pl-1.5 font-semibold"}>{l}</td>{P.map(p=><td key={p} className={tc}><span className={ST.cat[k][p]?"":"text-slate-300"}>{ST.cat[k][p]?fmt(ST.cat[k][p]):"–"}</span></td>)}<td className={tc+" font-bold"}>{fmt(sum(ST.cat[k]))}</td></tr>)}</tbody>
-        <tfoot><tr className="bg-slate-200"><td className="px-1.5 py-1.5 text-left text-[13px] font-bold text-slate-900">Total</td>{P.map(p=><td key={p} className="px-1 py-1.5 text-center tabular-nums text-[13px] font-bold text-slate-900">{fmt(ST.tot[p])}</td>)}<td className="px-1 py-1.5 text-center tabular-nums text-[13px] font-bold text-slate-900">{fmt(sum(ST.tot))}</td></tr></tfoot></table></div>
-       </>}
-     </div>})()}
-    <div className="isolate relative z-0 bg-white rounded-xl border border-slate-200 shadow-[0_1px_2px_rgba(15,23,42,0.04)] flex-1 min-h-0 overflow-auto w-full max-w-[1440px] mx-auto">
+       ["vs Bln Lalu",gn(vM),lm?sd1(avg-lm):"",vM==null?"text-slate-500":vM>=100?"text-emerald-700":"text-red-700",lm?cl(avg-lm):""],["vs Th Lalu",gn(vY),lyv?sd1(avg-lyv):"",vY==null?"text-slate-500":vY>=100?"text-emerald-700":"text-red-700",lyv?cl(avg-lyv):""]].map(([l,v,sl,vc,sc])=><div key={l} className="rounded-lg bg-slate-50 border border-slate-200 px-1.5 py-0.5 min-w-0 text-center"><div className="text-[11px] font-medium text-slate-600 leading-tight truncate">{l}</div><div className={"text-[13px] font-bold tabular-nums leading-tight truncate "+vc}>{v}</div><div className={"text-[11px] font-semibold tabular-nums leading-tight truncate "+sc}>{sl||"\u00A0"}</div></div>)}</div>
+   </div>
+   <div className="relative flex-1 min-h-[200px] flex flex-col gap-1.5 w-full max-w-[1440px] mx-auto">
+    <div className="isolate relative z-0 bg-white rounded-xl border border-slate-200 shadow-[0_1px_2px_rgba(15,23,42,0.04)] flex-1 min-h-[200px] overflow-auto w-full max-w-[1440px] mx-auto">
      <table className="border-separate border-spacing-0" style={{tableLayout:"fixed",width:wide?"100%":tw,minWidth:tw}}><colgroup>{W.map((w,i)=><col key={i} style={{width:w}}/>)}</colgroup>
       <thead>
        <tr><th rowSpan="2" style={{position:"sticky",left:0,top:0,zIndex:40}} className={th+" bg-slate-100 text-left pl-1.5"}>TGL</th>
-        <th colSpan="5" style={{position:"sticky",top:0,zIndex:30,height:24}} className={th+" bg-sky-50 !text-sky-900"}>{orig?"BREAKDOWN":"BD & REAL"}</th>
-        <th rowSpan="2" style={{position:"sticky",top:0,zIndex:30}} className={th+" bg-emerald-50 !text-emerald-900"}>Setoran</th>
-        <th colSpan="5" style={{position:"sticky",top:0,zIndex:30,height:24}} className={th+" bg-rose-50 !text-rose-900"}>BB</th>
+        <th colSpan="5" style={{position:"sticky",top:0,zIndex:30,height:22}} className={th+" bg-sky-50 !text-sky-900"}>BD &amp; REAL</th>
+        <th colSpan="5" style={{position:"sticky",top:0,zIndex:30,height:22}} className={th+" bg-rose-50 !text-rose-900"}>BB</th>
         <th rowSpan="2" style={{position:"sticky",top:0,zIndex:30}} className={th+" bg-slate-100"}>% BB</th></tr>
-       <tr>{[0,1].map(g=><React.Fragment key={g}>{P.map(p=><th key={p} style={{position:"sticky",top:24,zIndex:30,height:24,color:PC[p]}} className={th+" "+(g?"bg-rose-50":"bg-sky-50")}>{p}</th>)}<th style={{position:"sticky",top:24,zIndex:30,height:24}} className={th+" "+(g?"bg-rose-50":"bg-sky-50")}>Tot</th></React.Fragment>)}</tr></thead>
+       <tr>{[0,1].map(g=><React.Fragment key={g}>{P.map(p=><th key={p} style={{position:"sticky",top:22,zIndex:30,height:22,color:PC[p]}} className={th+" "+(g?"bg-rose-50":"bg-sky-50")}>{p}</th>)}<th style={{position:"sticky",top:22,zIndex:30,height:22}} className={th+" "+(g?"bg-rose-50":"bg-sky-50")}>Tot</th></React.Fragment>)}</tr></thead>
       <tbody>{B.rows.filter(r=>bdShowRow(S,r)).map((r,ri)=>{const bg=r.real?"bg-emerald-50":r.today?"bg-red-50":ri%2?"bg-slate-50":"bg-white";
        return<tr key={r.d}>
-        <td style={{position:"sticky",left:0,zIndex:20}} className={td+" !text-left pl-1.5 whitespace-nowrap "+bg}><b>{String(r.n).padStart(2,"0")}</b> <span className={"text-[13px] font-medium "+(r.hari==="Minggu"?"text-red-600":"text-slate-500")}>{r.hari.slice(0,3)}</span>{r.real&&<span title={r.fromJoss?"Realisasi dari Joss":"Realisasi BK"} className="ml-0.5 text-[13px] font-extrabold text-emerald-800 bg-emerald-100 border border-emerald-300 rounded px-1 align-middle">R</span>}{!readOnly&&<button type="button" onClick={()=>goEditBkAt(r.d)} title="Edit BK tanggal ini" aria-label={"Edit BK tanggal "+r.d} className="ml-1 inline-flex items-center justify-center w-5 h-5 rounded text-red-700 bg-red-50 border border-red-200 align-middle active:scale-95 cursor-pointer"><Icon n="edit" s={12}/></button>}</td>
-        {P.map(p=>cell(r,bg,"v",p))}<td className={td+" font-bold "+bg}>{r.tv?fmt(r.tv):""}</td>
-        <td className={td+" font-semibold text-emerald-900 whitespace-nowrap "+bg}>{r.tv?"Rp "+fmt(r.setoran):""}</td>
-        {P.map(p=>cell(r,bg,"b",p))}<td className={td+" font-bold "+bg}>{r.tb?fmt(r.tb):""}</td>
-        <td className={td+" text-[13px] "+bg}>{pcf(r.pc)}</td></tr>})}</tbody>
-      <tfoot><tr>{foot.map((t,i)=><td key={i} style={{position:"sticky",bottom:0,zIndex:i===0?30:15,...(i===0?{left:0}:{}),...((i>=1&&i<=4)?{color:PC[P[i-1]]}:(i>=7&&i<=10)?{color:PC[P[i-7]]}:{})}} className="h-8 px-1 text-center font-bold tabular-nums text-[14px] whitespace-nowrap bg-slate-200 text-slate-900 border-t-2 border-slate-300 border-r border-slate-300">{i===0?<span className="inline-flex items-center gap-1.5">Total{!readOnly&&<input type="checkbox" aria-label="Bagi dengan tanggal terakhir bulan ini" checked={!!(S.bdDivEom&&S.bdDivEom[actYm])} onChange={()=>upd(n=>{n.bdDivEom=n.bdDivEom||{};if(n.bdDivEom[actYm])delete n.bdDivEom[actYm];else n.bdDivEom[actYm]=true})} className="w-4 h-4 accent-red-700"/>}</span>:t}</td>)}</tr></tfoot></table></div></div></>};
+        <td style={{position:"sticky",left:0,zIndex:20}} onClick={readOnly?undefined:()=>goEditBkAt(r.d)} onKeyDown={readOnly?undefined:e=>{if(e.key==="Enter"||e.key===" "){e.preventDefault();goEditBkAt(r.d)}}} role={readOnly?undefined:"button"} tabIndex={readOnly?undefined:0} title={readOnly?undefined:"Edit BK tanggal "+r.d} aria-label={readOnly?undefined:"Edit BK tanggal "+r.d} className={td+" !text-left pl-1.5 whitespace-nowrap "+(!readOnly?"cursor-pointer select-none active:opacity-70 ":"")+bg}><b>{String(r.n).padStart(2,"0")}</b> <span className={"text-[12px] font-medium "+(r.hari==="Minggu"?"text-red-600":"text-slate-500")}>{r.hari.slice(0,3)}</span>{r.real&&<span title={r.fromJoss?"Realisasi dari Joss":"Realisasi BK"} className="ml-1 text-[11px] font-extrabold text-emerald-800 bg-emerald-100 border border-emerald-300 rounded px-1 align-middle">R</span>}</td>
+        {P.map(p=>cell(r,bg,"v",p))}<td className={td+" font-bold whitespace-nowrap "+bg}>{r.tv?fmt(r.tv):""}</td>
+        {P.map(p=>cell(r,bg,"b",p))}<td className={td+" font-bold whitespace-nowrap "+bg}>{r.tb?fmt(r.tb):""}</td>
+        <td className={td+" text-[12px] whitespace-nowrap "+bg}>{pcf(r.pc)}</td></tr>})}</tbody>
+      <tfoot><tr>{foot.map((t,i)=><td key={i} style={{position:"sticky",bottom:0,zIndex:i===0?30:15,...(i===0?{left:0}:{}),...((i>=1&&i<=4)?{color:PC[P[i-1]]}:(i>=6&&i<=9)?{color:PC[P[i-6]]}:{})}} className="h-7 px-0.5 text-center font-bold tabular-nums text-[13px] whitespace-nowrap bg-slate-200 text-slate-900 border-t-2 border-slate-300 border-r border-slate-300">{i===0?<span className="inline-flex items-center gap-1.5">Total{!readOnly&&<input type="checkbox" aria-label="Bagi dengan tanggal terakhir bulan ini" checked={!!(S.bdDivEom&&S.bdDivEom[actYm])} onChange={()=>upd(n=>{n.bdDivEom=n.bdDivEom||{};if(n.bdDivEom[actYm])delete n.bdDivEom[actYm];else n.bdDivEom[actYm]=true})} className="w-3.5 h-3.5 accent-red-700"/>}</span>:t}</td>)}</tr></tfoot></table></div></div>
+    {(()=>{
+     const shownRows=B.rows.filter(r=>bdShowRow(S,r)),csRows=shownRows.length?shownRows:B.rows;
+     const csDef=(()=>{if(actYm===TD.slice(0,7)){if(csRows.some(r=>r.d===TD))return TD;const p=csRows.filter(r=>r.d<=TD);if(p.length)return p[p.length-1].d}return csRows.length?csRows[csRows.length-1].d:""})();
+     const csPick=csDateMap[actYm],csDate=csPick&&csRows.some(r=>r.d===csPick)?csPick:csDef;
+     const csInfo=cekSetoranPdmOf(S,csDate,actYm,jossOn),csPdm=csInfo.pdm,csPdmTot=sum(csPdm);
+     const csBb=(csDate&&csBbMap[csDate])||{},csBbOf=p=>Math.max(0,parseInt(csBb[p])||0);
+     const csBbTot=P.reduce((a,p)=>a+csBbOf(p),0),csSoldOf=p=>csPdm[p]-csBbOf(p),csSoldTot=csPdmTot-csBbTot;
+     const csHarga=hargaSetoranPada(S.komp||KOMP0,csDate||TD);
+     const csSetoran=csDate?hitungSetoran({yo:Math.max(0,csSoldOf("YO")),om:Math.max(0,csSoldOf("OM")),os:Math.max(0,csSoldOf("OS")),yt:Math.max(0,csSoldOf("YT"))},S.komp||KOMP0,csDate):0;
+     const setCsBb=(p,val)=>{if(!csDate)return;setCsBbMap(prev=>({...prev,[csDate]:{...(prev[csDate]||{}),[p]:val}}))};
+     const resetCsBb=()=>{if(!csDate)return;setCsBbMap(prev=>{const nx={...prev};delete nx[csDate];return nx})};
+     const fmtSd=d=>{if(!d)return"";const[,mm,dd]=d.split("-");return Number(dd)+" "+BLS[Number(mm)-1]};
+     const onCsFocus=()=>{if(csBlurTimer.current){clearTimeout(csBlurTimer.current);csBlurTimer.current=null}setCsKb(true)};
+     const onCsBlur=()=>{if(csBlurTimer.current)clearTimeout(csBlurTimer.current);csBlurTimer.current=setTimeout(()=>setCsKb(false),120)};
+     const closeCsKb=()=>{if(csBlurTimer.current){clearTimeout(csBlurTimer.current);csBlurTimer.current=null}setCsKb(false);if(typeof document!=="undefined"&&document.activeElement&&document.activeElement.blur)document.activeElement.blur()};
+     const cTh="px-1 py-1 text-center font-bold border-b border-r border-slate-200 text-[12px] leading-tight";
+     const cTd="px-1 py-1 text-center tabular-nums border-b border-r border-slate-200 text-[13px] text-slate-900";
+     return<>{csKb&&<div className="shrink-0 h-[155px]" aria-hidden="true"/>}<div style={csKb?{bottom:csKbBottom+"px"}:undefined} className={csKb?"fixed inset-x-0 z-50 mx-auto w-full max-w-[1440px] bg-white rounded-t-xl border-t-2 border-emerald-500 shadow-[0_-8px_24px_rgba(15,23,42,0.2)] p-2 space-y-1.5":"shrink-0 bg-white rounded-xl border border-slate-200 shadow-[0_1px_2px_rgba(15,23,42,0.04)] p-2 space-y-1.5 w-full max-w-[1440px] mx-auto"}>
+      <div className="flex flex-wrap items-center justify-between gap-1.5">
+       <div className="flex items-center gap-1.5 min-w-0">
+        <b className="text-[13px] text-slate-900 whitespace-nowrap">Cek Setoran</b>
+        <select aria-label="Pilih tanggal cek setoran" value={csDate} onChange={e=>setCsDateMap(prev=>({...prev,[actYm]:e.target.value}))} className="h-7 rounded-lg border border-slate-300 bg-white px-1.5 text-[12px] font-semibold text-slate-900">
+         {csRows.map(r=><option key={r.d} value={r.d}>{String(r.n).padStart(2,"0")} {r.hari.slice(0,3)}</option>)}
+        </select>
+        {csInfo.refDate?<span className="text-[11px] font-semibold text-sky-800 bg-sky-50 border border-sky-200 rounded px-1.5 py-0.5 whitespace-nowrap">PDM {fmtSd(csInfo.refDate)}</span>:<span className="text-[11px] font-medium text-amber-800 bg-amber-50 border border-amber-200 rounded px-1.5 py-0.5 whitespace-nowrap">Belum ada PDM</span>}
+       </div>
+       <div className="flex items-center gap-1.5 shrink-0">
+        {!csKb&&<span className="text-[11px] text-slate-500 whitespace-nowrap">Hitung pribadi</span>}
+        {csBbTot>0&&<button type="button" onMouseDown={e=>e.preventDefault()} onClick={resetCsBb} className="h-6 px-2 rounded-md border border-slate-300 bg-slate-50 hover:bg-slate-100 text-[11px] font-semibold text-slate-700 cursor-pointer">Reset</button>}
+        {csKb&&<button type="button" onMouseDown={e=>e.preventDefault()} onClick={closeCsKb} className="h-6 px-2.5 rounded-md bg-emerald-700 hover:bg-emerald-800 text-[11px] font-bold text-white cursor-pointer">Selesai</button>}
+       </div>
+      </div>
+      <div className="overflow-x-auto rounded-lg border border-slate-200">
+       <table className="w-full border-collapse table-fixed min-w-[300px]">
+        <thead>
+         <tr className="bg-slate-100">
+          <th className={cTh+" text-left pl-1.5 w-[72px] text-slate-700"}>Item</th>
+          {P.map(p=><th key={p} className={cTh} style={{color:PC[p]}}><div>{p}</div><div className="text-[10px] font-medium text-slate-500 tabular-nums">{fmt(csHarga[p])}</div></th>)}
+          <th className={cTh+" border-r-0 text-slate-800 w-[56px]"}>Total</th>
+         </tr>
+        </thead>
+        <tbody>
+         <tr className="bg-sky-50/40">
+          <td className={cTd+" !text-left pl-1.5 font-bold text-sky-900"}>PDM</td>
+          {P.map(p=><td key={p} className={cTd+" font-semibold"} style={{color:csPdm[p]?PC[p]:undefined}}>{csPdm[p]?fmt(csPdm[p]):<span className="text-slate-300">0</span>}</td>)}
+          <td className={cTd+" border-r-0 font-bold text-sky-950"}>{fmt(csPdmTot)}</td>
+         </tr>
+         <tr className="bg-amber-50/25">
+          <td className={cTd+" !text-left pl-1.5 font-bold text-rose-800"}>BB</td>
+          {P.map(p=><td key={p} className={cTd+" !p-0.5"}><BdIn v={csBbOf(p)} c={PC[p]} onFocusExtra={onCsFocus} onBlurExtra={onCsBlur} on={x=>setCsBb(p,x)}/></td>)}
+          <td className={cTd+" border-r-0 font-bold text-rose-900"}>{fmt(csBbTot)}</td>
+         </tr>
+         <tr className="bg-white">
+          <td className={cTd+" !text-left pl-1.5 font-bold text-slate-800"}>Terjual</td>
+          {P.map(p=>{const v=csSoldOf(p);return<td key={p} className={cTd+" font-bold "+(v<0?"text-red-700 bg-red-50":"")} style={v>0?{color:PC[p]}:undefined}>{fmt(v)}</td>})}
+          <td className={cTd+" border-r-0 font-bold "+(csSoldTot<0?"text-red-700 bg-red-50":"text-slate-900")}>{fmt(csSoldTot)}</td>
+         </tr>
+        </tbody>
+        <tfoot>
+         <tr className="bg-emerald-50">
+          <td colSpan="2" className="px-2 py-1.5 text-left text-[12px] font-bold text-emerald-900 whitespace-nowrap">Total Setoran</td>
+          <td colSpan="4" className="px-2 py-1.5 text-right text-[15px] font-black tabular-nums text-emerald-800 whitespace-nowrap">Rp {fmt(csSetoran)}</td>
+         </tr>
+        </tfoot>
+       </table>
+      </div>
+     </div></>;
+    })()}</>};
 
  const DAYS=HARI.slice(1).concat(HARI[0]);
  const rbGoDay=(h,dir)=>{const cur=rbh.split(" ")[0];if(h===cur)return;const di=DAYS.indexOf(h),ci=DAYS.indexOf(cur);setRbFlip({dir:dir||(di>=ci?1:-1),k:Date.now()});setRbStick(null);setRbh(h+" Pagi")};
@@ -2812,7 +2915,7 @@ const BKPick=()=>{
 
   {!readOnly&&!embedMode&&!noLocal&&jc.on&&(jDirty&&(!online||jc.lastErr)?<div className="shrink-0 bg-amber-100 border-b border-amber-300 text-amber-900 text-[13px] font-semibold px-3 py-1.5 flex items-center justify-between gap-2"><span className="leading-snug">⚠ Data belum masuk Cloud — {!online?"internet mati. Akan terkirim otomatis saat internet hidup.":jc.lastErr+". Mencoba lagi otomatis."}</span>{online&&<button type="button" onClick={()=>jossSync(true)} className="shrink-0 h-7 px-2.5 rounded-lg bg-amber-700 text-white text-[13px] font-bold active:scale-95">Kirim sekarang</button>}</div>:null)}
   {pg==="BK"&&!bkSel&&BKTop()}{pg==="RB"&&RBTop()}
-  <main className={(pg==="BK"||pg==="RB"||(pg==="Lapor"&&lapTab==="KP")||pg==="Eval"||pg==="Real")?("flex-1 min-h-0 "+(compact?"p-1.5":"p-2")+" sm:p-3 lg:p-4 flex flex-col "+(compact?"gap-1.5":"gap-2")):pg==="Beranda"?"flex-1 min-h-0 overflow-y-auto p-2.5 sm:p-4 lg:p-6 [&>*]:mx-auto [&>*]:w-full [&>*]:max-w-[1440px]":"flex-1 min-h-0 overflow-y-auto p-2.5 sm:p-4 lg:p-6 [&>*]:mx-auto [&>*]:w-full [&>*]:max-w-5xl"}>{pg==="Beranda"&&Beranda()}{pg==="BK"&&(bkSel?BKPick():BK())}{pg==="BK"&&!bkSel&&SaveBar()}{pg==="PDM"&&Pdm()}{pg==="Real"&&BD()}{pg==="RB"&&RB()}{pg==="Lapor"&&Lapor()}{pg==="Eval"&&Eval()}{pg==="Peta"&&(embedMode||readOnly)&&Peta()}{!readOnly&&pg==="Eks"&&Eks()}{pg==="PK"&&PKView()}{pg==="TB"&&TBView()}{pg==="Kontes"&&<KontesBk S={S} embedArea={embedMode?ylArea:""}/>}{pg==="Konvensi"&&<React.Suspense fallback={<div className="bg-white rounded-xl border border-slate-200 p-4 text-[15px] text-slate-700">Memuat konvensi...</div>}><KonvensiBk S={S} embedArea={embedMode?ylArea:""}/></React.Suspense>}</main>
+  <main className={(pg==="BK"||pg==="RB"||(pg==="Lapor"&&lapTab==="KP")||pg==="Eval"||pg==="Real")?("flex-1 min-h-0 "+(pg==="Real"?"overflow-y-auto ":"")+(compact?"p-1.5":"p-2")+" sm:p-3 lg:p-4 flex flex-col "+(compact?"gap-1.5":"gap-2")):pg==="Beranda"?"flex-1 min-h-0 overflow-y-auto p-2.5 sm:p-4 lg:p-6 [&>*]:mx-auto [&>*]:w-full [&>*]:max-w-[1440px]":"flex-1 min-h-0 overflow-y-auto p-2.5 sm:p-4 lg:p-6 [&>*]:mx-auto [&>*]:w-full [&>*]:max-w-5xl"}>{pg==="Beranda"&&Beranda()}{pg==="BK"&&(bkSel?BKPick():BK())}{pg==="BK"&&!bkSel&&SaveBar()}{pg==="PDM"&&Pdm()}{pg==="Real"&&BD()}{pg==="RB"&&RB()}{pg==="Lapor"&&Lapor()}{pg==="Eval"&&Eval()}{pg==="Peta"&&(embedMode||readOnly)&&Peta()}{!readOnly&&pg==="Eks"&&Eks()}{pg==="PK"&&PKView()}{pg==="TB"&&TBView()}{pg==="Kontes"&&<KontesBk S={S} embedArea={embedMode?ylArea:""}/>}{pg==="Konvensi"&&<React.Suspense fallback={<div className="bg-white rounded-xl border border-slate-200 p-4 text-[15px] text-slate-700">Memuat konvensi...</div>}><KonvensiBk S={S} embedArea={embedMode?ylArea:""}/></React.Suspense>}</main>
   </div>
   {(()=>{const MORE=["Lapor","Eks","Kontes","Konvensi","Peta","TB"],bot=NAV.filter(x=>!HID.includes(x[0])&&!MORE.includes(x[0])),more=NAV.filter(x=>!HID.includes(x[0])&&MORE.includes(x[0])),moreAct=more.some(x=>x[0]===pg),cls=on=>"relative h-14 flex-1 basis-0 min-w-0 px-0.5 flex flex-col items-center justify-center gap-1 nav-lbl leading-tight cursor-pointer "+(on?"bg-red-50 text-red-700 font-bold":"text-slate-600 font-medium active:bg-slate-50"),bar=on=>on&&<span className="absolute inset-x-0 top-0 h-0.5 bg-red-700"/>;
    return<>
